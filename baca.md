@@ -25,10 +25,10 @@ Proyek ini dibangun di atas prinsip **Satu Basis Kode untuk Seluruh Gugus/Kecama
 >    - Seluruh 1.300+ pengujian unit dan integrasi wajib **100% PASS** tanpa ada regresi.
 > 3. **Verifikasi Visual / Interaksi Lokal:**
 >    - Pastikan fungsi yang diperbaiki sudah terbukti berjalan normal di browser lokal sebelum dilaporkan ke pengguna.
-> 4. **Konfirmasi & Push / Deploy Armada:**
+> 4. **Konfirmasi & Push ke Git (Otomatis Deploy ke Cloudflare Fleet):**
 >    - Setelah hasil di lokal dipastikan sesuai dan disetujui, barulah kode di-*commit* dan di-*push* ke Git repository (`main`).
->    - Jalankan skrip `node scripts/fleet-deploy.mjs` untuk menyebarkan perbaikan ke seluruh klaster KKG secara serentak.
->    - Ingat: **1 kali push/deploy akan langsung memperbarui seluruh website KKG gugus lainnya secara serentak**. Oleh karena itu, kode lokal harus benar-benar bersih dan bebas bug sebelum disebar ke publik.
+>    - **Otomatisasi Cloudflare via GitHub Actions:** Setiap `git push` ke branch `main` secara otomatis memicu workflow [`.github/workflows/deploy-fleet.yml`](.github/workflows/deploy-fleet.yml) yang menjalankan `npm run deploy:fleet` ke seluruh klaster Cloudflare Pages (primary + seluruh gugus). Jadi **tidak perlu menjalankan `node scripts/fleet-deploy.mjs` secara manual setelah push**, kecuali bila perlu deploy manual/darurat atau menjalankan migrasi D1 (`--migrate`).
+>    - Ingat: **1 kali push ke `main` akan langsung memperbarui seluruh website KKG gugus secara serentak**. Oleh karena itu, kode lokal harus benar-benar bersih dan bebas bug sebelum di-push.
 
 ---
 
@@ -254,10 +254,13 @@ node scripts/sync-sekolah-to-local.js
 ```
 
 ### 4. Deploy Pembaruan ke Seluruh Gugus (Fleet Deployment)
+- **Otomatis (Default):** Cukup `git push origin main`. Workflow GitHub Actions [`.github/workflows/deploy-fleet.yml`](.github/workflows/deploy-fleet.yml) otomatis menjalankan `npm run deploy:fleet` ke seluruh proyek Cloudflare Pages armada KKG — tidak perlu deploy manual lagi setelah push.
+- **Manual / Migrasi D1 (Opsional):** Hanya dijalankan bila perlu deploy manual dari lokal atau menerapkan migrasi D1 ke seluruh database gugus (dengan flag `--migrate`):
 ```bash
 node scripts/fleet-deploy.mjs
+# atau dengan migrasi D1:
+node scripts/fleet-deploy.mjs --migrate
 ```
-Skrip ini akan otomatis melakukan build produksi, menerapkan migrasi D1 ke semua database gugus (jika ditambah flag `--migrate`), dan mem-push rilis baru ke seluruh proyek Cloudflare Pages armada KKG.
 
 ---
 
@@ -333,8 +336,9 @@ Pembaruan menyeluruh pada fitur **Program Sekolah** (`/program-sekolah`) dan **P
 - **Anti-IDOR & Rate Limit:** `GET /api/program-sekolah/:id` kini menegakkan kepemilikan (`user_id` atau `admin`/`super_admin` ➔ `403` untuk operator lain), dilengkapi `AbortSignal`, sanitasi `Content-Disposition`, dan rate limit khusus mode penuh (`15/jam`) & mode 4-bab (`40/jam`).
 - **Proker KKG Akademis:** [src/routes/proker.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/routes/proker.ts), [src/lib/docx/proker.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/docx/proker.ts), [src/lib/docx/helpers.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/docx/helpers.ts), [src/lib/mistral.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/mistral.ts), dan [public/static/js/pages/proker.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/proker.js) mendukung peran `super_admin` & Bearer token, memperbarui regulasi 2025/2026 (*PP 4/2022*, *Permendikdasmen 13/2025*, *Perdirjen GTK 2626/2023*), menerapkan margin A4 4-4-3-3 cm + Romawi/Arab + spasi 1,5, memperbaiki bold/underline nama Ketua pada tanda tangan, serta menambahkan pratinjau akademis HTML & Cetak/PDF terformat rapi.
 
-### E. Daftar Isi Otomatis Word, Live-Edit Lossless & Isolasi Draf Per-Akun (Paket E Ringan)
-- **Word Native TOC Field:** DOCX Program Sekolah & Proker KKG menggunakan `TableOfContents` (`TOC \h \o "1-2"`) + `<w:updateFields/>` di `word/settings.xml` (tanpa nomor halaman statis yang mudah meleset) serta melewati duplikasi blok `LEMBAR PENGESAHAN` pada arsip Proker lama.
+### E. Daftar Isi Bersih Tanpa Pop-up Word, Live-Edit Lossless, Dedicated Studio View & Isolasi Draf Per-Akun
+- **DOCX Tanpa Pop-up Peringatan Word:** DOCX Program Sekolah & Proker KKG menghilangkan `updateFields: true` agar file terbuka langsung di Microsoft Word tanpa dialog kuning *"This document contains fields..."*, sambil tetap mempertahankan kerangka Daftar Isi dot-leader yang terisi rapi (tanpa angka fiktif pada bab isi), gaya `Heading 1/2` resmi, serta melewati duplikasi blok `LEMBAR PENGESAHAN` pada arsip Proker lama.
+- **Dedicated Document Studio View (Opsi 1):** [program-sekolah.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/program-sekolah.js), [renderers.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/program-sekolah/renderers.js), dan [proker.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/proker.js) memisahkan penuh Form View dan Document Studio View, dilengkapi **Document Outline Sidebar** di sisi kiri (desktop), lembaran kertas A4 di atas desk surface, serta bar pemulihan dokumen aktif saat kembali ke form.
 - **Lossless Live-Edit & Placeholder Bersih:** `serializeEditableElementToMarkdown()` + `onlyDirty: true` menjaga format `**bold**` / `*italic*` saat sinkronisasi; kolom tanda tangan kosong memakai `data-placeholder` + CSS `:empty::before` dengan default backend `''` agar titik-titik tidak pernah masuk ke data.
 - **Persistensi `spesifik_input` & Draf Per-Akun:** Parameter spesifik Step 3 tersimpan di `metadata.spesifik_input` dan terpulihkan penuh saat dokumen dibuka dari Arsip; draf `localStorage` dipisahkan per `user.id` (`kkg_program_sekolah_draft_v1_u<id>`), ditandai `synced: true` usai masuk Arsip, dan dibersihkan otomatis saat `logout()` di [public/static/js/main.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/main.js).
 - Seluruh 5 paket dilindungi 34 unit & integration test di [tests/program-sekolah.test.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/tests/program-sekolah.test.ts).

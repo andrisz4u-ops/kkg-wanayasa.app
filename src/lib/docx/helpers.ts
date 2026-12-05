@@ -26,7 +26,6 @@ import {
     HeightRule,
     VerticalAlign,
     ImageRun,
-    TableOfContents,
 } from 'docx';
 
 
@@ -451,8 +450,8 @@ export function createSignatureCell(text: string, underline: boolean = false): T
 
 // Placeholder for createLampiranStruktur removed (duplicate)
 
-export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] = [], settings?: KKGSettings): (Paragraph | Table | TableOfContents)[] {
-    const elements: (Paragraph | Table | TableOfContents)[] = [];
+export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] = [], settings?: KKGSettings): (Paragraph | Table)[] {
+    const elements: (Paragraph | Table)[] = [];
     const lines = content.split('\n');
 
     let i = 0;
@@ -657,7 +656,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
             continue;
         }
 
-        // DAFTAR ISI -> emit native Word TableOfContents field
+        // DAFTAR ISI -> kerangka bersih tanpa pop-up updateFields Word dan tanpa angka halaman fiktif
         if (trimmedLine.match(/^DAFTAR ISI$/i)) {
             elements.push(new Paragraph({ children: [new PageBreak()] }));
             elements.push(new Paragraph({
@@ -674,16 +673,35 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
                     }),
                 ],
             }));
-            elements.push(new TableOfContents('Daftar Isi', {
-                hyperlink: true,
-                headingStyleRange: '1-2',
-            }));
+            const prokerTocEntries = [
+                { text: 'LEMBAR PENGESAHAN', page: 'i', bold: false },
+                { text: 'KATA PENGANTAR', page: 'ii', bold: false },
+                { text: 'DAFTAR ISI', page: 'iii', bold: false },
+                { text: 'BAB I PENDAHULUAN', page: '1', bold: true },
+                { text: 'BAB II PROFIL ORGANISASI KKG', page: '', bold: true },
+                { text: 'BAB III ANALISIS KONDISI DAN SWOT', page: '', bold: true },
+                { text: 'BAB IV PROGRAM KEGIATAN', page: '', bold: true },
+                { text: 'BAB V ANGGARAN', page: '', bold: true },
+                { text: 'BAB VI PENUTUP', page: '', bold: true },
+                { text: 'DAFTAR PUSTAKA', page: '', bold: true },
+            ];
+            prokerTocEntries.forEach(entry => {
+                elements.push(new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    spacing: { before: entry.bold ? 60 : 30, after: 40 },
+                    tabStops: [{ type: TabStopType.RIGHT, position: 7930, leader: LeaderType.DOT }],
+                    children: [
+                        new TextRun({ text: entry.text, font: FONT_FAMILY, size: FONT_SIZE_NORMAL, bold: entry.bold }),
+                        new TextRun({ text: `\t${entry.page}`, font: FONT_FAMILY, size: FONT_SIZE_NORMAL, bold: entry.bold }),
+                    ],
+                }));
+            });
             elements.push(new Paragraph({
                 alignment: AlignmentType.LEFT,
                 spacing: { before: 180, after: 120 },
                 children: [
                     new TextRun({
-                        text: 'Catatan: Pilih "Yes" saat membuka dokumen di Microsoft Word (atau klik kanan → Update Field) untuk memperbarui nomor halaman Daftar Isi secara otomatis.',
+                        text: 'Catatan: Seluruh judul bab dan subbab telah memakai gaya Heading 1 & Heading 2 Microsoft Word (siap pakai atau diperbarui lewat References → Table of Contents).',
                         italics: true,
                         font: FONT_FAMILY,
                         size: 18,

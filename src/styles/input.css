@@ -1034,8 +1034,13 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
     header,
     nav,
     .app-header,
+    #program-form-view,
     #program-wizard-section,
     #program-draft-restore-banner,
+    #program-active-doc-bar,
+    #program-outline-sidebar,
+    #proker-form-view,
+    #proker-outline-sidebar,
     .sticky {
         display: none !important;
     }

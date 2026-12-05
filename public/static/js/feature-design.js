@@ -20,7 +20,7 @@ export const OUTPUT_SURFACES = [
 
 const HERO_SELECTORS = [
   '.rpp-header', '.asesmen-header', '#analisis-form-view > div:first-child',
-  '#program-sekolah-page > div:first-child', '#panel-dashboard > div:first-child'
+  '#program-form-view > div:first-child', '#panel-dashboard > div:first-child'
 ].join(',');
 const FLOATING_SURFACES = '#kkg-archive-drawer-root, #loading-overlay, .soal-editor-overlay, [id$="-modal"], [id$="-modal-root"]';
 let observer;

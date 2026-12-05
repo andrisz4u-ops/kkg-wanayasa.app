@@ -71,10 +71,15 @@ function updateSaveArchiveButtonLabel() {
  */
 export function renderProgramSekolah() {
   return `
-    <div class="animate-fade-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" id="program-sekolah-page">
+    <div class="animate-fade-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8" id="program-sekolah-page">
+
+      <!-- =================================================================== -->
+      <!-- VIEW 1: SETUP & FORM WIZARD VIEW (Terpisah dari Kanvas Dokumen)     -->
+      <!-- =================================================================== -->
+      <div id="program-form-view">
       
       <!-- Top Header Banner -->
-      <div class="no-print print:hidden relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl overflow-hidden mb-8 border border-indigo-500/20">
+      <div class="no-print print:hidden relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl overflow-hidden mb-6 border border-indigo-500/20">
         <div class="absolute -right-10 -bottom-10 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute right-1/4 -top-10 w-48 h-48 bg-purple-500/10 rounded-full blur-2xl pointer-events-none"></div>
 
@@ -101,6 +106,24 @@ export function renderProgramSekolah() {
             </button>
           </div>
         </div>
+      </div>
+
+      <!-- Active Document Resume Strip (Muncul saat kembali ke Form dari Kanvas Dokumen) -->
+      <div id="program-active-doc-bar" class="no-print print:hidden hidden mb-6 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-file-lines"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-indigo-950 truncate" id="program-active-doc-title">Dokumen Program Aktif</p>
+            <p class="text-[11px] text-indigo-700">Anda sedang mengubah form. Dokumen aktif tetap aman di kanvas.</p>
+          </div>
+        </div>
+        <button type="button" id="btn-resume-active-doc"
+                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors shrink-0 cursor-pointer">
+          <span>Kembali ke Kanvas Dokumen</span>
+          <i class="fa-solid fa-arrow-right text-[11px]"></i>
+        </button>
       </div>
 
       <!-- Auto-Save Draft Restore Banner (Hidden unless local draft exists) -->
@@ -323,70 +346,77 @@ export function renderProgramSekolah() {
         </div>
 
       </div>
+      </div> <!-- End #program-form-view -->
 
-      <!-- Result Canvas Section (Hidden until generated) -->
-      <div id="program-result-section" class="hidden mt-8 space-y-6">
+      <!-- =================================================================== -->
+      <!-- VIEW 2: DEDICATED DOCUMENT STUDIO CANVAS (Layar Penuh Fokus A4)     -->
+      <!-- =================================================================== -->
+      <div id="program-result-section" class="hidden space-y-5">
         
-        <!-- Sticky Action Toolbar -->
-        <div class="sticky top-4 z-40 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-lg flex flex-wrap items-center justify-between gap-4">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-base shadow-xs">
-              <i class="fa-solid fa-circle-check"></i>
-            </div>
-            <div>
-              <h4 class="font-bold text-slate-900 text-sm" data-generation-complete="Dokumen Program Siap" data-generation-partial="Draf Program Parsial">Dokumen Program Siap</h4>
-              <p class="text-[11px] text-slate-500">
-                Format A4 Standar Akademis (4-4-3-3 cm) • Action Plan Landscape • Terintegrasi Lampiran
-                <span id="program-autosave-status" class="hidden ml-2 text-emerald-700 font-semibold"></span>
+        <!-- Unified Sticky Studio Header -->
+        <div class="no-print sticky top-3 z-40 bg-white/95 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-200/90 shadow-md flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <button type="button" id="btn-back-to-form"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 transition-colors border border-slate-200/80 shrink-0 cursor-pointer">
+              <i class="fa-solid fa-arrow-left"></i>
+              <span>Ubah Form</span>
+            </button>
+            <div class="hidden sm:block h-6 w-px bg-slate-200 shrink-0"></div>
+            <div class="min-w-0">
+              <h4 id="studio-doc-title" class="font-bold text-slate-900 text-sm truncate" data-generation-complete="Dokumen Program Siap" data-generation-partial="Draf Program Parsial">Dokumen Program Siap</h4>
+              <p class="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2">
+                <span>Standar A4 Akademis (4-4-3-3 cm)</span>
+                <span id="program-autosave-status" class="hidden text-emerald-700 font-semibold"></span>
               </p>
             </div>
           </div>
 
-          <div class="flex items-center flex-wrap gap-2.5">
-            <button type="button" id="btn-back-to-form"
-                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors border border-slate-200 cursor-pointer">
-              <i class="fa-solid fa-sliders"></i>
-              <span>Ubah Form</span>
+          <div class="flex items-center flex-wrap gap-2">
+            <button type="button" id="btn-open-archive-studio"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-indigo-700 bg-white hover:bg-slate-50 transition-colors border border-slate-200 cursor-pointer"
+                    title="Buka atau ganti dokumen dari Riwayat Arsip">
+              <i class="fa-solid fa-folder-open text-indigo-500"></i>
+              <span class="hidden md:inline">Riwayat</span>
             </button>
 
             <button type="button" id="btn-save-archive"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors border border-indigo-200 cursor-pointer">
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors border border-indigo-200 cursor-pointer">
               <i class="fa-regular fa-bookmark"></i>
               <span>Simpan ke Arsip</span>
             </button>
 
             <button type="button" id="btn-print-canvas"
-                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer">
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer">
               <i class="fa-solid fa-print"></i>
-              <span>Cetak / PDF</span>
+              <span class="hidden sm:inline">Cetak / PDF</span>
             </button>
 
             <!-- UNDUH LAMPIRAN REFLEKSI & RUBRIK -->
             <button type="button" id="btn-download-lampiran-only"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 shadow-xs active:scale-95 transition-all cursor-pointer"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 shadow-xs active:scale-95 transition-all cursor-pointer"
                     title="Unduh khusus Lembar Refleksi Diri Murid & Rubrik Asesmen format Word terpisah siap cetak/fotokopi">
               <i class="fa-solid fa-clipboard-check text-teal-600"></i>
-              <span>Cetak Refleksi & Rubrik (DOCX)</span>
+              <span class="hidden xl:inline">Refleksi &amp; Rubrik</span>
             </button>
 
             <!-- UNDUH KALENDER PENDIDIKAN EXCEL -->
             <button type="button" id="btn-download-kaldik-excel"
-                    class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 shadow-xs active:scale-95 transition-all cursor-pointer"
+                    class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 shadow-xs active:scale-95 transition-all cursor-pointer"
                     title="Unduh Kalender Pendidikan Satuan Pendidikan format Microsoft Excel (.xlsx) 3 Sheet lengkap">
               <i class="fa-solid fa-file-excel text-emerald-600 text-sm"></i>
-              <span>Unduh Kalender (Excel)</span>
+              <span>Unduh Excel</span>
             </button>
 
             <!-- PRIMARY DOWNLOAD DOCX BUTTON -->
             <button type="button" id="btn-download-docx"
-                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-md shadow-emerald-200 active:scale-95 transition-all cursor-pointer">
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-sm active:scale-95 transition-all cursor-pointer">
               <i class="fa-solid fa-file-word text-sm"></i>
-              <span data-generation-complete="Unduh Program Lengkap (DOCX)" data-generation-partial="Unduh Draf Parsial (DOCX)">Unduh Program Lengkap (DOCX)</span>
+              <span data-generation-complete="Unduh DOCX" data-generation-partial="Unduh Draf (DOCX)">Unduh DOCX</span>
             </button>
           </div>
         </div>
 
-        <!-- Document Canvas Container -->
+        <!-- Document Studio Workspace (Outline Sidebar + A4 Desk Canvas) -->
         <div id="program-canvas" class="program-canvas-container">
           <!-- Rendered by renderProgramCanvas() -->
         </div>
@@ -578,34 +608,69 @@ export function initProgramSekolah() {
     }
   };
 
+  // Global jump-to-section helper for Document Outline Sidebar
+  window.jumpToProgramSection = (anchorId) => {
+    if (!anchorId) return;
+    const scrollNow = () => {
+      const target = document.getElementById(anchorId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.querySelectorAll('.program-outline-link').forEach(btn => {
+          const isMatch = btn.getAttribute('data-target') === anchorId;
+          btn.classList.toggle('bg-indigo-50', isMatch);
+          btn.classList.toggle('text-indigo-700', isMatch);
+          btn.classList.toggle('font-bold', isMatch);
+          btn.classList.toggle('text-slate-600', !isMatch);
+        });
+      }
+    };
+    if (activeProgramTab !== 'all' && !document.getElementById(anchorId)) {
+      window.switchProgramTab('all');
+      setTimeout(scrollNow, 50);
+    } else {
+      scrollNow();
+    }
+  };
+
   // Bind Generate Button
   const btnGen = document.getElementById('btn-generate-program');
   if (btnGen) {
     btnGen.addEventListener('click', handleGenerateProgram);
   }
 
-  // Bind Archive Drawer Button
-  const btnArchive = document.getElementById('btn-open-archive');
-  if (btnArchive) {
-    btnArchive.addEventListener('click', () => {
-      openProgramArchiveDrawer((loadedData, archiveId) => {
-        currentProgramData = loadedData;
-        currentArchiveId = archiveId || null;
-        activeProgramTab = 'all';
-        hydrateInputFromProgramData(currentProgramData);
-        updateSaveArchiveButtonLabel();
-        saveProgramDraftLocally(currentProgramData, currentArchiveId, { synced: true });
-        document.getElementById('program-draft-restore-banner')?.classList.add('hidden');
-        showCanvasResult(currentProgramData);
-      });
+  // Bind Archive Drawer Buttons (both Form header & Studio top bar)
+  const handleOpenArchive = () => {
+    openProgramArchiveDrawer((loadedData, archiveId) => {
+      currentProgramData = loadedData;
+      currentArchiveId = archiveId || null;
+      activeProgramTab = 'all';
+      hydrateInputFromProgramData(currentProgramData);
+      updateSaveArchiveButtonLabel();
+      saveProgramDraftLocally(currentProgramData, currentArchiveId, { synced: true });
+      document.getElementById('program-draft-restore-banner')?.classList.add('hidden');
+      showCanvasResult(currentProgramData);
     });
-  }
+  };
+  document.getElementById('btn-open-archive')?.addEventListener('click', handleOpenArchive);
+  document.getElementById('btn-open-archive-studio')?.addEventListener('click', handleOpenArchive);
 
-  // Bind Toolbar Buttons
+  // Bind View Switchers (Form View <-> Dedicated Document Studio View)
   const btnBack = document.getElementById('btn-back-to-form');
   if (btnBack) {
     btnBack.addEventListener('click', () => {
-      document.getElementById('program-wizard-section')?.scrollIntoView({ behavior: 'smooth' });
+      if (currentProgramData) {
+        syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
+      }
+      openProgramFormView();
+    });
+  }
+
+  const btnResume = document.getElementById('btn-resume-active-doc');
+  if (btnResume) {
+    btnResume.addEventListener('click', () => {
+      if (currentProgramData) {
+        showCanvasResult(currentProgramData);
+      }
     });
   }
 
@@ -1299,13 +1364,48 @@ function hydrateInputFromProgramData(data) {
 
 
 /**
- * Display canvas result and scroll into view
+ * Switch back to Form Wizard View while keeping active document safe in memory
+ */
+function openProgramFormView() {
+  const formView = document.getElementById('program-form-view');
+  const resultSec = document.getElementById('program-result-section');
+  const activeBar = document.getElementById('program-active-doc-bar');
+  const activeTitle = document.getElementById('program-active-doc-title');
+
+  resultSec?.classList.add('hidden');
+  formView?.classList.remove('hidden');
+
+  if (activeBar) {
+    if (currentProgramData && currentProgramData.metadata) {
+      if (activeTitle) {
+        activeTitle.textContent = currentProgramData.metadata.judul_program || 'Dokumen Program Aktif';
+      }
+      activeBar.classList.remove('hidden');
+    } else {
+      activeBar.classList.add('hidden');
+    }
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/**
+ * Switch into Dedicated Document Studio Canvas View (hides Form Wizard)
  */
 function showCanvasResult(data) {
+  const formView = document.getElementById('program-form-view');
   const resultSec = document.getElementById('program-result-section');
   const canvasEl = document.getElementById('program-canvas');
   if (!resultSec || !canvasEl) return;
+
+  // Pisahkan tegas: sembunyikan seluruh form & banner agar layar fokus 100% ke Kanvas Dokumen
+  formView?.classList.add('hidden');
   setGenerationNotice(resultSec, data._generation);
+
+  const studioTitleEl = document.getElementById('studio-doc-title');
+  if (studioTitleEl && data?.metadata?.judul_program && !data?._generation?.partial) {
+    studioTitleEl.textContent = data.metadata.judul_program;
+  }
 
   const btnExcel = document.getElementById('btn-download-kaldik-excel');
   const btnDocx = document.getElementById('btn-download-docx');
@@ -1313,32 +1413,20 @@ function showCanvasResult(data) {
   const isKalender = data?.metadata?.template_id === 'kalender-sekolah' || data?.metadata?.is_excel_only || selectedTemplateId === 'kalender-sekolah';
 
   if (btnExcel) {
-    if (isKalender) {
-      btnExcel.classList.remove('hidden');
-    } else {
-      btnExcel.classList.add('hidden');
-    }
+    btnExcel.classList.toggle('hidden', !isKalender);
   }
   if (btnDocx) {
-    if (isKalender) {
-      btnDocx.classList.add('hidden');
-    } else {
-      btnDocx.classList.remove('hidden');
-    }
+    btnDocx.classList.toggle('hidden', isKalender);
   }
   if (btnDocxLampiran) {
-    if (isKalender) {
-      btnDocxLampiran.classList.add('hidden');
-    } else {
-      btnDocxLampiran.classList.remove('hidden');
-    }
+    btnDocxLampiran.classList.toggle('hidden', isKalender);
   }
 
   resultSec.classList.remove('hidden');
   canvasEl.innerHTML = renderProgramCanvas(data, activeProgramTab);
   bindCanvasLiveSync();
 
-  resultSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /**

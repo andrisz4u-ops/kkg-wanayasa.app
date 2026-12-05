@@ -1085,7 +1085,7 @@ describe('Program Sekolah Universal (AI) Tests', () => {
   });
 
   describe('Paket E Ringan — Automatic Word TOC, Lossless Live-Edit, Clean Signer Placeholders & Spesifik Persistence', () => {
-    it('should embed native Word TableOfContents field and updateFields=true in both Program Sekolah and Proker DOCX (and skip duplicate Proker Lembar Pengesahan)', async () => {
+    it('should open silently in Word without updateFields popup, render clean dot-leader Daftar Isi with Heading 1-2, and skip duplicate Proker Lembar Pengesahan', async () => {
       const prog = validateAndRepairProgramResult({}, {
         template: 'kokurikuler-p5',
         identitas: { namaSekolah: 'SDN 1 Uji', tahunAjaran: '2026/2027', kota: 'Purwakarta', penyusun: 'Guru Uji' },
@@ -1103,10 +1103,13 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       const progDocXml = await progZip.file('word/document.xml')!.async('string');
       const progSettingsXml = await progZip.file('word/settings.xml')!.async('string');
 
-      expect(progDocXml).toContain('TOC \\h \\o &quot;1-2&quot;');
-      expect(progSettingsXml).toContain('<w:updateFields/>');
+      // Zero Word "update fields" warning dialog on open, yet Heading 1-2 & populated dot-leader Daftar Isi remain clean
+      expect(progSettingsXml).not.toContain('updateFields');
+      expect(progDocXml).toContain('DAFTAR ISI');
+      expect(progDocXml).toContain('Heading1');
+      expect(progDocXml).toContain('w:leader="dot"');
 
-      // Proker DOCX: automatic TOC + skip legacy duplicate LEMBAR PENGESAHAN
+      // Proker DOCX: silent open (no updateFields popup) + skip legacy duplicate LEMBAR PENGESAHAN
       const { generateProkerBuffer } = await import('../src/lib/docx/proker');
       const prokerBuf = await generateProkerBuffer({
         tahun_ajaran: '2026/2027',
@@ -1121,12 +1124,13 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       const prokerDocXml = await prokerZip.file('word/document.xml')!.async('string');
       const prokerSettingsXml = await prokerZip.file('word/settings.xml')!.async('string');
 
-      expect(prokerDocXml).toContain('TOC \\h \\o &quot;1-2&quot;');
-      expect(prokerSettingsXml).toContain('<w:updateFields/>');
+      expect(prokerSettingsXml).not.toContain('updateFields');
+      expect(prokerDocXml).toContain('DAFTAR ISI');
+      expect(prokerDocXml).toContain('Heading1');
       expect(prokerDocXml).not.toContain('Duplikat yang harus dilewati');
-      // Only 1 LEMBAR PENGESAHAN (from official Section 2)
+      // 1x Section 2 official Lembar Pengesahan + 1x entry in Daftar Isi (duplicate trailing block skipped)
       const pengesahanCount = (prokerDocXml.match(/LEMBAR PENGESAHAN/g) || []).length;
-      expect(pengesahanCount).toBe(1);
+      expect(pengesahanCount).toBe(2);
     });
 
     it('should preserve inline **bold**/*italic* on live-edit sync and never write signer placeholder dots into metadata', async () => {
@@ -1144,7 +1148,7 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(html).not.toContain('data-path="metadata.komite_sekolah" class="font-bold underline text-slate-900 hover:bg-indigo-50/40 focus:bg-amber-50/70 focus:outline-1 focus:outline-indigo-400 rounded px-0.5 transition-colors inline-block">...........................................');
 
       // Preview Daftar Isi uses "—" instead of fake hardcoded body page numbers
-      expect(html).toContain('Nomor halaman otomatis terhitung akurat pada file Word (DOCX)');
+      expect(html).toContain('Heading 1–2 resmi Microsoft Word');
 
       // Mock DOM tree for serializeEditableElementToMarkdown: **bold** & *italic* survive round-trip, dots become ''
       const fakeRichEl = {
@@ -1162,6 +1166,41 @@ describe('Program Sekolah Universal (AI) Tests', () => {
         childNodes: [{ nodeType: 3, nodeValue: '...........................................' }],
       };
       expect(serializeEditableElementToMarkdown(fakeDotsEl)).toBe('');
+    });
+
+    it('should render Dedicated Document Studio workspace with left Outline Sidebar, section anchors, and separated Form/Result views', async () => {
+      const { renderProgramCanvas } = await import('../public/static/js/pages/program-sekolah/renderers.js');
+      const { readFileSync } = await import('node:fs');
+      const { resolve } = await import('node:path');
+
+      const data = validateAndRepairProgramResult({}, {
+        template: 'kokurikuler-p5',
+        identitas: { namaSekolah: 'SDN 1 Uji', tahunAjaran: '2026/2027', kota: 'Purwakarta', penyusun: 'Guru Uji' },
+      });
+
+      const html = renderProgramCanvas(data, 'all');
+      expect(html).toContain('id="program-outline-sidebar"');
+      expect(html).toContain('Navigasi Dokumen');
+      expect(html).toContain('jumpToProgramSection');
+      expect(html).toContain('id="doc-sec-cover"');
+      expect(html).toContain('id="doc-sec-pengesahan"');
+      expect(html).toContain('id="doc-sec-bab1"');
+      expect(html).toContain('id="doc-sec-bab3"');
+      expect(html).toContain('id="doc-sec-pustaka"');
+      expect(html).toContain('id="doc-sec-lampiran"');
+
+      // Verify separated Form View vs Dedicated Studio View in program-sekolah.js & proker.js
+      const progSrc = readFileSync(resolve(process.cwd(), 'public/static/js/pages/program-sekolah.js'), 'utf8');
+      expect(progSrc).toContain('id="program-form-view"');
+      expect(progSrc).toContain('id="program-active-doc-bar"');
+      expect(progSrc).toContain('id="btn-open-archive-studio"');
+      expect(progSrc).toContain("formView?.classList.add('hidden')");
+
+      const prokerSrc = readFileSync(resolve(process.cwd(), 'public/static/js/pages/proker.js'), 'utf8');
+      expect(prokerSrc).toContain('id="proker-form-view"');
+      expect(prokerSrc).toContain('id="proker-outline-sidebar"');
+      expect(prokerSrc).toContain('id="proker-active-doc-bar"');
+      expect(prokerSrc).toContain("getElementById('proker-form-view')?.classList.add('hidden')");
     });
   });
 });

@@ -66,7 +66,6 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
         creator: `Portal Digital ${settings.nama_kkg || 'KKG'}`,
         title: `Program Kerja KKG - Tahun Ajaran ${data.tahun_ajaran}`,
         description: `Program Kerja Tahunan ${settings.nama_kkg || 'KKG'}`,
-        features: { updateFields: true },
         styles: {
             default: {
                 document: {

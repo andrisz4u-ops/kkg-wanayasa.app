@@ -93,54 +93,105 @@ export function renderProgramCanvas(data, activeTab = 'all') {
   const kota = meta.kota || 'Purwakarta';
   const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : '2025';
 
-  return `
-    <div class="program-document-wrapper bg-white shadow-xl border border-slate-200/90 rounded-2xl overflow-hidden print:border-0 print:shadow-none">
-      
-      <!-- Toolbar Navigation Tabs (Interactive Switcher) -->
-      <div class="no-print bg-slate-50 border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold">
-          <button type="button" onclick="window.switchProgramTab('all')" 
-            class="px-3.5 py-1.5 rounded-lg transition-all ${activeTab === 'all' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'}">
-            <i class="fa-solid fa-book-open mr-1.5"></i>Dokumen Lengkap
-          </button>
-          <button type="button" onclick="window.switchProgramTab('cover')" 
-            class="px-3.5 py-1.5 rounded-lg transition-all ${activeTab === 'cover' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'}">
-            <i class="fa-solid fa-id-card mr-1.5"></i>Cover & Pengesahan
-          </button>
-          <button type="button" onclick="window.switchProgramTab('bab')" 
-            class="px-3.5 py-1.5 rounded-lg transition-all ${activeTab === 'bab' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'}">
-            <i class="fa-solid fa-align-left mr-1.5"></i>BAB I - V
-          </button>
-          <button type="button" onclick="window.switchProgramTab('lampiran')" 
-            class="px-3.5 py-1.5 rounded-lg transition-all ${activeTab === 'lampiran' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'}">
-            <i class="fa-solid fa-paperclip mr-1.5"></i>Lampiran & Jurnal
-          </button>
-        </div>
+  const outlineItems = [
+    { id: 'doc-sec-cover', label: 'Halaman Sampul', icon: 'fa-book', group: 'cover' },
+    { id: 'doc-sec-pengesahan', label: 'Lembar Pengesahan', icon: 'fa-signature', group: 'cover' },
+    { id: 'doc-sec-pengantar', label: 'Kata Pengantar', icon: 'fa-quote-left', group: 'cover' },
+    { id: 'doc-sec-daftar-isi', label: 'Daftar Isi & Tabel', icon: 'fa-list', group: 'cover' },
+    { id: 'doc-sec-bab1', label: 'BAB I Pendahuluan', icon: 'fa-1', group: 'bab' },
+    { id: 'doc-sec-bab2', label: 'BAB II Kajian Konseptual', icon: 'fa-2', group: 'bab' },
+    { id: 'doc-sec-bab3', label: 'BAB III Rencana & RAB', icon: 'fa-3', group: 'bab' },
+    { id: 'doc-sec-bab4', label: 'BAB IV Monev', icon: 'fa-4', group: 'bab' },
+    { id: 'doc-sec-bab5', label: 'BAB V Penutup', icon: 'fa-5', group: 'bab' },
+    { id: 'doc-sec-pustaka', label: 'Daftar Pustaka', icon: 'fa-bookmark', group: 'bab' },
+    { id: 'doc-sec-lampiran', label: 'Lampiran & SK Tim', icon: 'fa-paperclip', group: 'lampiran' },
+  ];
 
-        <div class="flex items-center gap-2 text-xs font-medium">
-          <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-2.5 py-1.5 rounded-md border border-emerald-200">
-            <i class="fa-solid fa-pen-to-square"></i> Live Editable: Klik teks untuk mengedit langsung
-          </span>
+  return `
+    <div class="program-document-wrapper print:border-0 print:shadow-none">
+
+      <!-- Mobile/Tablet Compact Filter Tabs (Hanya tampil di layar < lg) -->
+      <div class="no-print lg:hidden mb-4 bg-white border border-slate-200/90 rounded-2xl p-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+        <div class="flex items-center gap-1 overflow-x-auto text-xs font-semibold">
+          <button type="button" onclick="window.switchProgramTab('all')"
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'all' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            Lengkap
+          </button>
+          <button type="button" onclick="window.switchProgramTab('cover')"
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'cover' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            Bagian Awal
+          </button>
+          <button type="button" onclick="window.switchProgramTab('bab')"
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'bab' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            BAB I–V
+          </button>
+          <button type="button" onclick="window.switchProgramTab('lampiran')"
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'lampiran' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            Lampiran
+          </button>
         </div>
+        <span class="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+          <i class="fa-solid fa-pen-to-square mr-1"></i>Klik teks untuk edit
+        </span>
       </div>
 
-      <!-- Canvas Body (A4 Paper emulation with serif typography & justified alignment) -->
-      <div id="program-canvas-content" class="p-8 sm:p-14 font-serif text-slate-900 leading-relaxed text-[14px] bg-white min-h-screen select-text" 
-           style="font-family: 'Times New Roman', Times, serif;">
-        
-        ${(activeTab === 'all' || activeTab === 'cover') ? renderCoverSection(meta, kota, tahun) : ''}
-        ${(activeTab === 'all' || activeTab === 'cover') ? renderPengesahanSection(meta, kota, tahun) : ''}
-        ${(activeTab === 'all' || activeTab === 'cover') ? renderKataPengantar(meta, kota, tahun, data.kata_pengantar) : ''}
-        ${(activeTab === 'all' || activeTab === 'cover') ? renderDaftarIsi(meta, data) : ''}
+      <!-- Dedicated Document Studio Grid: Left Outline Sidebar (Desktop) + Desk Surface A4 Sheets -->
+      <div class="grid grid-cols-1 lg:grid-cols-[236px_minmax(0,1fr)] gap-6 items-start print:block">
 
-        ${(activeTab === 'all' || activeTab === 'bab') ? renderBab1(data.bab_1_pendahuluan) : ''}
-        ${(activeTab === 'all' || activeTab === 'bab') ? renderBab2(data.bab_2_kajian_konseptual) : ''}
-        ${(activeTab === 'all' || activeTab === 'bab') ? renderBab3(data.bab_3_rencana_program, meta, data) : ''}
-        ${(activeTab === 'all' || activeTab === 'bab') ? renderBab4(data.bab_4_monitoring_evaluasi) : ''}
-        ${(activeTab === 'all' || activeTab === 'bab') ? renderBab5(data.bab_5_penutup) : ''}
-        ${(activeTab === 'all' || activeTab === 'bab') ? renderDaftarPustaka(data) : ''}
+        <!-- Left Document Outline Sidebar (Desktop) -->
+        <aside id="program-outline-sidebar" class="no-print hidden lg:flex lg:flex-col sticky top-24 bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden max-h-[calc(100vh-7.5rem)]">
+          <div class="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Navigasi Dokumen</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Live Edit</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1 bg-slate-200/60 p-0.5 rounded-lg text-[10px] font-semibold">
+              <button type="button" onclick="window.switchProgramTab('all')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'all' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Semua</button>
+              <button type="button" onclick="window.switchProgramTab('cover')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'cover' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Awal</button>
+              <button type="button" onclick="window.switchProgramTab('bab')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'bab' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">BAB</button>
+              <button type="button" onclick="window.switchProgramTab('lampiran')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'lampiran' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Lamp</button>
+            </div>
+          </div>
 
-        ${(activeTab === 'all' || activeTab === 'lampiran') ? renderLampiran(data, meta, tahun) : ''}
+          <nav class="flex-1 overflow-y-auto p-2 space-y-0.5" aria-label="Kerangka dokumen program">
+            ${outlineItems.map((item, idx) => `
+              <button type="button" data-target="${item.id}" onclick="window.jumpToProgramSection && window.jumpToProgramSection('${item.id}')"
+                class="program-outline-link w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${idx === 0 ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}">
+                <span class="w-5 h-5 rounded-md bg-slate-100 text-slate-500 flex items-center justify-center text-[10px] shrink-0">
+                  <i class="fa-solid ${item.icon}"></i>
+                </span>
+                <span class="truncate">${item.label}</span>
+              </button>
+            `).join('')}
+          </nav>
+
+          <div class="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/70 text-[11px] text-slate-500 leading-snug">
+            <i class="fa-solid fa-pen-to-square text-emerald-600 mr-1"></i>
+            Klik langsung teks pada kertas A4 untuk menyunting.
+          </div>
+        </aside>
+
+        <!-- Desk Surface hosting Distinct White A4 Paper Sheets -->
+        <div class="bg-slate-100/80 border border-slate-200/80 rounded-2xl p-3 sm:p-7 print:bg-white print:border-0 print:p-0">
+          <div id="program-canvas-content" class="space-y-7 font-serif text-slate-900 leading-relaxed text-[14px] select-text print:space-y-0"
+               style="font-family: 'Times New Roman', Times, serif;">
+            
+            ${(activeTab === 'all' || activeTab === 'cover') ? renderCoverSection(meta, kota, tahun) : ''}
+            ${(activeTab === 'all' || activeTab === 'cover') ? renderPengesahanSection(meta, kota, tahun) : ''}
+            ${(activeTab === 'all' || activeTab === 'cover') ? renderKataPengantar(meta, kota, tahun, data.kata_pengantar) : ''}
+            ${(activeTab === 'all' || activeTab === 'cover') ? renderDaftarIsi(meta, data) : ''}
+
+            ${(activeTab === 'all' || activeTab === 'bab') ? renderBab1(data.bab_1_pendahuluan) : ''}
+            ${(activeTab === 'all' || activeTab === 'bab') ? renderBab2(data.bab_2_kajian_konseptual) : ''}
+            ${(activeTab === 'all' || activeTab === 'bab') ? renderBab3(data.bab_3_rencana_program, meta, data) : ''}
+            ${(activeTab === 'all' || activeTab === 'bab') ? renderBab4(data.bab_4_monitoring_evaluasi) : ''}
+            ${(activeTab === 'all' || activeTab === 'bab') ? renderBab5(data.bab_5_penutup) : ''}
+            ${(activeTab === 'all' || activeTab === 'bab') ? renderDaftarPustaka(data) : ''}
+
+            ${(activeTab === 'all' || activeTab === 'lampiran') ? renderLampiran(data, meta, tahun) : ''}
+
+          </div>
+        </div>
 
       </div>
     </div>
@@ -429,7 +480,7 @@ function renderKaldikExcelCanvas(data, activeTab = 'all') {
 function renderCoverSection(meta, kota, tahun) {
   const dinasText = formatDinasRegion(kota);
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-cover" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="text-center max-w-2xl mx-auto pt-8 pb-8">
         
         <!-- Klasifikasi Dokumen Formal -->
@@ -519,7 +570,7 @@ function renderPengesahanSection(meta, kota, tahun) {
   const tglPengesahan = meta.tanggal_pengesahan || `Juli ${tahun}`;
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-pengesahan" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="text-center mb-8">
         <h2 class="text-xl font-bold uppercase tracking-wider text-slate-900">LEMBAR PENGESAHAN</h2>
         <h3 class="text-base font-semibold uppercase text-slate-800 mt-1">${escapeHtml(meta.judul_program || 'PROGRAM KERJA SEKOLAH')}</h3>
@@ -598,7 +649,7 @@ function renderKataPengantar(meta, kota, tahun, kataPengantarInput) {
   const tglPengantar = meta.tanggal_pengesahan || `Juli ${tahun}`;
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-pengantar" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="text-center mb-8">
         <h2 class="text-xl font-bold uppercase tracking-wider text-slate-900">KATA PENGANTAR</h2>
       </div>
@@ -697,7 +748,7 @@ function renderDaftarIsi(meta = {}, data = {}) {
   ];
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-daftar-isi" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="text-center mb-8">
         <h2 class="text-xl font-bold uppercase tracking-wider text-slate-900">DAFTAR ISI</h2>
       </div>
@@ -711,7 +762,7 @@ function renderDaftarIsi(meta = {}, data = {}) {
           </div>
         `).join('')}
         <p class="no-print text-[11px] italic text-slate-500 pt-3">
-          *Nomor halaman otomatis terhitung akurat pada file Word (DOCX) melalui field Daftar Isi (Table of Contents).
+          *Seluruh bab dan subbab memakai gaya Heading 1–2 resmi Microsoft Word (buka langsung tanpa pop-up; nomor halaman bab dapat dilengkapi atau diperbarui lewat References → Table of Contents).
         </p>
       </div>
 
@@ -755,7 +806,7 @@ function renderBab1(b1 = {}) {
   const manfaat = Array.isArray(b1.manfaat) ? b1.manfaat : [];
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-bab1" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab1')" 
@@ -820,7 +871,7 @@ function renderBab2(b2 = {}) {
   const isiP = Array.isArray(b2.isi) ? b2.isi : (b2.isi ? [b2.isi] : []);
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-bab2" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab2')" 
@@ -867,7 +918,7 @@ function renderBab3(b3 = {}) {
   const monthLabels = ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'];
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-bab3" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab3')" 
@@ -1083,7 +1134,7 @@ function renderBab4(b4 = {}) {
   const tindakLanjut = Array.isArray(b4.tindak_lanjut) ? b4.tindak_lanjut : (b4.tindak_lanjut ? [b4.tindak_lanjut] : []);
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-bab4" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab4_5')" 
@@ -1153,7 +1204,7 @@ function renderBab5(b5 = {}) {
   const saran = Array.isArray(b5.saran) ? b5.saran : [];
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-bab5" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="text-center mb-8">
         <h2 class="text-xl font-bold uppercase tracking-wider text-slate-900">BAB V</h2>
         <h3 class="text-lg font-bold uppercase tracking-wide text-slate-900">PENUTUP</h3>
@@ -1213,7 +1264,7 @@ function renderDaftarPustaka(data = {}) {
   entries.sort((a, b) => a.localeCompare(b, 'id'));
 
   return `
-    <div class="program-page-sheet border-b-2 border-dashed border-slate-300 pb-16 mb-16 print:border-0 print:pb-0 print:mb-0 print:break-after-page">
+    <div id="doc-sec-pustaka" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0 print:break-after-page">
       <div class="text-center mb-8">
         <h2 class="text-xl font-bold uppercase tracking-wider text-slate-900">DAFTAR PUSTAKA</h2>
       </div>
@@ -1236,8 +1287,8 @@ function renderLampiran(data, meta, tahun) {
     : [];
 
   return `
-    <div class="program-page-sheet">
-      <div class="text-center mb-8 pt-4">
+    <div id="doc-sec-lampiran" class="program-page-sheet bg-white shadow-sm border border-slate-200/90 rounded-sm px-6 py-10 sm:px-14 sm:py-14 scroll-mt-24 print:shadow-none print:border-0 print:rounded-none print:p-0 print:mb-0">
+      <div class="text-center mb-8 pt-2">
         <h2 class="text-xl font-bold uppercase tracking-wider text-slate-900">LAMPIRAN-LAMPIRAN</h2>
         <h3 class="text-sm font-medium uppercase text-slate-600 mt-1">Surat Keputusan Tim Pelaksana dan Instrumen Operasional Program</h3>
       </div>

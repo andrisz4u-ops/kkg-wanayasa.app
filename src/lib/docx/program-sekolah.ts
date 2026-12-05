@@ -18,7 +18,6 @@ import {
   PageNumber,
   NumberFormat,
   HeadingLevel,
-  TableOfContents,
 } from 'docx';
 import { sanitizeText, cleanMarkdownSymbols } from './helpers';
 
@@ -2205,23 +2204,87 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
   const b1 = data.bab_1_pendahuluan || ({} as any);
   const b2 = data.bab_2_kajian_konseptual || ({} as any);
   const b2Title = cleanMarkdownSymbols(b2.judul_bab || 'KAJIAN KONSEPTUAL DAN LANDASAN TEORITIS').replace(/^BAB\s+II\s*[:.-]?\s*/i, '').trim();
+  const b2SubBabItems = Array.isArray(b2.sub_bab)
+    ? b2.sub_bab.map((sub, sIdx) => ({
+        text: `    ${String.fromCharCode(65 + sIdx)}. ${cleanMarkdownSymbols(sub.judul).replace(/^[A-Z]\.\s+/i, '').trim()}`,
+        page: '',
+      }))
+    : [];
   const b3 = data.bab_3_rencana_program || ({} as any);
   const timList = Array.isArray(b3.tim_pelaksana) ? b3.tim_pelaksana : [];
   const actionList = Array.isArray(b3.action_plan) ? b3.action_plan : [];
   const anggaranList = Array.isArray(b3.tabel_anggaran) ? b3.tabel_anggaran : [];
 
-  // Field Daftar Isi otomatis Microsoft Word (menghitung nomor halaman riil dari Heading 1 & Heading 2)
+  // Daftar Isi siap cetak langsung tanpa pop-up peringatan Word (tanpa angka fiktif pada bab isi; Heading 1–2 tetap aktif untuk References -> Table of Contents bila diinginkan)
+  const daftarIsiItems: Array<{ text: string; page: string; bold?: boolean }> = [
+    { text: 'LEMBAR PENGESAHAN', page: 'i' },
+    { text: 'KATA PENGANTAR', page: 'ii' },
+    { text: 'DAFTAR ISI', page: 'iii' },
+    { text: 'DAFTAR TABEL DAN DAFTAR LAMPIRAN', page: 'iv' },
+    { text: 'BAB I PENDAHULUAN', page: '1', bold: true },
+    { text: '    A. Latar Belakang', page: '' },
+    { text: '    B. Dasar Hukum', page: '' },
+    { text: '    C. Tujuan Program', page: '' },
+    { text: '    D. Sasaran dan Ruang Lingkup', page: '' },
+    { text: '    E. Manfaat Program', page: '' },
+    { text: `BAB II ${b2Title.toUpperCase()}`, page: '', bold: true },
+    ...b2SubBabItems,
+    { text: 'BAB III RENCANA PROGRAM DAN STRATEGI PELAKSANAAN', page: '', bold: true },
+    { text: '    A. Rincian Kegiatan dan Aksi Nyata', page: '' },
+    { text: '    B. Struktur Organisasi dan Tim Pelaksana', page: '' },
+    { text: '    C. Matriks Rencana Aksi (Action Plan 12 Bulan)', page: '' },
+    { text: '    D. Dukungan Sarana, Prasarana, dan Anggaran', page: '' },
+    { text: 'BAB IV MONITORING, EVALUASI, DAN TINDAK LANJUT', page: '', bold: true },
+    { text: '    A. Mekanisme Pemantauan Program', page: '' },
+    { text: '    B. Indikator Keberhasilan', page: '' },
+    { text: '    C. Sistem Evaluasi dan Refleksi Berkala', page: '' },
+    { text: '    D. Tindak Lanjut dan Sistem Apresiasi', page: '' },
+    { text: 'BAB V PENUTUP', page: '', bold: true },
+    { text: '    A. Kesimpulan', page: '' },
+    { text: '    B. Saran dan Rekomendasi', page: '' },
+    { text: 'DAFTAR PUSTAKA', page: '', bold: true },
+    { text: 'LAMPIRAN-LAMPIRAN', page: '', bold: true },
+    { text: '    Lampiran 1: Surat Keputusan (SK) Tim Pelaksana Program', page: '' },
+    { text: `    Lampiran 2: ${lampiran2Short}`, page: '' },
+    { text: `    Lampiran 3: ${lampiran3Short}`, page: '' },
+  ];
+
+  daftarIsiItems.forEach(item => {
+    const isSub = item.text.startsWith('    ') || /^\s*Lampiran\s+\d/i.test(item.text.trim());
+    const displayText = item.text.trim();
+
+    frontMatterChildren.push(
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        spacing: { before: item.bold ? 70 : 25, after: item.bold ? 45 : 25, line: 260 },
+        indent: isSub ? { left: 360 } : undefined,
+        tabStops: [
+          {
+            type: TabStopType.RIGHT,
+            position: 7930,
+            leader: LeaderType.DOT,
+          },
+        ],
+        children: [
+          ...createAcademicRuns(displayText, { bold: !!item.bold, size: SIZE_BODY }),
+          new TextRun({
+            text: `\t${item.page || ''}`,
+            bold: !!item.bold,
+            font: FONT_NAME,
+            size: SIZE_BODY,
+          }),
+        ],
+      })
+    );
+  });
+
   frontMatterChildren.push(
-    new TableOfContents('Daftar Isi', {
-      hyperlink: true,
-      headingStyleRange: '1-2',
-    }),
     new Paragraph({
       alignment: AlignmentType.LEFT,
-      spacing: { before: 200, after: 0 },
+      spacing: { before: 180, after: 0 },
       children: [
         new TextRun({
-          text: 'Catatan: Daftar Isi ini menggunakan field otomatis Microsoft Word (Heading 1–2). Saat membuka file di Word, pilih "Yes" pada dialog pembaruan field (atau klik kanan → Update Field) agar nomor halaman terhitung akurat sesuai tata letak cetak (Romawi i–iv untuk bagian awal, angka Arab mulai 1 untuk BAB I).',
+          text: 'Catatan: Seluruh judul bab dan subbab telah memakai gaya Heading 1 & Heading 2 resmi Microsoft Word. Nomor halaman bab dapat dilengkapi langsung atau diperbarui otomatis lewat menu References → Table of Contents.',
           italics: true,
           font: FONT_NAME,
           size: 18,
@@ -3127,10 +3190,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
     children: mainPart2Children,
   });
 
-  const doc = new Document({
-    features: { updateFields: true },
-    sections,
-  });
+  const doc = new Document({ sections });
 
   const buffer = await Packer.toBuffer(doc);
   return new Uint8Array(buffer);

@@ -1016,13 +1016,26 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
     line-height: 1.6;
 }
 
+#program-canvas [contenteditable="true"][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    font-weight: 400;
+    text-decoration: none;
+}
+
 @media print {
+    @page {
+        size: A4 portrait;
+        margin: 3cm 3cm 3cm 4cm;
+    }
+
     .no-print,
     #sidebar,
     header,
     nav,
     .app-header,
     #program-wizard-section,
+    #program-draft-restore-banner,
     .sticky {
         display: none !important;
     }
@@ -1032,16 +1045,47 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
         color: #000000 !important;
     }
 
+    #program-sekolah-page {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+    }
+
     .program-document-wrapper {
         border: none !important;
         box-shadow: none !important;
         margin: 0 !important;
         padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    #program-canvas-content {
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: auto !important;
+    }
+
+    #program-canvas .overflow-x-auto {
+        overflow: visible !important;
     }
 
     .program-page-sheet {
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: none !important;
         page-break-after: always;
         break-after: page;
-        padding: 2.5cm 2.5cm 2.5cm 3.5cm !important;
+    }
+
+    .program-page-sheet:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+    }
+
+    #program-canvas table,
+    #program-canvas tr {
+        page-break-inside: avoid;
+        break-inside: avoid;
     }
 }

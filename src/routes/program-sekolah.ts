@@ -17,7 +17,16 @@ import { generateKaldikExcelBuffer } from '../lib/kaldik-excel-generator';
 import { replacePesertaDidik } from './analisis-cp';
 import { type AppBindings, type AppVariables } from '../types/env';
 import { requireAIAdmission } from '../lib/ai-admission';
+import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { getOrganizationSettings } from '../lib/organization';
+
+function sanitizeDownloadFilename(name: string, fallback: string): string {
+  const clean = String(name || fallback)
+    .replace(/[\r\n"\\/?%*:|<>]/g, '')
+    .replace(/\s+/g, '_')
+    .trim();
+  return clean || fallback;
+}
 
 const programSekolah = new Hono<{ Bindings: AppBindings; Variables: AppVariables & { sessionId: string | undefined } }>();
 
@@ -51,6 +60,7 @@ export const regulasiProgramDatabase: Record<string, string[]> = {
     'Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional',
     'Peraturan Pemerintah Nomor 4 Tahun 2022 tentang Perubahan atas PP No. 57 Tahun 2021 tentang Standar Nasional Pendidikan',
     'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah',
+    'Permendikdasmen Nomor 10 Tahun 2025 tentang Standar Kompetensi Lulusan pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah',
     'Permendikdasmen Nomor 13 Tahun 2025 tentang Perubahan atas Permendikbudristek No. 12 Tahun 2024 (Pasal 17 Kokurikuler)',
     'Keputusan Kepala BSKAP Kemendikdasmen Nomor 058/H/KR/2025 tentang Alur Perkembangan Kompetensi (8 Dimensi Profil Lulusan)',
     'Pedoman Operasional Kokurikuler Penguatan Profil Lulusan Kemendikdasmen RI',
@@ -59,34 +69,35 @@ export const regulasiProgramDatabase: Record<string, string[]> = {
     'Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional',
     'Peraturan Presiden Republik Indonesia Nomor 87 Tahun 2017 tentang Penguatan Pendidikan Karakter (PPK)',
     'Asta Cita ke-4 Kabinet Merah Putih 2024-2029 tentang Memperkuat Pembangunan SDM, Sains, Teknologi, dan Pendidikan',
-    'Surat Edaran Kementerian Pendidikan Dasar dan Menengah RI tentang 8 Karakter Utama dan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)',
+    'Surat Edaran Bersama (SEB) Mendikdasmen, Mendagri, dan Menag Nomor 1 Tahun 2025 tentang Penguatan Pendidikan Karakter melalui Pembiasaan di Satuan Pendidikan',
+    'Surat Edaran Sekretaris Jenderal Kemendikdasmen Nomor 14 Tahun 2025 tentang Penguatan Pendidikan Karakter melalui 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) dan Pertemuan Pagi Ceria',
     'Peraturan Bupati Purwakarta Nomor 69 Tahun 2015 tentang Pendidikan Berkarakter (7 Poé Atikan Purwakarta Istimewa)',
     'Peraturan Bupati Purwakarta Nomor 103 Tahun 2021 tentang Tatanen di Bale Atikan (TdBA)',
     'Permendikbudristek Nomor 46 Tahun 2023 tentang Pencegahan dan Penanganan Kekerasan di Lingkungan Satuan Pendidikan (PPKSP)',
-    'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum Merdeka',
+    'Permendikdasmen Nomor 13 Tahun 2025 tentang Perubahan atas Permendikbudristek No. 12 Tahun 2024 tentang Kurikulum pada Satuan Pendidikan',
   ],
   'hari-belajar-guru': [
     'Undang-Undang Republik Indonesia Nomor 14 Tahun 2005 tentang Guru dan Dosen',
     'Peraturan Pemerintah Nomor 74 Tahun 2008 tentang Guru sebagaimana diubah dengan PP Nomor 19 Tahun 2017',
-    'Permendikbudristek Nomor 26 Tahun 2022 tentang Pendidikan Guru Penggerak',
     'Peraturan Direktur Jenderal Guru dan Tenaga Kependidikan Nomor 2626/B/HK.04.01/2023 tentang Model Kompetensi Guru',
-    'Surat Edaran Dirjen GTK Kemendikbudristek tentang Optimalisasi Komunitas Belajar Ramah Guru di Satuan Pendidikan',
-    'Permendikdasmen Nomor 13 Tahun 2025 tentang Kurikulum Satuan Pendidikan',
+    'Kebijakan Hari Belajar Guru dan Optimalisasi Komunitas Belajar Satuan Pendidikan Kemendikdasmen RI',
+    'Permendikdasmen Nomor 13 Tahun 2025 tentang Perubahan atas Permendikbudristek No. 12 Tahun 2024 tentang Kurikulum Satuan Pendidikan',
   ],
   'literasi': [
     'Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional',
     'Undang-Undang Republik Indonesia Nomor 43 Tahun 2007 tentang Perpustakaan',
-    'Permendikbud Nomor 23 Tahun 2015 tentang Penumbuhan Budi Pekerti (Gerakan Literasi Sekolah)',
     'Perpres Nomor 63 Tahun 2019 tentang Penggunaan Bahasa Indonesia',
     'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum pada Satuan Pendidikan',
-    'Panduan Gerakan Literasi Sekolah (GLS) di Sekolah Dasar Kemendikbudristek',
+    'Permendikdasmen Nomor 13 Tahun 2025 tentang Perubahan atas Permendikbudristek No. 12 Tahun 2024',
+    'Panduan Penguatan Literasi dan Numerasi Berbasis Rapor Pendidikan Kemendikdasmen RI',
   ],
   'uks': [
     'Undang-Undang Republik Indonesia Nomor 17 Tahun 2023 tentang Kesehatan',
     'Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional',
     'Peraturan Bersama 4 Menteri (Mendikbud, Menkes, Menag, Mendagri) Nomor 6/X/PB/2014 tentang Pembinaan dan Pengembangan UKS/M',
-    'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum Satuan Pendidikan',
+    'Kampanye Gerakan Sekolah Sehat (GSS — Sehat Bergizi, Sehat Fisik, Sehat Imunisasi, Sehat Jiwa, Sehat Lingkungan) Kemendikdasmen RI',
     'Instruksi Presiden Nomor 1 Tahun 2017 tentang Gerakan Masyarakat Hidup Sehat (GERMAS)',
+    'Permendikdasmen Nomor 13 Tahun 2025 tentang Kurikulum Satuan Pendidikan',
   ],
   'adiwiyata': [
     'Undang-Undang Republik Indonesia Nomor 32 Tahun 2009 tentang Perlindungan dan Pengelolaan Lingkungan Hidup',
@@ -94,14 +105,14 @@ export const regulasiProgramDatabase: Record<string, string[]> = {
     'Peraturan Menteri LHK Nomor P.52/MENLHK/SETJEN/KUM.1/9/2019 tentang Gerakan Peduli dan Berbudaya Lingkungan Hidup di Sekolah (PBLHS)',
     'Peraturan Menteri LHK Nomor P.53/MENLHK/SETJEN/KUM.1/9/2019 tentang Penghargaan Adiwiyata',
     'Peraturan Bupati Purwakarta Nomor 103 Tahun 2021 tentang Tatanen di Bale Atikan (TdBA)',
-    'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum Satuan Pendidikan',
+    'Permendikdasmen Nomor 13 Tahun 2025 tentang Kurikulum Satuan Pendidikan',
   ],
   'keagamaan': [
     'Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional',
     'Peraturan Pemerintah Nomor 55 Tahun 2007 tentang Pendidikan Agama dan Pendidikan Keagamaan',
     'Perpres Nomor 87 Tahun 2017 tentang Penguatan Pendidikan Karakter (PPK)',
-    'Permendikbud Nomor 23 Tahun 2015 tentang Penumbuhan Budi Pekerti',
-    'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum Satuan Pendidikan',
+    'Surat Edaran Bersama (SEB) Mendikdasmen, Mendagri, dan Menag Nomor 1 Tahun 2025 tentang Penguatan Pendidikan Karakter melalui Pembiasaan di Satuan Pendidikan',
+    'Permendikdasmen Nomor 13 Tahun 2025 tentang Kurikulum Satuan Pendidikan',
   ],
   'kalender-sekolah': [
     'Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional',
@@ -121,6 +132,20 @@ export const regulasiProgramDatabase: Record<string, string[]> = {
   ],
 };
 
+function isPurwakartaRegion(kota?: string): boolean {
+  const k = String(kota || '').trim().toLowerCase();
+  return !k || k.includes('purwakarta');
+}
+
+export function getLegalListForProgram(template: string, kota?: string): string[] {
+  const list = regulasiProgramDatabase[template] || regulasiProgramDatabase['kustom'];
+  if (isPurwakartaRegion(kota)) return list;
+  // Filter regulasi khusus Purwakarta jika satuan pendidikan berada di kabupaten/kota lain
+  return list.filter(item => !/purwakarta/i.test(item));
+}
+
+const OFFICIAL_7_KAIH_TEXT = '1. Bangun Pagi, 2. Beribadah, 3. Berolahraga, 4. Makan Sehat dan Bergizi, 5. Gemar Belajar, 6. Bermasyarakat, 7. Tidur Cepat';
+
 // ============================================
 // Prompt Builder untuk Program Sekolah
 // ============================================
@@ -138,31 +163,40 @@ export function buildProgramPrompt(params: {
     nipKepalaSekolah?: string;
     komiteSekolah?: string;
     pengawas?: string;
+    nipPengawas?: string;
     kota?: string;
+    tanggalPengesahan?: string;
     opsiPengesahan?: 'internal' | 'lengkap';
   };
   spesifik: Record<string, any>;
 }): string {
   const { template, identitas, spesifik } = params;
-  const legalList = regulasiProgramDatabase[template] || regulasiProgramDatabase['kustom'];
+  const isPurwakarta = isPurwakartaRegion(identitas.kota);
+  const legalList = getLegalListForProgram(template, identitas.kota);
+  const tahunMulai = (identitas.tahunAjaran || '2025/2026').split('/')[0] || '2025';
 
   let fokusDeskripsi = '';
   if (template === 'kokurikuler-p5' || template === 'kokurikuler-profil-lulusan') {
     fokusDeskripsi = `Tema Kokurikuler: "${spesifik.tema || 'Gaya Hidup Berkelanjutan'}". Alokasi JP: ${spesifik.alokasiJp || '108 JP/Tahun'}. Fokus 8 Dimensi Profil Lulusan (SK BSKAP 058/H/KR/2025): ${Array.isArray(spesifik.dimensi) ? spesifik.dimensi.join(', ') : (spesifik.dimensi || 'Keimanan & Ketakwaan, Kewargaan, Penalaran Kritis, Kolaborasi')}. Model Pelaksanaan: ${spesifik.modelJadwal || 'Blok Terpusat / Reguler Mingguan'}. Menggunakan alur asesmen 3 tingkat perkembangan: Berkembang (menuju standar), Cakap (standar kelulusan SKL), dan Mahir (melampaui standar).`;
   } else if (template === '7kaih') {
-    fokusDeskripsi = `Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) yang diharmonisasikan secara integratif dengan Kebijakan Karakter Purwakarta "7 Poé Atikan Purwakarta Istimewa" (Senin Ajeg Nusantara, Selasa Mapag Buana, Rabu Maneuh di Sunda, Kamis Nyanding Wawangi, Jumat Nyucikeun Diri, Sabtu-Minggu Betah di Imah) dan Program Tatanen di Bale Atikan (TdBA). 7 KAIH Nasional: 1. Bangun Pagi, 2. Beribadah, 3. Berolahraga/Makan Sehat, 4. Gemar Membaca, 5. Rajin Belajar, 6. Bermasyarakat/Gotong Royong, 7. Tidur Cepat. Fokus utama: ${spesifik.fokusKebiasaan || 'Pembiasaan harian terintegrasi dan Jurnal Karakter Siswa'}. Catatan tambahan: ${spesifik.catatan || 'Keterlibatan aktif orang tua dan pengawasan berkala oleh wali kelas'}.`;
+    const localHarmoni = isPurwakarta
+      ? ' yang diharmonisasikan dengan Kebijakan Karakter Purwakarta "7 Poé Atikan Purwakarta Istimewa" dan Program Tatanen di Bale Atikan (TdBA)'
+      : ' yang diharmonisasikan dengan budaya positif dan kearifan lokal satuan pendidikan';
+    fokusDeskripsi = `Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) sesuai SEB 3 Menteri No. 1 Tahun 2025 dan SE Sesjen Kemendikdasmen No. 14 Tahun 2025${localHarmoni}. Daftar Resmi 7 KAIH Nasional: ${OFFICIAL_7_KAIH_TEXT} (termasuk Pertemuan Pagi Ceria / Senam Anak Indonesia Hebat dan kolaborasi Catur Pusat Pendidikan). Fokus utama: ${spesifik.fokusKebiasaan || 'Pembiasaan harian terintegrasi dan Jurnal Karakter Murid'}. Catatan tambahan: ${spesifik.catatan || 'Keterlibatan aktif orang tua dan pengawasan berkala oleh wali kelas'}.`;
   } else if (template === 'hari-belajar-guru') {
-    fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Komunitas Belajar (Kombel) Guru. Frekuensi: ${spesifik.frekuensi || '1x Setiap Pekan (Jumat Siang)'}. Fokus materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran, Pemanfaatan AI Edukasi, Asesmen Autentik, dan Modul Ajar Berdiferensiasi'}. Narasumber: ${spesifik.narasumber || 'Guru Penggerak, Rekan Sejawat, dan Pengawas Pembina'}.`;
+    fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Komunitas Belajar (Kombel) Guru. Frekuensi: ${spesifik.frekuensi || '1x Setiap Pekan (Jumat Siang)'}. Fokus materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran, Pemanfaatan AI Edukasi, Asesmen Autentik, dan Modul Ajar Berdiferensiasi'}. Narasumber: ${spesifik.narasumber || 'Praktisi Pendidikan, Rekan Sejawat, dan Pengawas Pembina'}.`;
   } else if (template === 'literasi') {
-    fokusDeskripsi = `Program Gerakan Literasi Sekolah (GLS). Aktivitas Inti: 15 Menit Membaca Sebelum Pelajaran, Pojok Baca Kelas, Jurnal Membaca Siswa, dan Festival Literasi Sekolah. Fokus spesifik: ${spesifik.fokus || 'Peningkatan Skor Literasi Rapor Pendidikan dan Kecintaan Buku Anak'}.`;
+    fokusDeskripsi = `Program Gerakan Literasi Sekolah (GLS). Aktivitas Inti: 15 Menit Membaca Sebelum Pelajaran, Pojok Baca Kelas, Jurnal Membaca Murid, dan Festival Literasi Sekolah. Fokus spesifik: ${spesifik.fokus || 'Peningkatan Skor Literasi Rapor Pendidikan dan Kecintaan Buku Anak'}.`;
   } else if (template === 'uks') {
-    fokusDeskripsi = `Program UKS dan Sekolah Sehat (Trias UKS: Pendidikan Kesehatan, Pelayanan Kesehatan, Pembinaan Lingkungan Sekolah Sehat). Mitra: ${spesifik.mitra || 'Puskesmas setempat'}. Fokus: ${spesifik.fokus || 'Pemeriksaan berkala, kantin sehat, dan aksi sikat gigi/cuci tangan serentak'}.`;
+    fokusDeskripsi = `Program UKS dan Sekolah Sehat (Trias UKS & Gerakan Sekolah Sehat 5 Sehat). Mitra: ${spesifik.mitra || 'Puskesmas setempat'}. Fokus: ${spesifik.fokus || 'Pemeriksaan berkala, kantin sehat, dan aksi sikat gigi/cuci tangan serentak'}.`;
   } else if (template === 'adiwiyata') {
-    fokusDeskripsi = `Program Sekolah Adiwiyata / Lingkungan Hidup Berkelanjutan yang disinergikan dengan Program Tatanen di Bale Atikan (TdBA) khas Purwakarta. Fokus: Pengurangan Sampah Plastik Sekali Pakai, Budidaya Kebun Sekolah Organik / TdBA, Konservasi Air dan Energi, serta Integrasi Pembelajaran Lingkungan Hidup Holistik.`;
+    const tdbaNote = isPurwakarta ? ' yang disinergikan dengan Program Tatanen di Bale Atikan (TdBA) khas Purwakarta' : '';
+    fokusDeskripsi = `Program Sekolah Adiwiyata / Lingkungan Hidup Berkelanjutan (PBLHS)${tdbaNote}. Fokus: Pengurangan Sampah Plastik Sekali Pakai, Budidaya Kebun Sekolah Organik, Konservasi Air dan Energi, serta Integrasi Pembelajaran Lingkungan Hidup Holistik.`;
   } else if (template === 'keagamaan') {
     fokusDeskripsi = `Program Pembiasaan Keagamaan dan Akhlak Mulia. Fokus: Sholat Dhuha/Dzuhur Berjamaah, Tadarus Pagi / Hafalan Surat Pendek, Infaq Jumat, dan Peringatan Hari Besar Keagamaan.`;
   } else if (template === 'kalender-sekolah') {
-    fokusDeskripsi = `Program Kalender Pendidikan Satuan Pendidikan (KPSP) mengacu pada Permendikdasmen No. 13 Tahun 2025 (Pusat) dan Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026. Alokasi waktu: ${spesifik.sistemHariSekolah || '5 Hari Sekolah (Senin - Jumat)'}, target minimal 36 pekan efektif KBM (18 pekan Semester 1 + 18 pekan Semester 2). Penyesuaian agenda khusus keagamaan (PHBI): ${spesifik.agendaKeagamaan || 'Maulid Nabi Muhammad SAW, Rajaban (Isra Mi’raj), Pesantren Kilat/Masantren di Sakola Ramadhan 1448 H, Idul Fitri, dan Idul Adha'}. Penyesuaian agenda daerah Purwakarta: ${spesifik.agendaPurwakarta || 'Hari Jadi Purwakarta (HJP), Hari Bambu Sedunia TdBA, Hari Udara Bersih, dan Asesmen STS/SAS/ASAT/PSAJ'}. Kegiatan tambahan sekolah: ${spesifik.kegiatanKustomTambahan || 'Classmeeting Porseni, Gelar Karya Profil Lulusan / Pentas Seni Akhir Tahun'}.`;
+    const regionalNote = isPurwakarta ? ' dan Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026' : ' serta pedoman kalender pendidikan Dinas Pendidikan setempat';
+    fokusDeskripsi = `Program Kalender Pendidikan Satuan Pendidikan (KPSP) mengacu pada Permendikdasmen No. 13 Tahun 2025 (Pusat)${regionalNote}. Alokasi waktu: ${spesifik.sistemHariSekolah || '5 Hari Sekolah (Senin - Jumat)'}, target minimal 36 pekan efektif KBM (18 pekan Semester 1 + 18 pekan Semester 2). Penyesuaian agenda khusus keagamaan (PHBI): ${spesifik.agendaKeagamaan || 'Maulid Nabi Muhammad SAW, Rajaban (Isra Mi’raj), Pesantren Kilat Ramadhan, Idul Fitri, dan Idul Adha'}. Agenda daerah: ${spesifik.agendaPurwakarta || (isPurwakarta ? 'Hari Jadi Purwakarta (HJP), Hari Bambu Sedunia TdBA, Hari Udara Bersih, dan Asesmen STS/SAS/ASAT/PSAJ' : 'Hari Jadi Daerah, Hari Pendidikan Nasional, dan Asesmen STS/SAS/ASAT/PSAJ')}. Kegiatan tambahan sekolah: ${spesifik.kegiatanKustomTambahan || 'Classmeeting Porseni, Gelar Karya Profil Lulusan / Pentas Seni Akhir Tahun'}.`;
   } else {
     fokusDeskripsi = `Program: "${spesifik.judulKustom || 'Program Inovasi Sekolah'}". Deskripsi singkat: ${spesifik.deskripsiKustom || 'Pengembangan mutu dan budaya positif di lingkungan sekolah'}. Tujuan utama: ${spesifik.tujuanKustom || 'Meningkatkan prestasi, karakter, dan iklim belajar murid'}.`;
   }
@@ -246,7 +280,7 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown backticks (ta
     "pengawas": "${identitas.pengawas || 'Pengawas Pembina'}",
     "nip_pengawas": "",
     "kota": "${identitas.kota || 'Purwakarta'}",
-    "tanggal_pengesahan": "Juli 2025"
+    "tanggal_pengesahan": "Juli ${tahunMulai}"
   },
   "bab_1_pendahuluan": {
     "latar_belakang": [
@@ -403,6 +437,150 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown backticks (ta
 }
 
 // ============================================
+// Helper: Parser Bulan Akademik (1=Juli .. 12=Juni) & Harmonisasi Terminologi
+// ============================================
+const ACADEMIC_MONTH_MAP: Record<string, number> = {
+  jul: 1, juli: 1, july: 1,
+  agu: 2, agus: 2, agustus: 2, aug: 2, august: 2,
+  sep: 3, sept: 3, september: 3,
+  okt: 4, oktober: 4, oct: 4, october: 4,
+  nov: 5, november: 5,
+  des: 6, desember: 6, dec: 6, december: 6,
+  jan: 7, januari: 7, january: 7,
+  feb: 8, februari: 8, february: 8,
+  mar: 9, maret: 9, march: 9,
+  apr: 10, april: 10,
+  mei: 11, may: 11,
+  jun: 12, juni: 12, june: 12,
+};
+
+export function parseAcademicMonths(raw: unknown, fallbackIndex = 0): number[] {
+  if (Array.isArray(raw)) {
+    const collected: number[] = [];
+    for (const item of raw) {
+      if (typeof item === 'number' && Number.isInteger(item) && item >= 1 && item <= 12) {
+        collected.push(item);
+      } else if (typeof item === 'string') {
+        collected.push(...parseAcademicMonths(item, -1));
+      }
+    }
+    const unique = [...new Set(collected)].sort((a, b) => a - b);
+    if (unique.length > 0) return unique;
+  }
+
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 12) {
+    return [raw];
+  }
+
+  if (typeof raw === 'string') {
+    const lower = raw.trim().toLowerCase();
+    if (!lower) return fallbackIndex >= 0 ? [(fallbackIndex % 12) + 1] : [];
+    if (/(?:sepanjang\s+tahun|setiap\s+bulan|rutin\s+harian|tiap\s+pekan|bulanan|1\s*[-–]\s*12)/i.test(lower)) {
+      return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    }
+    if (/semester\s*(?:1|i|ganjil)\b/i.test(lower) && !/semester\s*(?:2|ii|genap)\b/i.test(lower)) {
+      return [1, 2, 3, 4, 5, 6];
+    }
+    if (/semester\s*(?:2|ii|genap)\b/i.test(lower) && !/semester\s*(?:1|i|ganjil)\b/i.test(lower)) {
+      return [7, 8, 9, 10, 11, 12];
+    }
+
+    // Cek rentang nama bulan: "Juli - Desember", "Agustus s.d. Oktober"
+    const rangeMatch = lower.match(/\b([a-z]+)\s*(?:-|–|s\.?d\.?|sampai|hingga)\s*([a-z]+)\b/);
+    if (rangeMatch) {
+      const startM = ACADEMIC_MONTH_MAP[rangeMatch[1]];
+      const endM = ACADEMIC_MONTH_MAP[rangeMatch[2]];
+      if (startM && endM) {
+        const range: number[] = [];
+        if (startM <= endM) {
+          for (let m = startM; m <= endM; m++) range.push(m);
+        } else {
+          for (let m = startM; m <= 12; m++) range.push(m);
+          for (let m = 1; m <= endM; m++) range.push(m);
+        }
+        if (range.length > 0) return range;
+      }
+    }
+
+    // Ekstrak semua nama bulan yang muncul
+    const found: number[] = [];
+    const tokens = lower.match(/[a-z]+|\d+/g) || [];
+    for (const tok of tokens) {
+      if (ACADEMIC_MONTH_MAP[tok]) {
+        found.push(ACADEMIC_MONTH_MAP[tok]);
+      } else if (/^\d+$/.test(tok)) {
+        const n = Number(tok);
+        if (n >= 1 && n <= 12) found.push(n);
+      }
+    }
+    const unique = [...new Set(found)].sort((a, b) => a - b);
+    if (unique.length > 0) return unique;
+  }
+
+  return fallbackIndex >= 0 ? [(fallbackIndex % 12) + 1] : [];
+}
+
+function replaceSiswaWithMurid(obj: any): any {
+  if (typeof obj === 'string') {
+    return obj
+      .replace(/\bSISWA\b/g, 'MURID')
+      .replace(/\bSiswa\b/g, 'Murid')
+      .replace(/\bsiswa\b/g, 'murid');
+  }
+  if (Array.isArray(obj)) return obj.map(replaceSiswaWithMurid);
+  if (obj && typeof obj === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = replaceSiswaWithMurid(v);
+    }
+    return out;
+  }
+  return obj;
+}
+
+export function harmonizeProgramTerminology<T>(data: T): T {
+  // Lindungi judul resmi peraturan di bab_1_pendahuluan.dasar_hukum agar kutipan hukum tetap otentik
+  const originalDasarHukum = (data as any)?.bab_1_pendahuluan?.dasar_hukum
+    ? [...(data as any).bab_1_pendahuluan.dasar_hukum]
+    : null;
+  const harmonized = replaceSiswaWithMurid(replacePesertaDidik(data));
+  if (originalDasarHukum && harmonized?.bab_1_pendahuluan) {
+    harmonized.bab_1_pendahuluan.dasar_hukum = originalDasarHukum;
+  }
+  return harmonized;
+}
+
+function buildPreviousChaptersContext(section: 'bab1' | 'bab2' | 'bab3' | 'bab4_5', currentData?: any): string {
+  if (!currentData || typeof currentData !== 'object' || section === 'bab1') return '';
+  const lines: string[] = [];
+
+  const tujuan = Array.isArray(currentData.bab_1_pendahuluan?.tujuan) ? currentData.bab_1_pendahuluan.tujuan : [];
+  if (tujuan.length > 0) {
+    lines.push('Tujuan Program (BAB I):\n' + tujuan.slice(0, 5).map((t: string, i: number) => `  ${i + 1}. ${t}`).join('\n'));
+  }
+
+  if (section === 'bab3' || section === 'bab4_5') {
+    const subBabs = Array.isArray(currentData.bab_2_kajian_konseptual?.sub_bab) ? currentData.bab_2_kajian_konseptual.sub_bab : [];
+    if (subBabs.length > 0) {
+      lines.push('Fokus Kajian Konseptual (BAB II): ' + subBabs.map((s: any) => s.judul).filter(Boolean).join('; '));
+    }
+  }
+
+  if (section === 'bab4_5') {
+    const kegiatan = Array.isArray(currentData.bab_3_rencana_program?.kegiatan) ? currentData.bab_3_rencana_program.kegiatan : [];
+    if (kegiatan.length > 0) {
+      lines.push('Daftar Kegiatan Nyata (BAB III):\n' + kegiatan.slice(0, 8).map((k: any, i: number) => `  ${i + 1}. ${k.nama}${k.waktu ? ` (${k.waktu})` : ''}`).join('\n'));
+    }
+    if (currentData.bab_3_rencana_program?.total_anggaran) {
+      lines.push(`Total Estimasi Anggaran (BAB III): ${currentData.bab_3_rencana_program.total_anggaran}`);
+    }
+  }
+
+  if (lines.length === 0) return '';
+  return `\nKONTEKS BAB SEBELUMNYA (WAJIB DISINERGIKAN & DIRUJUK AGAR ANTAR-BAB KOHEREN):\n${lines.join('\n')}\n`;
+}
+
+// ============================================
 // Pembangun Prompt Per-Bab Spesifik (Hemat Token & Lebih Mendalam)
 // ============================================
 export function buildSectionPrompt(
@@ -427,32 +605,37 @@ export function buildSectionPrompt(
     currentData?: any;
   }
 ): string {
-  const { template, identitas, spesifik } = params;
-  const legalList = regulasiProgramDatabase[template] || regulasiProgramDatabase['kustom'];
+  const { template, identitas, spesifik, currentData } = params;
+  const isPurwakarta = isPurwakartaRegion(identitas.kota);
+  const legalList = getLegalListForProgram(template, identitas.kota);
+  const previousContext = buildPreviousChaptersContext(section, currentData);
 
   let fokusDeskripsi = '';
   if (template === 'kokurikuler-p5' || template === 'kokurikuler-profil-lulusan') {
     fokusDeskripsi = `Tema Kokurikuler: "${spesifik.tema || 'Gaya Hidup Berkelanjutan'}". Alokasi JP: ${spesifik.alokasiJp || '108 JP/Tahun'}. Fokus 8 Dimensi Profil Lulusan (SK BSKAP 058/H/KR/2025): ${Array.isArray(spesifik.dimensi) ? spesifik.dimensi.join(', ') : (spesifik.dimensi || 'Keimanan & Ketakwaan, Kewargaan, Penalaran Kritis, Kolaborasi')}. Model: ${spesifik.modelJadwal || 'Model Blok Terpusat'}. Asesmen 3 Tingkat: Berkembang, Cakap, Mahir.`;
   } else if (template === '7kaih') {
-    fokusDeskripsi = `Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) dan 7 Poe Atikan Purwakarta Istimewa. Fokus: ${spesifik.fokusKebiasaan || 'Pembiasaan Harian'}. Catatan: ${spesifik.catatan || 'Keterlibatan orang tua'}.`;
+    const localNote = isPurwakarta ? ' yang diharmonisasikan dengan 7 Poé Atikan Purwakarta Istimewa' : '';
+    fokusDeskripsi = `Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) sesuai SEB 3 Menteri No. 1 Tahun 2025 & SE Sesjen Kemendikdasmen No. 14 Tahun 2025${localNote}. 7 KAIH Resmi: ${OFFICIAL_7_KAIH_TEXT}. Fokus: ${spesifik.fokusKebiasaan || 'Pembiasaan Harian'}. Catatan: ${spesifik.catatan || 'Keterlibatan orang tua'}.`;
   } else if (template === 'hari-belajar-guru') {
     fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Kombel. Frekuensi: ${spesifik.frekuensi || '1x Pekan'}. Materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran'}.`;
   } else if (template === 'literasi') {
     fokusDeskripsi = `Gerakan Literasi Sekolah (GLS). Fokus: ${spesifik.fokus || 'Pojok Baca & Membaca Senyap 15 Menit'}.`;
   } else if (template === 'uks') {
-    fokusDeskripsi = `UKS dan Sekolah Sehat (Trias UKS). Mitra: ${spesifik.mitra || 'Puskesmas'}. Fokus: ${spesifik.fokus || 'Skrining berkala'}.`;
+    fokusDeskripsi = `UKS dan Sekolah Sehat (Trias UKS & GSS 5 Sehat). Mitra: ${spesifik.mitra || 'Puskesmas'}. Fokus: ${spesifik.fokus || 'Skrining berkala'}.`;
   } else if (template === 'adiwiyata') {
-    fokusDeskripsi = `Adiwiyata & Lingkungan Hidup (PBLHS + TdBA Purwakarta). Target: ${spesifik.targetLevel || 'Kabupaten'}. Aksi: ${spesifik.aksiUtama || 'Bank Sampah & Kebun Sekolah'}.`;
+    const tdbaTag = isPurwakarta ? ' + TdBA Purwakarta' : '';
+    fokusDeskripsi = `Adiwiyata & Lingkungan Hidup (PBLHS${tdbaTag}). Target: ${spesifik.targetLevel || 'Kabupaten'}. Aksi: ${spesifik.aksiUtama || 'Bank Sampah & Kebun Sekolah'}.`;
   } else if (template === 'keagamaan') {
     fokusDeskripsi = `Pembiasaan Keagamaan & Budi Pekerti. Jadwal: ${spesifik.jadwalIbadah || 'Sholat Berjamaah & Tadarus'}.`;
   } else if (template === 'kalender-sekolah') {
-    fokusDeskripsi = `Program Kalender Pendidikan Satuan Pendidikan (KPSP) berlandaskan Permendikdasmen No. 13 Tahun 2025 dan SE Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026. Target: 36 Pekan Efektif (18 Smt 1 + 18 Smt 2). Agenda PHBI: ${spesifik.agendaKeagamaan || 'Maulid Nabi, Rajaban, Masantren Ramadhan'}. Daerah: ${spesifik.agendaPurwakarta || 'Hari Jadi Purwakarta, TdBA'}.`;
+    const regionalTag = isPurwakarta ? ' dan SE Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026' : '';
+    fokusDeskripsi = `Program Kalender Pendidikan Satuan Pendidikan (KPSP) berlandaskan Permendikdasmen No. 13 Tahun 2025${regionalTag}. Target: 36 Pekan Efektif (18 Smt 1 + 18 Smt 2). Agenda PHBI: ${spesifik.agendaKeagamaan || 'Maulid Nabi, Rajaban, Pesantren Kilat Ramadhan'}. Daerah: ${spesifik.agendaPurwakarta || (isPurwakarta ? 'Hari Jadi Purwakarta, TdBA' : 'Agenda Daerah Setempat')}.`;
   } else {
     fokusDeskripsi = `Program: ${spesifik.judulKustom || 'Inovasi Sekolah'}. Deskripsi: ${spesifik.deskripsiKustom || 'Pengembangan Mutu'}.`;
   }
 
   const baseHeader = `Anda adalah Pakar Manajemen Pendidikan Nasional dan Pengembang Kurikulum Kemendikdasmen RI.
-Tugas Anda adalah menyusun salah satu bab spesifik dari Dokumen Program Kerja Sekolah Resmi secara sangat komprehensif, kaya narasi ilmiah, dan sangat operasional.
+Tugas Anda adalah menyusun salah satu bab spesifik dari Dokumen Program Kerja Sekolah Resmi secara sangat komprehensif, kaya narasi ilmiah, dan sangat operasional. Gunakan istilah baku "Murid" (bukan "Siswa" atau "Peserta Didik", kecuali pada kutipan judul peraturan resmi).
 
 IDENTITAS PROGRAM:
 - Nama Satuan Pendidikan: ${identitas.namaSekolah || 'SD Negeri Binaan'}
@@ -462,7 +645,7 @@ IDENTITAS PROGRAM:
 - Penyusun: ${identitas.penyusun || 'Tim Pengembang Kurikulum'}
 - Kepala Sekolah: ${identitas.kepalaSekolah || 'Kepala Satuan Pendidikan'}
 - Fokus & Parameter: ${fokusDeskripsi}
-`;
+${previousContext}`;
 
   if (section === 'bab1') {
     return `${baseHeader}
@@ -570,18 +753,17 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown (tanpa \`\`\`
         { "bidang": "Seksi Dokumentasi & Publikasi", "tugas": "Mendokumentasikan karya murid..." }
       ]
     },
-    "jadwal_pelaksanaan": [
-      { "bulan": "Juli", "minggu_ke": "Pekan 3-4", "kegiatan": "Sosialisasi & Pembentukan Tim", "pic": "Tim Pengembang" }
+    "action_plan": [
+      { "no": 1, "kegiatan": "Sosialisasi & Pembentukan Tim", "bulan": [1, 2], "pic": "Tim Pengembang" }
     ],
-    "anggaran_dan_sarana": {
-      "sarana_prasarana": ["Sarana 1...", "Sarana 2..."],
-      "rincian_biaya": [
-        { "pos_anggaran": "Pengadaan Bahan...", "volume": "1 Paket", "harga_satuan": "Rp 500.000", "total": "Rp 500.000", "sumber": "BOS Reguler" }
-      ],
-      "total_anggaran": "Rp 2.500.000"
-    }
+    "sarana_anggaran": ["Sarana 1...", "Sarana 2..."],
+    "tabel_anggaran": [
+      { "no": 1, "uraian": "Pengadaan Bahan...", "volume": "1", "satuan": "Paket", "total": "Rp 500.000", "sumber": "BOSP Reguler" }
+    ],
+    "total_anggaran": "Rp 2.500.000"
   }
-}`;
+}
+Catatan bulan pada action_plan WAJIB berupa array angka bulan tahun ajaran: 1=Juli, 2=Agustus, 3=September, 4=Oktober, 5=November, 6=Desember, 7=Januari, 8=Februari, 9=Maret, 10=April, 11=Mei, 12=Juni.`;
   }
 
   // bab4_5
@@ -638,27 +820,32 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
   }
 
   const templateId = input.template || parsed.metadata?.template_id || 'kokurikuler-p5';
-  const defLegal = regulasiProgramDatabase[templateId] || regulasiProgramDatabase['kustom'];
+  const defLegal = getLegalListForProgram(templateId, input.identitas?.kota || parsed.metadata?.kota);
+  const tahunAjaranVal = input.identitas?.tahunAjaran || parsed.metadata?.tahun_ajaran || '2025/2026';
+  const tahunMulaiVal = tahunAjaranVal.split('/')[0] || '2025';
 
   const metadata = {
     template_id: templateId,
     judul_program: parsed.metadata?.judul_program || (templateId === 'kalender-sekolah' ? 'PROGRAM KALENDER PENDIDIKAN SATUAN PENDIDIKAN (KPSP)' : (input.spesifik?.judulKustom || 'PROGRAM KERJA PEMBIASAAN DAN BUDAYA POSITIF SEKOLAH')),
-    subjudul: parsed.metadata?.subjudul || (templateId === 'kalender-sekolah' ? 'Pedoman Alokasi Waktu Efektif Belajar, Hari Libur, dan Matriks Agenda Tahunan Sekolah Berdasarkan Regulasi Nasional & Disdik Purwakarta' : 'Pedoman Operasional Penumbuhan Karakter dan Mutu Pendidikan'),
-    nama_sekolah: input.identitas?.namaSekolah || parsed.metadata?.nama_sekolah || 'SD NEGERI KABUPATEN PURWAKARTA',
-    tahun_ajaran: input.identitas?.tahunAjaran || parsed.metadata?.tahun_ajaran || '2025/2026',
+    subjudul: parsed.metadata?.subjudul || (templateId === 'kalender-sekolah' ? 'Pedoman Alokasi Waktu Efektif Belajar, Hari Libur, dan Matriks Agenda Tahunan Sekolah Berdasarkan Regulasi Nasional' : 'Pedoman Operasional Penumbuhan Karakter dan Mutu Pendidikan'),
+    nama_sekolah: input.identitas?.namaSekolah || parsed.metadata?.nama_sekolah || 'SD NEGERI BINAAN',
+    tahun_ajaran: tahunAjaranVal,
     jenjang: input.identitas?.jenjang || parsed.metadata?.jenjang || 'Sekolah Dasar (SD)',
     fase_jenjang: parsed.metadata?.fase_jenjang || input.identitas?.faseKelas || 'Fase A, B, dan C (Kelas 1 - 6)',
     penyusun: input.identitas?.penyusun || parsed.metadata?.penyusun || 'Tim Pengembang Kurikulum',
     nip_penyusun: input.identitas?.nipPenyusun || parsed.metadata?.nip_penyusun || '',
     jabatan_penyusun: input.identitas?.jabatanPenyusun || parsed.metadata?.jabatan_penyusun || 'Koordinator Program',
-    kepala_sekolah: input.identitas?.kepalaSekolah || parsed.metadata?.kepala_sekolah || 'Kepala Satuan Pendidikan',
+    kepala_sekolah: input.identitas?.kepalaSekolah || parsed.metadata?.kepala_sekolah || '',
     nip_kepala_sekolah: input.identitas?.nipKepalaSekolah || parsed.metadata?.nip_kepala_sekolah || '',
-    komite_sekolah: input.identitas?.komiteSekolah || parsed.metadata?.komite_sekolah || 'Ketua Komite Sekolah',
-    pengawas: input.identitas?.pengawas || parsed.metadata?.pengawas || 'Pengawas Pembina',
+    komite_sekolah: input.identitas?.komiteSekolah || parsed.metadata?.komite_sekolah || '',
+    pengawas: input.identitas?.pengawas || parsed.metadata?.pengawas || '',
     nip_pengawas: input.identitas?.nipPengawas || parsed.metadata?.nip_pengawas || '',
     kota: input.identitas?.kota || parsed.metadata?.kota || 'Purwakarta',
-    tanggal_pengesahan: parsed.metadata?.tanggal_pengesahan || 'Juli 2025',
+    tanggal_pengesahan: input.identitas?.tanggalPengesahan || parsed.metadata?.tanggal_pengesahan || `Juli ${tahunMulaiVal}`,
     opsi_pengesahan: input.identitas?.opsiPengesahan || input.opsi_pengesahan || parsed.metadata?.opsi_pengesahan || 'lengkap',
+    spesifik_input: input.spesifik && Object.keys(input.spesifik).length > 0
+      ? input.spesifik
+      : (parsed.metadata?.spesifik_input || {}),
   };
 
   const bab_1_pendahuluan = {
@@ -913,7 +1100,9 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
     };
   });
 
-  const total_anggaran = parsed.bab_3_rencana_program?.total_anggaran || (totalNum > 0 ? `Rp ${totalNum.toLocaleString('id-ID')}` : 'Rp 2.450.000');
+  const total_anggaran = totalNum > 0
+    ? `Rp ${totalNum.toLocaleString('id-ID')}`
+    : (parsed.bab_3_rencana_program?.total_anggaran || 'Rp 2.450.000');
 
   const defaultKalenderKegiatan = [
     {
@@ -1321,7 +1510,12 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
       ? parsed.bab_3_rencana_program.tim_pelaksana
       : (templateId === 'kalender-sekolah' ? defaultKalenderTim : (isKokurikuler ? defaultKokurikulerTim : defaultGeneralTim)),
     action_plan: Array.isArray(parsed.bab_3_rencana_program?.action_plan) && parsed.bab_3_rencana_program.action_plan.length > 0
-      ? parsed.bab_3_rencana_program.action_plan
+      ? parsed.bab_3_rencana_program.action_plan.map((a: any, idx: number) => ({
+          no: a.no || idx + 1,
+          kegiatan: a.kegiatan || a.nama || `Kegiatan ${idx + 1}`,
+          bulan: parseAcademicMonths(a.bulan ?? a.bulan_ke, idx),
+          pic: a.pic || 'Tim Program',
+        }))
       : (templateId === 'kalender-sekolah' ? defaultKalenderActionPlan : (isKokurikuler ? defaultKokurikulerActionPlan : defaultGeneralActionPlan)),
     sarana_anggaran: parsed.bab_3_rencana_program?.sarana_anggaran || [
       'Dukungan sarana meliputi pengadaan buku jurnal pembiasaan siswa, banner dan poster edukasi karakter di setiap sudut kelas, perlengkapan sanitasi dan tempat sampah terpilah, serta koleksi buku bacaan bermutu.',
@@ -1386,8 +1580,9 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
     };
   }
 
-  return replacePesertaDidik({
+  return harmonizeProgramTerminology({
     metadata,
+    spesifik: input.spesifik && Object.keys(input.spesifik).length > 0 ? input.spesifik : (parsed.spesifik || undefined),
     bab_1_pendahuluan,
     bab_2_kajian_konseptual,
     bab_3_rencana_program,
@@ -1430,7 +1625,10 @@ export async function ensureProgramSekolahTables(db: D1Database): Promise<void> 
 // ============================================
 // Endpoint 1: SSE Live Streaming Generation
 // ============================================
-programSekolah.use('/generate-stream', requireSession, requireAIAdmission);
+const PROGRAM_FULL_RATE_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 15, keyPrefix: 'ai-program-full' };
+const PROGRAM_SECTION_RATE_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 40, keyPrefix: 'ai-program-section' };
+
+programSekolah.use('/generate-stream', requireSession, requireAIAdmission, rateLimitMiddleware(PROGRAM_FULL_RATE_LIMIT));
 programSekolah.post('/generate-stream', async (c) => {
   try {
     const body = await c.req.json();
@@ -1562,7 +1760,7 @@ programSekolah.post('/generate-stream', async (c) => {
 // ============================================
 // Endpoint 2: Fallback Direct JSON Generation
 // ============================================
-programSekolah.post('/generate', requireAIAdmission, async (c) => {
+programSekolah.post('/generate', requireAIAdmission, rateLimitMiddleware(PROGRAM_FULL_RATE_LIMIT), async (c) => {
   try {
     const body = await c.req.json();
     const { template, identitas, spesifik, aiProvider } = body;
@@ -1573,6 +1771,7 @@ programSekolah.post('/generate', requireAIAdmission, async (c) => {
 
     const ai = new AIService(c.env);
     await ai.loadProviders(c.env.DB);
+    ai.setAbortSignal(c.req.raw.signal);
 
     const prompt = buildProgramPrompt({
       template,
@@ -1598,8 +1797,8 @@ programSekolah.post('/generate', requireAIAdmission, async (c) => {
 
     // Telemetry log
     try {
-      const sessionId = getCookie(c.req.header('Cookie'), 'session');
-      const user = await getCurrentUser(c.env.DB, sessionId);
+      const sessionId = (c.get('sessionId' as any) as string) || getCookie(c.req.header('Cookie'), 'session');
+      const user: any = c.get('user' as any) || await getCurrentUser(c.env.DB, sessionId);
       await recordAIGeneration(c.env.DB, {
         user_id: user?.id,
         user_nama: user?.nama || (identitas?.penyusun || 'Guru'),
@@ -1622,8 +1821,8 @@ programSekolah.post('/generate', requireAIAdmission, async (c) => {
 // ============================================
 // Endpoint 2b: Generate Khusus Bab / Bagian Tertentu (Hemat Token & Lebih Mendalam)
 // ============================================
-programSekolah.use('/generate-section', requireSession, requireAIAdmission);
-programSekolah.use('/generate-section-stream', requireSession, requireAIAdmission);
+programSekolah.use('/generate-section', requireSession, requireAIAdmission, rateLimitMiddleware(PROGRAM_SECTION_RATE_LIMIT));
+programSekolah.use('/generate-section-stream', requireSession, requireAIAdmission, rateLimitMiddleware(PROGRAM_SECTION_RATE_LIMIT));
 const generateSection = async (c: Context<any>) => {
   try {
     const body = await c.req.json();
@@ -1656,7 +1855,7 @@ const generateSection = async (c: Context<any>) => {
     const preferredSlug = slugMap[aiProvider] || aiProvider;
 
     const normalizeSection = async (rawResult: any) => {
-    const sanitizedResult = replacePesertaDidik(rawResult);
+    const sanitizedResult = harmonizeProgramTerminology(rawResult);
     const keys: Record<string, string[]> = {
       bab1: ['bab_1_pendahuluan'], bab2: ['bab_2_kajian_konseptual'],
       bab3: ['bab_3_rencana_program', 'kegiatan', 'kegiatan_utama'],
@@ -1719,21 +1918,21 @@ const generateSection = async (c: Context<any>) => {
         timPelaksana = rows;
       }
 
-      // C. Action Plan: AI mungkin pakai key 'jadwal_pelaksanaan' atau 'action_plan'
-      const rawJadwal = raw3?.jadwal_pelaksanaan || raw3?.action_plan || [];
+      // C. Action Plan: AI mungkin pakai key 'jadwal_pelaksanaan' atau 'action_plan' (angka maupun nama bulan)
+      const rawJadwal = raw3?.action_plan || raw3?.jadwal_pelaksanaan || [];
       const actionPlan = Array.isArray(rawJadwal) ? rawJadwal.map((j: any, i: number) => ({
         no: j.no || i + 1,
         kegiatan: j.kegiatan || j.nama || `Kegiatan ${i + 1}`,
-        bulan: Array.isArray(j.bulan) ? j.bulan : (j.bulan_ke ? [j.bulan_ke] : [i + 1]),
+        bulan: parseAcademicMonths(j.bulan ?? j.bulan_ke, i),
         pic: j.pic || 'Tim Program',
       })) : [];
 
-      // D. Sarana & Anggaran: AI pakai 'anggaran_dan_sarana.rincian_biaya', normalkan ke 'tabel_anggaran'
+      // D. Sarana & Anggaran: AI pakai 'tabel_anggaran' atau 'anggaran_dan_sarana.rincian_biaya'
       const anggaranSarana = raw3?.anggaran_dan_sarana || {};
-      const saranaTeks = anggaranSarana?.sarana_prasarana || raw3?.sarana_anggaran || [];
+      const saranaTeks = raw3?.sarana_anggaran || anggaranSarana?.sarana_prasarana || [];
       const saranaText = Array.isArray(saranaTeks) ? saranaTeks : [String(saranaTeks)];
 
-      const rawBiaya = anggaranSarana?.rincian_biaya || raw3?.tabel_anggaran || [];
+      const rawBiaya = raw3?.tabel_anggaran || anggaranSarana?.rincian_biaya || [];
       let totalNum = 0;
       const tabelAnggaran = Array.isArray(rawBiaya) ? rawBiaya.map((b: any, idx: number) => {
         const rawTot = String(b.total || b.total_biaya || '');
@@ -1749,8 +1948,9 @@ const generateSection = async (c: Context<any>) => {
         };
       }) : [];
 
-      const totalAnggaran = anggaranSarana?.total_anggaran || raw3?.total_anggaran
-        || (totalNum > 0 ? `Rp ${totalNum.toLocaleString('id-ID')}` : 'Rp 2.450.000');
+      const totalAnggaran = totalNum > 0
+        ? `Rp ${totalNum.toLocaleString('id-ID')}`
+        : (raw3?.total_anggaran || anggaranSarana?.total_anggaran || 'Rp 2.450.000');
 
       // Rakit bab_3_rencana_program canonical dan merge
       const bab3Canonical: any = {};
@@ -1848,11 +2048,9 @@ programSekolah.post('/docx', async (c) => {
 
     const buffer = await generateProgramDocxBuffer(data);
 
-    const titleSafe = String(data.metadata.judul_program || 'Program_Sekolah')
-      .replace(/[\\/?%*:|"<>]/g, '')
-      .replace(/\s+/g, '_')
-      .slice(0, 50);
-    const filename = `${titleSafe}_${data.metadata.tahun_ajaran?.replace('/', '-') || '2025-2026'}.docx`;
+    const titleSafe = sanitizeDownloadFilename(String(data.metadata.judul_program || 'Program_Sekolah'), 'Program_Sekolah').slice(0, 50);
+    const tahunSafe = sanitizeDownloadFilename(String(data.metadata.tahun_ajaran || '2025-2026').replace('/', '-'), '2025-2026');
+    const filename = `${titleSafe}_${tahunSafe}.docx`;
 
     c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     c.header('Content-Disposition', `attachment; filename="${filename}"`);
@@ -1879,11 +2077,9 @@ programSekolah.post('/docx-lampiran', async (c) => {
 
     const buffer = await generateProgramLampiranOnlyDocxBuffer(data);
 
-    const titleSafe = String(data.metadata.judul_program || 'Program_Sekolah')
-      .replace(/[\\/?%*:|"<>]/g, '')
-      .replace(/\s+/g, '_')
-      .slice(0, 40);
-    const filename = `${titleSafe}_Refleksi_dan_Rubrik_${data.metadata.tahun_ajaran?.replace('/', '-') || '2025-2026'}.docx`;
+    const titleSafe = sanitizeDownloadFilename(String(data.metadata.judul_program || 'Program_Sekolah'), 'Program_Sekolah').slice(0, 40);
+    const tahunSafe = sanitizeDownloadFilename(String(data.metadata.tahun_ajaran || '2025-2026').replace('/', '-'), '2025-2026');
+    const filename = `${titleSafe}_Refleksi_dan_Rubrik_${tahunSafe}.docx`;
 
     c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     c.header('Content-Disposition', `attachment; filename="${filename}"`);
@@ -1963,11 +2159,8 @@ programSekolah.post('/kaldik-excel', async (c) => {
 
     const buffer = await generateKaldikExcelBuffer(enrichedData);
 
-    const namaSekolahSafe = String(targetSekolahName)
-      .replace(/[\\/?%*:|"<>]/g, '')
-      .replace(/\s+/g, '_')
-      .slice(0, 35);
-    const tahunSafe = String(enrichedData.metadata.tahun_ajaran).replace('/', '-');
+    const namaSekolahSafe = sanitizeDownloadFilename(String(targetSekolahName), 'Sekolah').slice(0, 35);
+    const tahunSafe = sanitizeDownloadFilename(String(enrichedData.metadata.tahun_ajaran).replace('/', '-'), '2026-2027');
     const filename = `Kaldik_${namaSekolahSafe}_${tahunSafe}.xlsx`;
 
     c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -1986,8 +2179,8 @@ programSekolah.post('/kaldik-excel', async (c) => {
 // ============================================
 programSekolah.post('/save', async (c) => {
   try {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user = await getCurrentUser(c.env.DB, sessionId);
+    const sessionId = (c.get('sessionId' as any) as string) || getCookie(c.req.header('Cookie'), 'session');
+    const user: any = c.get('user' as any) || await getCurrentUser(c.env.DB, sessionId);
     if (!user) return Errors.unauthorized(c);
 
     await ensureProgramSekolahTables(c.env.DB);
@@ -2022,6 +2215,62 @@ programSekolah.post('/save', async (c) => {
 });
 
 // ============================================
+// Endpoint 4b: Perbarui Dokumen Arsip yang Sudah Ada (Anti-Duplikasi)
+// ============================================
+programSekolah.put('/:id', async (c) => {
+  try {
+    const sessionId = (c.get('sessionId' as any) as string) || getCookie(c.req.header('Cookie'), 'session');
+    const user: any = c.get('user' as any) || await getCurrentUser(c.env.DB, sessionId);
+    if (!user) return Errors.unauthorized(c);
+
+    await ensureProgramSekolahTables(c.env.DB);
+
+    const id = c.req.param('id');
+    const existing: any = await c.env.DB.prepare(`
+      SELECT id, user_id FROM program_sekolah_history WHERE id = ?
+    `).bind(id).first();
+
+    if (!existing) return Errors.notFound(c, 'Dokumen arsip tidak ditemukan');
+
+    if (existing.user_id !== user.id && !['admin', 'super_admin'].includes(user.role)) {
+      return Errors.forbidden(c, 'Hanya pembuat dokumen atau admin yang dapat memperbarui dokumen ini');
+    }
+
+    const body = await c.req.json();
+    const { data } = body;
+    if (!data || !data.metadata) {
+      return Errors.badRequest(c, 'Data program sekolah tidak valid');
+    }
+
+    const contentJson = JSON.stringify(data);
+    await c.env.DB.prepare(`
+      UPDATE program_sekolah_history
+      SET nama_sekolah = ?,
+          template_id = ?,
+          judul_program = ?,
+          tahun_ajaran = ?,
+          penyusun = ?,
+          content_json = ?,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).bind(
+      data.metadata.nama_sekolah || user.sekolah || 'Sekolah',
+      data.metadata.template_id || 'kokurikuler-p5',
+      data.metadata.judul_program || 'Program Sekolah',
+      data.metadata.tahun_ajaran || '2025/2026',
+      data.metadata.penyusun || user.nama || 'Penyusun',
+      contentJson,
+      id
+    ).run();
+
+    return successResponse(c, { id: Number(id) || id, updated: true }, 'Dokumen Program Sekolah pada arsip berhasil diperbarui');
+  } catch (e: any) {
+    console.error('Update Program Sekolah History Error:', e);
+    return Errors.internal(c, e.message);
+  }
+});
+
+// ============================================
 // Endpoint 5: Riwayat Program Sekolah Pengguna
 // ============================================
 programSekolah.get('/history', async (c) => {
@@ -2048,10 +2297,14 @@ programSekolah.get('/history', async (c) => {
 });
 
 // ============================================
-// Endpoint 6: Ambil Detail Dokumen Tersimpan
+// Endpoint 6: Ambil Detail Dokumen Tersimpan (Anti-IDOR: Pemilik atau Admin)
 // ============================================
 programSekolah.get('/:id', async (c) => {
   try {
+    const sessionId = (c.get('sessionId' as any) as string) || getCookie(c.req.header('Cookie'), 'session');
+    const user: any = c.get('user' as any) || await getCurrentUser(c.env.DB, sessionId);
+    if (!user) return Errors.unauthorized(c);
+
     await ensureProgramSekolahTables(c.env.DB);
     const id = c.req.param('id');
     const result: any = await c.env.DB.prepare(`
@@ -2059,6 +2312,10 @@ programSekolah.get('/:id', async (c) => {
     `).bind(id).first();
 
     if (!result) return Errors.notFound(c, 'Dokumen Program Sekolah tidak ditemukan');
+
+    if (result.user_id !== user.id && !['admin', 'super_admin'].includes(user.role)) {
+      return Errors.forbidden(c, 'Anda tidak memiliki akses ke dokumen arsip ini');
+    }
 
     try {
       result.content = JSON.parse(result.content_json);
@@ -2078,8 +2335,8 @@ programSekolah.get('/:id', async (c) => {
 // ============================================
 programSekolah.delete('/:id', async (c) => {
   try {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user = await getCurrentUser(c.env.DB, sessionId);
+    const sessionId = (c.get('sessionId' as any) as string) || getCookie(c.req.header('Cookie'), 'session');
+    const user: any = c.get('user' as any) || await getCurrentUser(c.env.DB, sessionId);
     if (!user) return Errors.unauthorized(c);
 
     await ensureProgramSekolahTables(c.env.DB);
@@ -2091,7 +2348,7 @@ programSekolah.delete('/:id', async (c) => {
 
     if (!item) return Errors.notFound(c, 'Dokumen tidak ditemukan');
 
-    if (item.user_id !== user.id && user.role !== 'admin') {
+    if (item.user_id !== user.id && !['admin', 'super_admin'].includes(user.role)) {
       return Errors.forbidden(c, 'Hanya pembuat dokumen atau admin yang dapat menghapus dokumen ini');
     }
 

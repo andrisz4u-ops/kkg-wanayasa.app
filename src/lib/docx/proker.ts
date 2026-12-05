@@ -33,17 +33,40 @@ import { SuratData, ProkerData, LaporanData, KKGSettings, Kegiatan, RppInputData
 
 import { sanitizeText, cleanMarkdownSymbols, parseMarkdownToTextRuns, createRichParagraph, createParagraph, parseMarkdownTable, createKegiatanTable, createTableCell, createLembarPengesahan, createSignatureCell, parseContentToParagraphs, createAgendaTable, createLampiranStruktur, base64toBuffer, getHeaderWithLogo, createMetadataTable, createSignatureBlock, base64ToBytes } from './helpers';
 
+// Standar Margin Akademis Indonesia A4: Atas 4cm, Kiri 4cm, Bawah 3cm, Kanan 3cm (1 cm = 567 twips)
+const PROKER_ACADEMIC_MARGIN = {
+    top: 2268,
+    right: 1701,
+    bottom: 1701,
+    left: 2268,
+};
+
+function formatProkerRegion(kabupaten?: string): string {
+    const clean = String(kabupaten || '').trim();
+    if (!clean) return '';
+    if (/^(kota|kabupaten|kab\.)\s+/i.test(clean)) {
+        return clean.toUpperCase();
+    }
+    return `KABUPATEN ${clean.toUpperCase()}`;
+}
+
 export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Document {
     // Parse content with kegiatan data for structured table
     const contentElements = parseContentToParagraphs(data.isi_dokumen, data.kegiatan, settings);
 
-    // Create lembar pengesahan
-    const lembarPengesahan = createLembarPengesahan(settings, data.created_at);
+    // Create lembar pengesahan (without leading redundant PageBreak because it lives in its own section)
+    const lembarPengesahan = createLembarPengesahan(settings, data.created_at, { includeLeadingPageBreak: false });
+
+    const regionUpper = formatProkerRegion(settings.kabupaten);
+    const kecUpper = String(settings.kecamatan || '').trim().toUpperCase();
+    const parsedYear = new Date(data.created_at || Date.now()).getFullYear();
+    const coverYear = isNaN(parsedYear) ? String(data.tahun_ajaran || '').split('/')[0] || String(new Date().getFullYear()) : String(parsedYear);
 
     const doc = new Document({
         creator: `Portal Digital ${settings.nama_kkg || 'KKG'}`,
         title: `Program Kerja KKG - Tahun Ajaran ${data.tahun_ajaran}`,
         description: `Program Kerja Tahunan ${settings.nama_kkg || 'KKG'}`,
+        features: { updateFields: true },
         styles: {
             default: {
                 document: {
@@ -52,36 +75,31 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                         size: FONT_SIZE_NORMAL,
                     },
                     paragraph: {
-                        spacing: { line: 276 }, // 1.15 line spacing
+                        spacing: { line: 360 }, // 1.5 line spacing standar akademis
                     },
                 },
             },
         },
         sections: [
-            // Cover Page Section (without page number)
+            // Section 1: Cover Page (A4 4-4-3-3 cm, tanpa nomor halaman)
             {
                 properties: {
                     page: {
-                        margin: {
-                            top: convertInchesToTwip(1),
-                            right: convertInchesToTwip(1),
-                            bottom: convertInchesToTwip(1),
-                            left: convertInchesToTwip(1.25),
-                        },
+                        size: { width: 11906, height: 16838 },
+                        margin: PROKER_ACADEMIC_MARGIN,
                     },
                     titlePage: true,
                 },
                 children: [
-                    // Cover Page
-                    new Paragraph({ spacing: { before: 1440 } }),
+                    new Paragraph({ spacing: { before: 1200 } }),
                     new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 240 },
                         children: [
                             new TextRun({
-                                text: 'PROGRAM KERJA',
+                                text: 'PROGRAM KERJA TAHUNAN',
                                 font: FONT_FAMILY,
-                                size: 56, // 28pt
+                                size: 48, // 24pt
                                 bold: true,
                             }),
                         ],
@@ -93,36 +111,40 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                             new TextRun({
                                 text: (settings.nama_kkg || settings.nama_organisasi || 'KELOMPOK KERJA GURU (KKG)').toUpperCase(),
                                 font: FONT_FAMILY,
-                                size: 44, // 22pt
+                                size: 36, // 18pt
                                 bold: true,
                             }),
                         ],
                     }),
-                    new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 120 },
-                        children: [
-                            new TextRun({
-                                text: `KECAMATAN ${(settings.kecamatan || '').toUpperCase()}`,
-                                font: FONT_FAMILY,
-                                size: 44,
-                                bold: true,
-                            }),
-                        ],
-                    }),
-                    new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 480 },
-                        children: [
-                            new TextRun({
-                                text: `KABUPATEN ${(settings.kabupaten || '').toUpperCase()}`,
-                                font: FONT_FAMILY,
-                                size: 44,
-                                bold: true,
-                            }),
-                        ],
-                    }),
-                    new Paragraph({ spacing: { before: 240 } }),
+                    ...(kecUpper ? [
+                        new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            spacing: { after: 100 },
+                            children: [
+                                new TextRun({
+                                    text: `KECAMATAN ${kecUpper}`,
+                                    font: FONT_FAMILY,
+                                    size: 32, // 16pt
+                                    bold: true,
+                                }),
+                            ],
+                        }),
+                    ] : []),
+                    ...(regionUpper ? [
+                        new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            spacing: { after: 480 },
+                            children: [
+                                new TextRun({
+                                    text: regionUpper,
+                                    font: FONT_FAMILY,
+                                    size: 32, // 16pt
+                                    bold: true,
+                                }),
+                            ],
+                        }),
+                    ] : []),
+                    new Paragraph({ spacing: { before: 360 } }),
                     new Paragraph({
                         alignment: AlignmentType.CENTER,
                         border: {
@@ -136,28 +158,17 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                             new TextRun({
                                 text: `TAHUN AJARAN ${data.tahun_ajaran}`,
                                 font: FONT_FAMILY,
-                                size: 40,
+                                size: 34, // 17pt
                                 bold: true,
                             }),
                         ],
                     }),
-                    new Paragraph({ spacing: { before: 720 } }),
+                    new Paragraph({ spacing: { before: 1200 } }),
                     new Paragraph({
                         alignment: AlignmentType.CENTER,
                         children: [
                             new TextRun({
-                                text: 'DINAS PENDIDIKAN',
-                                font: FONT_FAMILY,
-                                size: FONT_SIZE_HEADER,
-                                bold: true,
-                            }),
-                        ],
-                    }),
-                    new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [
-                            new TextRun({
-                                text: `KABUPATEN ${(settings.kabupaten || '').toUpperCase()}`,
+                                text: regionUpper ? `DINAS PENDIDIKAN ${regionUpper}` : 'DINAS PENDIDIKAN',
                                 font: FONT_FAMILY,
                                 size: FONT_SIZE_HEADER,
                                 bold: true,
@@ -169,38 +180,51 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                         spacing: { before: 120 },
                         children: [
                             new TextRun({
-                                text: new Date(data.created_at).getFullYear().toString(),
+                                text: `TAHUN ${coverYear}`,
                                 font: FONT_FAMILY,
                                 size: FONT_SIZE_HEADER,
+                                bold: true,
                             }),
                         ],
                     }),
                 ],
             },
-            // Lembar Pengesahan Section
+            // Section 2: Lembar Pengesahan (Romawi kecil i)
             {
                 properties: {
                     page: {
-                        margin: {
-                            top: convertInchesToTwip(1),
-                            right: convertInchesToTwip(1),
-                            bottom: convertInchesToTwip(1),
-                            left: convertInchesToTwip(1.25),
+                        size: { width: 11906, height: 16838 },
+                        margin: PROKER_ACADEMIC_MARGIN,
+                        pageNumbers: {
+                            start: 1,
+                            formatType: NumberFormat.LOWER_ROMAN,
                         },
                     },
                 },
                 children: [...lembarPengesahan],
+                footers: {
+                    default: new Footer({
+                        children: [
+                            new Paragraph({
+                                alignment: AlignmentType.CENTER,
+                                children: [
+                                    new TextRun({
+                                        children: [PageNumber.CURRENT],
+                                        font: FONT_FAMILY,
+                                        size: 20,
+                                    }),
+                                ],
+                            }),
+                        ],
+                    }),
+                },
             },
-            // Main Content Section
+            // Section 3: Main Content (Angka Arab mulai 1, 4-4-3-3 cm)
             {
                 properties: {
                     page: {
-                        margin: {
-                            top: convertInchesToTwip(1),
-                            right: convertInchesToTwip(1),
-                            bottom: convertInchesToTwip(1),
-                            left: convertInchesToTwip(1.25),
-                        },
+                        size: { width: 11906, height: 16838 },
+                        margin: PROKER_ACADEMIC_MARGIN,
                         pageNumbers: {
                             start: 1,
                             formatType: NumberFormat.DECIMAL,
@@ -215,7 +239,7 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                                 alignment: AlignmentType.CENTER,
                                 children: [
                                     new TextRun({
-                                        text: `Program Kerja ${settings.nama_kkg || 'KKG'} - Halaman `,
+                                        text: `Program Kerja ${settings.nama_kkg || 'KKG'} - `,
                                         font: FONT_FAMILY,
                                         size: 20,
                                     }),

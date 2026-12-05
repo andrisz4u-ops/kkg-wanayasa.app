@@ -5,6 +5,9 @@ import programSekolah, {
   validateAndRepairProgramResult,
   regulasiProgramDatabase,
   ensureProgramSekolahTables,
+  getLegalListForProgram,
+  parseAcademicMonths,
+  harmonizeProgramTerminology,
 } from '../src/routes/program-sekolah';
 import { generateProgramDocxBuffer, generateProgramLampiranOnlyDocxBuffer } from '../src/lib/docx/program-sekolah';
 import { generateKaldikExcelBuffer } from '../src/lib/kaldik-excel-generator';
@@ -52,6 +55,94 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(prompt).toContain('7 Kebiasaan Anak Indonesia Hebat');
       expect(prompt).toContain('Peraturan Presiden Republik Indonesia Nomor 87 Tahun 2017');
       expect(prompt).toContain('Asta Cita ke-4 Kabinet Merah Putih');
+      // Paket B: Official 7 KAIH habits + SEB 1/2025 & SE Sesjen 14/2025
+      expect(prompt).toContain('Makan Sehat dan Bergizi');
+      expect(prompt).toContain('Gemar Belajar');
+      expect(prompt).toContain('Bermasyarakat');
+      expect(prompt).toContain('Nomor 1 Tahun 2025');
+      expect(prompt).toContain('Nomor 14 Tahun 2025');
+    });
+
+    it('should filter Purwakarta regional regulations for non-Purwakarta schools and keep them for Purwakarta', () => {
+      const pwkLegal = getLegalListForProgram('7kaih', 'Purwakarta');
+      expect(pwkLegal.some(l => /Purwakarta/i.test(l))).toBe(true);
+
+      const bdgLegal = getLegalListForProgram('7kaih', 'Kota Bandung');
+      expect(bdgLegal.some(l => /Purwakarta/i.test(l))).toBe(false);
+      expect(bdgLegal.some(l => /Nomor 14 Tahun 2025/i.test(l))).toBe(true);
+    });
+
+    it('should parse academic months accurately from numbers, Indonesian month names, and ranges', () => {
+      expect(parseAcademicMonths('Juli')).toEqual([1]);
+      expect(parseAcademicMonths('Desember')).toEqual([6]);
+      expect(parseAcademicMonths('Januari')).toEqual([7]);
+      expect(parseAcademicMonths('Juni')).toEqual([12]);
+      expect(parseAcademicMonths('Agustus - Oktober')).toEqual([2, 3, 4]);
+      expect(parseAcademicMonths('Sepanjang Tahun')).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      expect(parseAcademicMonths([1, 7, 12])).toEqual([1, 7, 12]);
+    });
+
+    it('should inject previous chapters context into buildSectionPrompt for cross-chapter coherence', () => {
+      const currentData = {
+        bab_1_pendahuluan: {
+          tujuan: ['Meningkatkan indeks literasi murid minimal 15% dalam satu tahun ajaran.'],
+        },
+        bab_2_kajian_konseptual: {
+          sub_bab: [{ judul: 'Konsep Balanced Literacy di Sekolah Dasar' }],
+        },
+        bab_3_rencana_program: {
+          kegiatan: [{ nama: 'Tantangan Membaca 15 Menit Pagi', waktu: 'Setiap Hari Senin-Jumat' }],
+          total_anggaran: 'Rp 3.200.000',
+        },
+      };
+
+      const bab3Prompt = buildSectionPrompt('bab3', {
+        template: 'literasi',
+        identitas: { namaSekolah: 'SDN 1 Bandung', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Tim', kota: 'Kota Bandung' },
+        spesifik: {},
+        currentData,
+      });
+      expect(bab3Prompt).toContain('KONTEKS BAB SEBELUMNYA');
+      expect(bab3Prompt).toContain('Meningkatkan indeks literasi murid minimal 15%');
+      expect(bab3Prompt).toContain('Konsep Balanced Literacy');
+      expect(bab3Prompt).toContain('"action_plan"');
+
+      const bab45Prompt = buildSectionPrompt('bab4_5', {
+        template: 'literasi',
+        identitas: { namaSekolah: 'SDN 1 Bandung', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Tim', kota: 'Kota Bandung' },
+        spesifik: {},
+        currentData,
+      });
+      expect(bab45Prompt).toContain('Tantangan Membaca 15 Menit Pagi');
+      expect(bab45Prompt).toContain('Rp 3.200.000');
+    });
+
+    it('should compute deterministic RAB total_anggaran and harmonize siswa->murid without altering dasar_hukum titles', () => {
+      const result = validateAndRepairProgramResult({
+        bab_1_pendahuluan: {
+          dasar_hukum: ['Permendikbud tentang Perlindungan Peserta Didik dan Siswa di Sekolah'],
+          tujuan: ['Membentuk karakter siswa dan peserta didik secara menyeluruh.'],
+        },
+        bab_3_rencana_program: {
+          tabel_anggaran: [
+            { no: 1, uraian: 'Buku Jurnal', volume: '1', satuan: 'Paket', total: 'Rp 1.000.000', sumber: 'BOSP' },
+            { no: 2, uraian: 'Poster Edukasi', volume: '1', satuan: 'Paket', total: 'Rp 500.000', sumber: 'BOSP' },
+          ],
+          total_anggaran: 'Rp 9.999.999', // Intentional AI arithmetic error
+        },
+      }, {
+        template: 'literasi',
+        identitas: { namaSekolah: 'SDN 1 Uji', tahunAjaran: '2026/2027' },
+      });
+
+      // Deterministic sum overrides wrong AI total
+      expect(result.bab_3_rencana_program.total_anggaran).toBe('Rp 1.500.000');
+      expect(result.metadata.tanggal_pengesahan).toBe('Juli 2026');
+      // Legal citation preserved verbatim; narrative harmonized to Murid
+      expect(result.bab_1_pendahuluan.dasar_hukum[0]).toContain('Peserta Didik dan Siswa');
+      expect(result.bab_1_pendahuluan.tujuan[0]).not.toMatch(/\bsiswa\b/i);
+      expect(result.bab_1_pendahuluan.tujuan[0]).toContain('murid');
+      expect(harmonizeProgramTerminology({ text: 'Siswa belajar' }).text).toBe('Murid belajar');
     });
 
     it('should include correct regulations for Hari Belajar Guru (HBG)', () => {
@@ -248,7 +339,7 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(kokur.bab_3_rencana_program.action_plan[0].kegiatan).toContain('Asesmen Diagnostik');
     });
 
-    it('should generate DOCX for kokurikuler-p5 with dynamic Daftar Isi, clean reflection statements, and SK decree heading', async () => {
+    it('should generate DOCX for kokurikuler-p5 with academic multi-section layout, synced Daftar Isi, Daftar Pustaka, and official SK Dinas', async () => {
       const kokur = validateAndRepairProgramResult({}, {
         template: 'kokurikuler-p5',
         identitas: {
@@ -256,33 +347,77 @@ describe('Program Sekolah Universal (AI) Tests', () => {
           tahunAjaran: '2026/2027',
           penyusun: 'Tim Kokurikuler',
           kepalaSekolah: 'Hj. Nenden Laila, M.Pd.',
+          kota: 'Kota Bandung',
         },
       });
+
+      // Inject edge cases to verify Paket A guarantees: duplicate "A. " prefix, EYD V foreign terms, missing optional sasaran
+      kokur.bab_2_kajian_konseptual.sub_bab = [
+        { judul: 'A. Landasan Experiential Learning dan Deep Learning', isi: ['Pendekatan Das Sollen dan Das Sein dalam pendidikan dasar.'] },
+      ];
+      kokur.bab_3_rencana_program.kegiatan = [
+        {
+          nama: '1. Proyek Ekologi Sekolah',
+          deskripsi: 'Implementasi *Project-Based Learning* di lingkungan sekolah.',
+          tujuan: 'Meningkatkan kepedulian murid terhadap lingkungan.',
+          waktu: 'Agustus 2026',
+          pic: 'Koordinator Kokurikuler',
+          tahapan: ['1. Sosialisasi program', '2. Pelaksanaan aksi nyata'],
+        },
+      ];
 
       const buffer = await generateProgramDocxBuffer(kokur);
       const zip = await JSZip.loadAsync(buffer);
       const docXml = await zip.file('word/document.xml')!.async('string');
 
-      // Check dynamic Daftar Isi for Kokurikuler with dot leaders and page numbers
+      // 1. Formal academic Cover (no literal "COVER" tag, proper Kota detection)
+      expect(docXml).not.toContain('>COVER<');
+      expect(docXml).toContain('DOKUMEN PROGRAM SATUAN PENDIDIKAN');
+      expect(docXml).toContain('DINAS PENDIDIKAN KOTA BANDUNG');
+      expect(docXml).not.toContain('KABUPATEN KOTA BANDUNG');
+
+      // 2. Multi-section academic pagination (lowerRoman + decimal) & Landscape Action Plan & 4-4-3-3 cm margins
+      expect(docXml).toContain('w:fmt="lowerRoman"');
+      expect(docXml).toContain('w:fmt="decimal"');
+      expect(docXml).toContain('w:orient="landscape"');
+      expect(docXml).toContain('w:top="2268"');
+      expect(docXml).toContain('w:left="2268"');
+      expect(docXml).toContain('w:keepNext');
+
+      // 3. Synced Daftar Isi, Daftar Tabel/Lampiran, Daftar Pustaka, and numbered table captions
       expect(docXml).toContain('Rubrik Asesmen Autentik 8 Dimensi Profil Lulusan');
       expect(docXml).toContain('Lembar Refleksi Diri Murid (Kokurikuler Profil Lulusan)');
       expect(docXml).toContain('w:leader="dot"');
-      expect(docXml).toContain('LAMPIRAN-LAMPIRAN (TERINTEGRASI 1 FILE)');
-      expect(docXml).toContain('\tiv');
-      expect(docXml).toContain('\t1');
-      expect(docXml).toContain('\t16');
-      expect(docXml).toContain('\t17');
-      expect(docXml).toContain('\t18');
+      expect(docXml).toContain('LAMPIRAN-LAMPIRAN');
+      expect(docXml).not.toContain('(TERINTEGRASI 1 FILE)');
+      expect(docXml).toContain('DAFTAR TABEL DAN DAFTAR LAMPIRAN');
+      expect(docXml).toContain('DAFTAR PUSTAKA');
+      expect(docXml).toContain('Tabel 3.1 ');
+      expect(docXml).toContain('Tabel 3.2 ');
+      expect(docXml).toContain('Tabel 3.3 ');
 
-      // Check no duplicate numbering in reflection statements
+      // 4. No duplicate numbering in BAB II / reflection statements, sequential letters in BAB III, and EYD V italicization
+      expect(docXml).not.toContain('A. A.');
+      expect(docXml).not.toContain('1. 1. Proyek Ekologi');
       expect(docXml).not.toContain('1. 1. Saya memahami');
       expect(docXml).toContain('Saya memahami');
+      expect(docXml).toContain('<w:i/>');
+      // Since sasaran was omitted, waktu should be labeled "b." (not skipped to "c.")
+      expect(docXml).toContain('>b. <');
+      expect(docXml).toContain('Waktu Pelaksanaan: ');
 
-      // Check SK Tim Pelaksana Lampiran 1 decree heading is present
+      // 5. Official SK Dinas Lampiran 1 (Permendagri 83/2022 code 400.3.5 + Menimbang/Mengingat/MEMUTUSKAN)
       expect(docXml).toContain('KEPUTUSAN KEPALA SDN 1 WANAYASA');
+      expect(docXml).toContain('400.3.5/2026/SK-PROG/01');
+      expect(docXml).toContain('Menimbang');
+      expect(docXml).toContain('Mengingat');
+      expect(docXml).toContain('MEMUTUSKAN:');
+      expect(docXml).toContain('KESATU');
+      expect(docXml).toContain('KEDUA');
+      expect(docXml).toContain('KETIGA');
     });
 
-    it('should generate DOCX for 7kaih with populated Lampiran 3 columns and clean headers in Lampiran 2', async () => {
+    it('should generate DOCX for 7kaih with fillable Lampiran 3 supervision sheet and clean headers in Lampiran 2', async () => {
       const kaih = validateAndRepairProgramResult({}, {
         template: '7kaih',
         identitas: {
@@ -299,7 +434,7 @@ describe('Program Sekolah Universal (AI) Tests', () => {
 
       // Check dynamic Daftar Isi for 7kaih
       expect(docXml).toContain('Jurnal Mingguan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)');
-      expect(docXml).toContain('Lembar Observasi &amp; Monitoring Supervisi Pembiasaan Siswa');
+      expect(docXml).toContain('Lembar Observasi dan Monitoring Supervisi Pembiasaan Murid');
 
       // Check Lampiran 2 headers contain 7 Poe Atikan sub-labels
       expect(docXml).toContain('Ajeg');
@@ -312,11 +447,12 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(docXml).not.toContain('1. 1. Bangun Pagi');
       expect(docXml).toContain('Bangun Pagi Mandiri');
 
-      // Check Lampiran 3 columns 2 and 3 are not empty and populated with observation and RTL
-      expect(docXml).toContain('Guru piket mencatat 95% siswa hadir tepat waktu');
-      expect(docXml).toContain('Apresiasi mingguan saat upacara bendera');
-      expect(docXml).toContain('Jurnal pembiasaan terisi rutin');
-      expect(docXml).toContain('Pemberian Pin/Bintang Kebaikan');
+      // Check Lampiran 3 is a clean fillable observation instrument (no fabricated 95%/92% audit results)
+      expect(docXml).not.toContain('Guru piket mencatat 95% siswa hadir tepat waktu');
+      expect(docXml).not.toContain('rata-rata 92%');
+      expect(docXml).toContain('Fakta &amp; Temuan Lapangan');
+      expect(docXml).toContain('[  ] Sangat Baik');
+      expect(docXml).toContain('[  ] Perlu Pembinaan');
     });
   });
 
@@ -671,6 +807,361 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(wbXml).toContain('Tanggal Penting');
       expect(wbXml).toContain('Kalender Pendidikan');
       expect(wbXml).toContain('Kaldik Portrait');
+    });
+  });
+
+  describe('Paket C — Preview Parity, XSS Escaping, Real Live-Edit & Archive PUT', () => {
+    it('should render academic preview matching Paket A DOCX, escape XSS, and expose genuine contenteditable fields across BAB I-V', async () => {
+      const { renderProgramCanvas } = await import('../public/static/js/pages/program-sekolah/renderers.js');
+      const data = validateAndRepairProgramResult({}, {
+        template: '7kaih',
+        identitas: {
+          namaSekolah: 'SDN 1 <script>alert(1)</script> Bandung',
+          tahunAjaran: '2026/2027',
+          kota: 'Kota Bandung',
+          penyusun: 'Budi Santoso, S.Pd.',
+          jabatanPenyusun: 'Koordinator Pembiasaan',
+          tanggalPengesahan: '14 Juli 2026',
+          kepalaSekolah: 'Hj. Sari Dewi, M.Pd.',
+          komiteSekolah: 'H. Ahmad',
+          pengawas: 'Drs. Dedi Mulyadi',
+          nipPengawas: '19680101 199501 1 001',
+          opsiPengesahan: 'lengkap',
+        },
+      });
+      (data as any).kata_pengantar = [
+        'Puji syukur ke hadirat Tuhan Yang Maha Esa atas tersusunnya **Program 7 KAIH** dengan pendekatan *Experiential Learning*.',
+      ];
+      data.bab_1_pendahuluan.latar_belakang = [
+        'Kesenjangan antara Das Sollen dan Das Sein memerlukan <img src=x onerror=alert(1)> tindak lanjut nyata.',
+      ];
+      data.bab_3_rencana_program.action_plan = [
+        { no: 1, kegiatan: 'Sosialisasi Awal Tahun', bulan: [1], pic: 'Koordinator' },
+      ];
+
+      const html = renderProgramCanvas(data, 'all');
+
+      // 1. Cover parity & no literal COVER label
+      expect(html).toContain('DOKUMEN PROGRAM SATUAN PENDIDIKAN');
+      expect(html).not.toContain('>\n            COVER\n');
+      expect(html).toContain('DINAS PENDIDIKAN KOTA BANDUNG');
+      expect(html).not.toContain('KABUPATEN KOTA BANDUNG');
+
+      // 2. XSS escaping in metadata & body
+      expect(html).not.toContain('<script>alert(1)</script>');
+      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(html).not.toContain('<img src=x onerror=alert(1)>');
+      expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+
+      // 3. Inline academic markdown & EYD V italicization
+      expect(html).toContain('<strong>Program 7 KAIH</strong>');
+      expect(html).toContain('<em>Experiential Learning</em>');
+      expect(html).toContain('<em>Das Sollen</em>');
+      expect(html).toContain('<em>Das Sein</em>');
+
+      // 4. Pengesahan lengkap fields rendered
+      expect(html).toContain('14 Juli 2026');
+      expect(html).toContain('H. Ahmad');
+      expect(html).toContain('Drs. Dedi Mulyadi');
+      expect(html).toContain('19680101 199501 1 001');
+      expect(html).toContain('Koordinator Pembiasaan');
+
+      // 5. Daftar Tabel, Daftar Pustaka, Tabel 3.1-3.3, Official SK Lampiran 1 & clean fillable Lampiran 3
+      expect(html).toContain('DAFTAR TABEL DAN DAFTAR LAMPIRAN');
+      expect(html).toContain('DAFTAR PUSTAKA');
+      expect(html).toContain('Tabel 3.1');
+      expect(html).toContain('Tabel 3.2');
+      expect(html).toContain('Tabel 3.3');
+      expect(html).toContain('400.3.5/2026/SK-PROG/01');
+      expect(html).toContain('MEMUTUSKAN:');
+      expect(html).not.toContain('mencatat 95% siswa');
+      expect(html).not.toContain('rata-rata 92%');
+      expect(html).toContain('Makan Sehat dan Bergizi');
+      expect(html).toContain('Tidur Cepat');
+
+      // 6. Real live-edit attributes across chapters + RAB grand total marker
+      expect(html).toContain('data-path="kata_pengantar.0"');
+      expect(html).toContain('data-path="bab_1_pendahuluan.latar_belakang.0"');
+      expect(html).toContain('data-path="bab_2_kajian_konseptual.sub_bab.0.isi.0"');
+      expect(html).toContain('data-path="bab_3_rencana_program.tim_pelaksana.0.nama"');
+      expect(html).toContain('data-path="bab_3_rencana_program.tabel_anggaran.0.total"');
+      expect(html).toContain('data-rab-grand-total="true"');
+      expect(html).toContain('data-path="bab_4_monitoring_evaluasi.mekanisme.0"');
+      expect(html).toContain('data-path="bab_5_penutup.kesimpulan.0"');
+
+      // 7. Action Plan single month [1] renders exactly 1 checkmark (no double-tick on month 7)
+      const apRowMatch = html.match(/Sosialisasi Awal Tahun[\s\S]*?<\/tr>/);
+      expect(apRowMatch).not.toBeNull();
+      const checkCount = (apRowMatch![0].match(/✓/g) || []).length;
+      expect(checkCount).toBe(1);
+    });
+
+    it('should update existing archive via PUT /program-sekolah/:id and enforce ownership', async () => {
+      const updateRun = vi.fn().mockResolvedValue({ success: true });
+      const makeMockDb = (userRole: string, userId: number, ownerId: number) => ({
+        prepare: vi.fn().mockImplementation((sql: string) => ({
+          bind: vi.fn().mockReturnValue({
+            first: vi.fn().mockImplementation(async () => {
+              if (sql.includes('FROM sessions') || sql.includes('FROM users')) {
+                return { id: userId, role: userRole, nama: 'User Uji', sekolah: 'SDN 1 Uji' };
+              }
+              if (sql.includes('SELECT id, user_id FROM program_sekolah_history')) {
+                return { id: 42, user_id: ownerId };
+              }
+              return { ok: 1 };
+            }),
+            run: updateRun,
+          }),
+          first: vi.fn().mockResolvedValue({ ok: 1 }),
+          run: updateRun,
+        })),
+      });
+
+      const payload = {
+        data: {
+          metadata: {
+            template_id: 'kokurikuler-p5',
+            judul_program: 'Program Revisi Live Edit',
+            nama_sekolah: 'SDN 1 Uji',
+            tahun_ajaran: '2026/2027',
+            penyusun: 'User Uji',
+          },
+        },
+      };
+
+      // Owner updates own archive -> 200
+      const resOk = await programSekolah.request('/42', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-owner' },
+        body: JSON.stringify(payload),
+      }, { DB: makeMockDb('operator', 10, 10) } as any);
+      expect(resOk.status).toBe(200);
+      const jsonOk: any = await resOk.json();
+      expect(jsonOk.success).toBe(true);
+      expect(jsonOk.data.updated).toBe(true);
+      expect(updateRun).toHaveBeenCalled();
+
+      // Different operator (non-owner, non-admin) -> 403
+      const resForbidden = await programSekolah.request('/42', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-other' },
+        body: JSON.stringify(payload),
+      }, { DB: makeMockDb('operator', 99, 10) } as any);
+      expect(resForbidden.status).toBe(403);
+    });
+  });
+
+  describe('Paket D — Security Hardening (IDOR, super_admin) & Proker KKG Academic Upgrade', () => {
+    it('should prevent IDOR on GET /program-sekolah/:id (403 for non-owner operator, 200 for owner and super_admin)', async () => {
+      const makeMockDb = (userRole: string, userId: number, ownerId: number) => ({
+        prepare: vi.fn().mockImplementation((sql: string) => ({
+          bind: vi.fn().mockReturnValue({
+            first: vi.fn().mockImplementation(async () => {
+              if (sql.includes('FROM sessions') || sql.includes('FROM users')) {
+                return { id: userId, role: userRole, nama: 'User Uji', sekolah: 'SDN 1 Uji' };
+              }
+              if (sql.includes('SELECT * FROM program_sekolah_history WHERE id = ?')) {
+                return {
+                  id: 77,
+                  user_id: ownerId,
+                  judul_program: 'Rahasia Sekolah A',
+                  content_json: JSON.stringify({ metadata: { judul_program: 'Rahasia Sekolah A' } }),
+                };
+              }
+              return { ok: 1 };
+            }),
+            run: vi.fn().mockResolvedValue({ success: true }),
+          }),
+          first: vi.fn().mockResolvedValue({ ok: 1 }),
+        })),
+      });
+
+      // Non-owner operator -> 403 Forbidden (IDOR blocked)
+      const resBlocked = await programSekolah.request('/77', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer tok-intruder' },
+      }, { DB: makeMockDb('operator', 99, 10) } as any);
+      expect(resBlocked.status).toBe(403);
+
+      // Owner operator -> 200 OK
+      const resOwner = await programSekolah.request('/77', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer tok-owner' },
+      }, { DB: makeMockDb('operator', 10, 10) } as any);
+      expect(resOwner.status).toBe(200);
+
+      // super_admin -> 200 OK
+      const resSuper = await programSekolah.request('/77', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer tok-super' },
+      }, { DB: makeMockDb('super_admin', 1, 10) } as any);
+      expect(resSuper.status).toBe(200);
+    });
+
+    it('should allow super_admin on proker PUT/DELETE and reject invalid non-numeric ID', async () => {
+      const { default: proker } = await import('../src/routes/proker');
+      const makeMockDb = (userRole: string, userId: number) => ({
+        prepare: vi.fn().mockImplementation((sql: string) => ({
+          bind: vi.fn().mockReturnValue({
+            first: vi.fn().mockImplementation(async () => {
+              if (sql.includes('FROM sessions') || sql.includes('FROM users')) {
+                return { id: userId, role: userRole, nama: 'Super Admin' };
+              }
+              if (sql.includes('SELECT id FROM program_kerja')) {
+                return { id: 5 };
+              }
+              return null;
+            }),
+            run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }),
+          }),
+        })),
+      });
+
+      const resPut = await proker.request('/5/content', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-super' },
+        body: JSON.stringify({ isi_dokumen: 'BAB I PENDAHULUAN\nIsi diperbarui.' }),
+      }, { DB: makeMockDb('super_admin', 1) } as any);
+      expect(resPut.status).toBe(200);
+
+      const resInvalid = await proker.request('/abc/content', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-super' },
+        body: JSON.stringify({ isi_dokumen: 'Test' }),
+      }, { DB: makeMockDb('super_admin', 1) } as any);
+      expect(resInvalid.status).toBe(400);
+
+      const resDel = await proker.request('/5', {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer tok-super' },
+      }, { DB: makeMockDb('super_admin', 1) } as any);
+      expect(resDel.status).toBe(200);
+    });
+
+    it('should generate academic Proker KKG DOCX (4-4-3-3 cm, lowerRoman+decimal, Kota formatting, bold Ketua name) and updated 2025 regulations prompt', async () => {
+      const { generateProkerBuffer } = await import('../src/lib/docx/proker');
+      const { buildProkerPrompt } = await import('../src/lib/mistral');
+
+      const prompt = buildProkerPrompt({
+        tahun_ajaran: '2026/2027',
+        visi: 'Guru unggul dan reflektif',
+        misi: '1. Meningkatkan kolaborasi KKG',
+        kegiatan: '1. Workshop Asesmen | Waktu: Agustus 2026',
+        settings: { nama_kkg: 'KKG Gugus 3', kecamatan: 'Wanayasa', kabupaten: 'Kota Bandung' },
+      });
+      expect(prompt).toContain('Peraturan Pemerintah Nomor 4 Tahun 2022');
+      expect(prompt).toContain('Permendikbudristek Nomor 12 Tahun 2024');
+      expect(prompt).toContain('Peraturan Menteri Pendidikan Dasar dan Menengah Nomor 13 Tahun 2025');
+      expect(prompt).toContain('2626/B/HK.04.01/2023');
+      expect(prompt).toContain('DAFTAR PUSTAKA');
+      expect(prompt).not.toContain('Peraturan Pemerintah Nomor 19 Tahun 2005');
+      expect(prompt).not.toContain('Nomor 22 Tahun 2020');
+
+      const buffer = await generateProkerBuffer({
+        tahun_ajaran: '2026/2027',
+        visi: 'Guru unggul',
+        misi: 'Kolaborasi',
+        kegiatan: [{ nama_kegiatan: 'Workshop Kurikulum', waktu_pelaksanaan: 'Agustus 2026', penanggung_jawab: 'Ketua', anggaran: 'Rp 500.000', indikator: '90% hadir', sumber_dana: 'Iuran' }],
+        isi_dokumen: 'KATA PENGANTAR\nPuji syukur ke hadirat Tuhan Yang Maha Esa.\n\nBAB I PENDAHULUAN\nA. Latar Belakang\nPengembangan kompetensi guru sangat penting.',
+        created_at: '2026-07-14T00:00:00.000Z',
+      }, {
+        nama_kkg: 'KKG Gugus 3',
+        kecamatan: 'Coblong',
+        kabupaten: 'Kota Bandung',
+        nama_ketua: 'Andris Hadiansyah, S.Pd.',
+      } as any);
+
+      const zip = await JSZip.loadAsync(buffer);
+      const docXml = await zip.file('word/document.xml')!.async('string');
+
+      expect(docXml).toContain('w:top="2268"');
+      expect(docXml).toContain('w:left="2268"');
+      expect(docXml).toContain('w:fmt="lowerRoman"');
+      expect(docXml).toContain('w:fmt="decimal"');
+      expect(docXml).toContain('DINAS PENDIDIKAN KOTA BANDUNG');
+      expect(docXml).not.toContain('KABUPATEN KOTA BANDUNG');
+      expect(docXml).toContain('Andris Hadiansyah, S.Pd.');
+    });
+  });
+
+  describe('Paket E Ringan — Automatic Word TOC, Lossless Live-Edit, Clean Signer Placeholders & Spesifik Persistence', () => {
+    it('should embed native Word TableOfContents field and updateFields=true in both Program Sekolah and Proker DOCX (and skip duplicate Proker Lembar Pengesahan)', async () => {
+      const prog = validateAndRepairProgramResult({}, {
+        template: 'kokurikuler-p5',
+        identitas: { namaSekolah: 'SDN 1 Uji', tahunAjaran: '2026/2027', kota: 'Purwakarta', penyusun: 'Guru Uji' },
+        spesifik: { tema: 'Rekayasa Teknologi', alokasiJp: '108 JP/Tahun' },
+      });
+
+      // Verify spesifik persistence & empty signer defaults (no fake "Ketua Komite Sekolah" name)
+      expect(prog.metadata.komite_sekolah).toBe('');
+      expect(prog.metadata.pengawas).toBe('');
+      expect(prog.metadata.kepala_sekolah).toBe('');
+      expect((prog.metadata as any).spesifik_input?.tema).toBe('Rekayasa Teknologi');
+
+      const progBuf = await generateProgramDocxBuffer(prog);
+      const progZip = await JSZip.loadAsync(progBuf);
+      const progDocXml = await progZip.file('word/document.xml')!.async('string');
+      const progSettingsXml = await progZip.file('word/settings.xml')!.async('string');
+
+      expect(progDocXml).toContain('TOC \\h \\o &quot;1-2&quot;');
+      expect(progSettingsXml).toContain('<w:updateFields/>');
+
+      // Proker DOCX: automatic TOC + skip legacy duplicate LEMBAR PENGESAHAN
+      const { generateProkerBuffer } = await import('../src/lib/docx/proker');
+      const prokerBuf = await generateProkerBuffer({
+        tahun_ajaran: '2026/2027',
+        visi: 'Visi',
+        misi: 'Misi',
+        kegiatan: [],
+        isi_dokumen: 'DAFTAR ISI\nBAB I PENDAHULUAN .... 1\n\nBAB I PENDAHULUAN\nA. Latar Belakang\nNarasi.\n\nLEMBAR PENGESAHAN\nDuplikat yang harus dilewati.',
+        created_at: '2026-07-14T00:00:00.000Z',
+      }, { nama_kkg: 'KKG Uji', kecamatan: 'Wanayasa', kabupaten: 'Purwakarta' } as any);
+
+      const prokerZip = await JSZip.loadAsync(prokerBuf);
+      const prokerDocXml = await prokerZip.file('word/document.xml')!.async('string');
+      const prokerSettingsXml = await prokerZip.file('word/settings.xml')!.async('string');
+
+      expect(prokerDocXml).toContain('TOC \\h \\o &quot;1-2&quot;');
+      expect(prokerSettingsXml).toContain('<w:updateFields/>');
+      expect(prokerDocXml).not.toContain('Duplikat yang harus dilewati');
+      // Only 1 LEMBAR PENGESAHAN (from official Section 2)
+      const pengesahanCount = (prokerDocXml.match(/LEMBAR PENGESAHAN/g) || []).length;
+      expect(pengesahanCount).toBe(1);
+    });
+
+    it('should preserve inline **bold**/*italic* on live-edit sync and never write signer placeholder dots into metadata', async () => {
+      const { renderProgramCanvas, serializeEditableElementToMarkdown } = await import('../public/static/js/pages/program-sekolah/renderers.js');
+      const data = validateAndRepairProgramResult({}, {
+        template: 'kokurikuler-p5',
+        identitas: { namaSekolah: 'SDN 1 Uji', tahunAjaran: '2026/2027', kota: 'Purwakarta', penyusun: 'Guru Uji' },
+      });
+
+      const html = renderProgramCanvas(data, 'all');
+
+      // Empty editable signers use data-placeholder attribute and empty inner content (no literal dots leaked)
+      expect(html).toContain('data-path="metadata.komite_sekolah" data-placeholder="..........................................."');
+      expect(html).toContain('data-path="metadata.pengawas" data-placeholder="..........................................."');
+      expect(html).not.toContain('data-path="metadata.komite_sekolah" class="font-bold underline text-slate-900 hover:bg-indigo-50/40 focus:bg-amber-50/70 focus:outline-1 focus:outline-indigo-400 rounded px-0.5 transition-colors inline-block">...........................................');
+
+      // Preview Daftar Isi uses "—" instead of fake hardcoded body page numbers
+      expect(html).toContain('Nomor halaman otomatis terhitung akurat pada file Word (DOCX)');
+
+      // Mock DOM tree for serializeEditableElementToMarkdown: **bold** & *italic* survive round-trip, dots become ''
+      const fakeRichEl = {
+        childNodes: [
+          { nodeType: 3, nodeValue: 'Program ' },
+          { nodeType: 1, tagName: 'STRONG', childNodes: [{ nodeType: 3, nodeValue: '7 KAIH' }] },
+          { nodeType: 3, nodeValue: ' berbasis ' },
+          { nodeType: 1, tagName: 'EM', childNodes: [{ nodeType: 3, nodeValue: 'Deep Learning' }] },
+          { nodeType: 3, nodeValue: '.' },
+        ],
+      };
+      expect(serializeEditableElementToMarkdown(fakeRichEl)).toBe('Program **7 KAIH** berbasis *Deep Learning*.');
+
+      const fakeDotsEl = {
+        childNodes: [{ nodeType: 3, nodeValue: '...........................................' }],
+      };
+      expect(serializeEditableElementToMarkdown(fakeDotsEl)).toBe('');
     });
   });
 });

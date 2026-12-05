@@ -1052,10 +1052,17 @@ window.logout = async function () {
   state.user = null;
   showToast('Logout berhasil', 'success');
 
-  // Clear any local storage
+  // Clear any local storage (including per-user program drafts)
   if (localStorage.getItem('user')) {
     localStorage.removeItem('user');
   }
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith('kkg_program_sekolah_draft_')) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (_) {}
 
   // Redirect
   navigate('home');

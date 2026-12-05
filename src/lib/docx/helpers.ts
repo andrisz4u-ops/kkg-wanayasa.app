@@ -26,6 +26,7 @@ import {
     HeightRule,
     VerticalAlign,
     ImageRun,
+    TableOfContents,
 } from 'docx';
 
 
@@ -327,47 +328,58 @@ export function createTableCell(text: string, alignment: typeof AlignmentType[ke
 }
 
 // Create Lembar Pengesahan
-export function createLembarPengesahan(settings: KKGSettings, createdAt: string): (Paragraph | Table)[] {
-    const dateStr = new Date(createdAt).toLocaleDateString('id-ID', {
+export function createLembarPengesahan(
+    settings: KKGSettings,
+    createdAt: string,
+    options: { includeLeadingPageBreak?: boolean } = {}
+): (Paragraph | Table)[] {
+    const parsedDate = createdAt ? new Date(createdAt) : new Date();
+    const safeDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+    const dateStr = safeDate.toLocaleDateString('id-ID', {
         day: 'numeric',
         month: 'long',
         year: 'numeric'
     });
 
     const namaKkg = (settings.nama_kkg || settings.nama_organisasi || 'KELOMPOK KERJA GURU (KKG)').toUpperCase();
-    const kec = (settings.kecamatan || '').toUpperCase();
-    const kab = (settings.kabupaten || '').toUpperCase();
-    const kecTitle = settings.kecamatan || '';
+    const kec = (settings.kecamatan || '').trim().toUpperCase();
+    const rawKab = (settings.kabupaten || '').trim();
+    const kabText = rawKab
+        ? (/^(kota|kabupaten|kab\.)\s+/i.test(rawKab) ? rawKab.toUpperCase() : `KABUPATEN ${rawKab.toUpperCase()}`)
+        : '';
+    const kecTitle = (settings.kecamatan || '').trim();
+    const wilayahLine = [kec ? `KECAMATAN ${kec}` : '', kabText].filter(Boolean).join(' ');
+    const nipKetua = (settings as any).nip_ketua ? `NIP. ${(settings as any).nip_ketua}` : 'NIP. ......................';
 
     return [
-        new Paragraph({ children: [new PageBreak()] }),
-        new Paragraph({ spacing: { before: 480 } }),
+        ...(options.includeLeadingPageBreak !== false ? [new Paragraph({ children: [new PageBreak()] })] : []),
+        new Paragraph({ spacing: { before: 240 } }),
         createParagraph('LEMBAR PENGESAHAN', {
             bold: true,
             alignment: AlignmentType.CENTER,
             fontSize: FONT_SIZE_TITLE,
-            spacing: { after: 480 }
+            spacing: { after: 360 }
         }),
-        createParagraph('PROGRAM KERJA', {
+        createParagraph('PROGRAM KERJA TAHUNAN', {
             bold: true,
             alignment: AlignmentType.CENTER,
             fontSize: FONT_SIZE_HEADER,
-            spacing: { after: 120 }
+            spacing: { after: 100 }
         }),
         createParagraph(namaKkg, {
             bold: true,
             alignment: AlignmentType.CENTER,
             fontSize: FONT_SIZE_HEADER,
-            spacing: { after: 120 }
+            spacing: { after: 100 }
         }),
-        createParagraph(`KECAMATAN ${kec} KABUPATEN ${kab}`, {
+        ...(wilayahLine ? [createParagraph(wilayahLine, {
             bold: true,
             alignment: AlignmentType.CENTER,
             fontSize: FONT_SIZE_HEADER,
-            spacing: { after: 480 }
-        }),
-        new Paragraph({ spacing: { after: 240 } }),
-        createParagraph(`Disahkan di ${kecTitle}, pada tanggal ${dateStr}`, {
+            spacing: { after: 360 }
+        })] : []),
+        new Paragraph({ spacing: { after: 200 } }),
+        createParagraph(`Disahkan di ${kecTitle || rawKab || 'Tempat'}, pada tanggal ${dateStr}`, {
             alignment: AlignmentType.CENTER,
             spacing: { after: 480 }
         }),
@@ -385,7 +397,7 @@ export function createLembarPengesahan(settings: KKGSettings, createdAt: string)
             rows: [
                 new TableRow({
                     children: [
-                        createSignatureCell(`Mengetahui,\nKepala UPT Pendidikan\nKec. ${kecTitle}`),
+                        createSignatureCell(`Mengetahui,\nKoordinator Wilayah / Kepala UPT\n${kecTitle ? `Kec. ${kecTitle}` : ''}`.trim()),
                         createSignatureCell(`Pembina,\n${settings.pengawas_instansi || 'Pengawas Pembina'}`),
                         createSignatureCell(`Ketua ${settings.nama_kkg || 'KKG'}`),
                     ],
@@ -401,7 +413,7 @@ export function createLembarPengesahan(settings: KKGSettings, createdAt: string)
                     children: [
                         createSignatureCell('_____________________\nNIP. ......................', true),
                         createSignatureCell('_____________________\nNIP. ......................', true),
-                        createSignatureCell(settings.nama_ketua ? `${settings.nama_ketua}\nNIP. ......................` : '_____________________\nNIP. ......................', true),
+                        createSignatureCell(settings.nama_ketua ? `${settings.nama_ketua}\n${nipKetua}` : '_____________________\nNIP. ......................', true),
                     ],
                 }),
             ],
@@ -418,8 +430,9 @@ export function createSignatureCell(text: string, underline: boolean = false): T
             left: { style: BorderStyle.NONE },
             right: { style: BorderStyle.NONE },
         },
-        children: lines.map((line, idx) =>
-            new Paragraph({
+        children: lines.map((line, idx) => {
+            const isNameLine = underline && idx === 0 && !line.includes('NIP') && !line.includes('_');
+            return new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 60 },
                 children: [
@@ -427,25 +440,27 @@ export function createSignatureCell(text: string, underline: boolean = false): T
                         text: line,
                         font: FONT_FAMILY,
                         size: FONT_SIZE_NORMAL,
-                        bold: idx === lines.length - 1 && underline && !line.includes('NIP'),
-                        underline: idx === lines.length - 1 && underline && !line.includes('NIP') && !line.includes('_') ? {} : undefined,
+                        bold: isNameLine,
+                        underline: isNameLine ? {} : undefined,
                     }),
                 ],
-            })
-        ),
+            });
+        }),
     });
 }
 
 // Placeholder for createLampiranStruktur removed (duplicate)
 
-export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] = [], settings?: KKGSettings): (Paragraph | Table)[] {
-    const elements: (Paragraph | Table)[] = [];
+export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] = [], settings?: KKGSettings): (Paragraph | Table | TableOfContents)[] {
+    const elements: (Paragraph | Table | TableOfContents)[] = [];
     const lines = content.split('\n');
 
     let i = 0;
     let tableLines: string[] = [];
     let inTable = false;
     let agendaBuffer: { key: string; value: string }[] = [];
+    let skipStaticToc = false;
+    let skipDuplicatePengesahan = false;
 
     // Skip any cover page content that AI might have written at the BEGINNING
     // (Cover page is generated separately by the system)
@@ -564,98 +579,159 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
             continue;
         }
 
-        // IMPORTANT: Detect Table of Contents entries FIRST (before BAB headers)
-        // Format: Title ... page or Title ..... page (with dots)
+        // Skip duplicate trailing LEMBAR PENGESAHAN block from legacy Proker drafts (official one is Section 2)
+        if (skipDuplicatePengesahan) {
+            if (trimmedLine.match(/^(BAB\s+[IVX\d]+|DAFTAR PUSTAKA|LAMPIRAN)/i)) {
+                skipDuplicatePengesahan = false;
+            } else {
+                i++;
+                continue;
+            }
+        }
+
+        // Skip legacy hardcoded TOC lines right after automatic TableOfContents field
+        if (skipStaticToc) {
+            if (trimmedLine.match(/^(BAB\s+[IVX\d]+|KATA PENGANTAR|DAFTAR PUSTAKA|LAMPIRAN)/i) && !trimmedLine.includes('...')) {
+                skipStaticToc = false;
+            } else {
+                i++;
+                continue;
+            }
+        }
+
+        // IMPORTANT: Detect legacy Table of Contents entries with dots (outside DAFTAR ISI block)
         const tocMatch = trimmedLine.match(/^(.+?)\s*\.{3,}\s*(\d+|[ivxIVX]+)$/);
         if (tocMatch) {
-            const tocTitle = cleanMarkdownSymbols(tocMatch[1].trim());
-            const tocPage = tocMatch[2];
-
-            // Determine if it's a main BAB entry or sub-entry
-            const isBabEntry = tocTitle.match(/^BAB\s+[IVX\d]+/i);
-            const isSubEntry = tocTitle.match(/^\s*[A-Z]\.\s+/) || tocTitle.startsWith('    ');
-
-            // Create TOC entry with tab stop and leader
-            elements.push(new Paragraph({
-                alignment: AlignmentType.LEFT,
-                spacing: { after: 60 },
-                indent: isSubEntry ? { left: convertInchesToTwip(0.3) } : undefined,
-                tabStops: [
-                    {
-                        type: TabStopType.RIGHT,
-                        position: convertInchesToTwip(6),
-                        leader: LeaderType.DOT,
-                    }
-                ],
-                children: [
-                    new TextRun({
-                        text: tocTitle.trim(),
-                        font: FONT_FAMILY,
-                        size: FONT_SIZE_NORMAL,
-                        bold: isBabEntry ? true : false,
-                    }),
-                    new TextRun({
-                        text: '\t' + tocPage,
-                        font: FONT_FAMILY,
-                        size: FONT_SIZE_NORMAL,
-                        bold: isBabEntry ? true : false,
-                    }),
-                ],
-            }));
             i++;
             continue;
         }
 
-        // BAB headers - add page break before each BAB (only for actual headers, not TOC entries)
+        // BAB headers - add page break before each BAB (Heading 1 for Word automatic TOC)
         if (trimmedLine.match(/^BAB\s+[IVX\d]+/i) && !trimmedLine.includes('...')) {
-            // Add page break before BAB
             elements.push(new Paragraph({ children: [new PageBreak()] }));
-            elements.push(createParagraph(cleanMarkdownSymbols(trimmedLine), {
-                bold: true,
-                alignment: AlignmentType.CENTER,
-                fontSize: FONT_SIZE_HEADER,
-                spacing: { before: 480, after: 120 }
-            }));
+            const babFirstLine = cleanMarkdownSymbols(trimmedLine);
 
-            // Check if next line is the BAB title (like PENDAHULUAN)
+            // Check if next line is the BAB subtitle (like PENDAHULUAN)
+            let babSecondLine = '';
             if (i + 1 < lines.length) {
                 const nextLine = lines[i + 1].trim();
                 if (nextLine && !nextLine.match(/^[A-Z]\.\s+/) && !nextLine.match(/^BAB\s+/) &&
                     !nextLine.match(/^\d+\./) && nextLine === nextLine.toUpperCase() && nextLine.length < 50) {
-                    // This is the BAB subtitle
-                    elements.push(createParagraph(cleanMarkdownSymbols(nextLine), {
-                        bold: true,
-                        alignment: AlignmentType.CENTER,
-                        fontSize: FONT_SIZE_HEADER,
-                        spacing: { after: 360 }
-                    }));
+                    babSecondLine = cleanMarkdownSymbols(nextLine);
                     i += 2;
-                    continue;
+                } else {
+                    i++;
                 }
+            } else {
+                i++;
             }
+
+            elements.push(new Paragraph({
+                heading: HeadingLevel.HEADING_1,
+                alignment: AlignmentType.CENTER,
+                keepNext: true,
+                spacing: { before: 240, after: 280 },
+                children: [
+                    new TextRun({
+                        text: babFirstLine,
+                        font: FONT_FAMILY,
+                        size: FONT_SIZE_HEADER,
+                        bold: true,
+                    }),
+                    ...(babSecondLine ? [new TextRun({
+                        text: babSecondLine,
+                        break: 1,
+                        font: FONT_FAMILY,
+                        size: FONT_SIZE_HEADER,
+                        bold: true,
+                    })] : []),
+                ],
+            }));
+            continue;
+        }
+
+        // Duplicate LEMBAR PENGESAHAN in AI body -> skip (Section 2 already renders official Lembar Pengesahan)
+        if (trimmedLine.match(/^LEMBAR PENGESAHAN$/i)) {
+            skipDuplicatePengesahan = true;
             i++;
             continue;
         }
 
-        // Sub-section headers (KATA PENGANTAR, DAFTAR ISI, LEMBAR PENGESAHAN, etc.)
-        if (trimmedLine.match(/^(KATA PENGANTAR|DAFTAR ISI|LEMBAR PENGESAHAN|LAMPIRAN)$/i)) {
+        // DAFTAR ISI -> emit native Word TableOfContents field
+        if (trimmedLine.match(/^DAFTAR ISI$/i)) {
             elements.push(new Paragraph({ children: [new PageBreak()] }));
-            elements.push(createParagraph(cleanMarkdownSymbols(trimmedLine), {
-                bold: true,
+            elements.push(new Paragraph({
+                heading: HeadingLevel.HEADING_1,
                 alignment: AlignmentType.CENTER,
-                fontSize: FONT_SIZE_HEADER,
-                spacing: { before: 240, after: 240 }
+                keepNext: true,
+                spacing: { before: 120, after: 240 },
+                children: [
+                    new TextRun({
+                        text: 'DAFTAR ISI',
+                        font: FONT_FAMILY,
+                        size: FONT_SIZE_HEADER,
+                        bold: true,
+                    }),
+                ],
+            }));
+            elements.push(new TableOfContents('Daftar Isi', {
+                hyperlink: true,
+                headingStyleRange: '1-2',
+            }));
+            elements.push(new Paragraph({
+                alignment: AlignmentType.LEFT,
+                spacing: { before: 180, after: 120 },
+                children: [
+                    new TextRun({
+                        text: 'Catatan: Pilih "Yes" saat membuka dokumen di Microsoft Word (atau klik kanan → Update Field) untuk memperbarui nomor halaman Daftar Isi secara otomatis.',
+                        italics: true,
+                        font: FONT_FAMILY,
+                        size: 18,
+                        color: '64748B',
+                    }),
+                ],
+            }));
+            skipStaticToc = true;
+            i++;
+            continue;
+        }
+
+        // Sub-section headers (KATA PENGANTAR, DAFTAR PUSTAKA, LAMPIRAN) -> Heading 1
+        if (trimmedLine.match(/^(KATA PENGANTAR|DAFTAR PUSTAKA|LAMPIRAN)$/i)) {
+            elements.push(new Paragraph({ children: [new PageBreak()] }));
+            elements.push(new Paragraph({
+                heading: HeadingLevel.HEADING_1,
+                alignment: AlignmentType.CENTER,
+                keepNext: true,
+                spacing: { before: 120, after: 240 },
+                children: [
+                    new TextRun({
+                        text: cleanMarkdownSymbols(trimmedLine).toUpperCase(),
+                        font: FONT_FAMILY,
+                        size: FONT_SIZE_HEADER,
+                        bold: true,
+                    }),
+                ],
             }));
             i++;
             continue;
         }
 
-        // Sub-BAB headers (A. B. C.)
+        // Sub-BAB headers (A. B. C.) -> Heading 2 + keepNext
         if (trimmedLine.match(/^[A-Z]\.\s+/)) {
-            elements.push(createParagraph(cleanMarkdownSymbols(trimmedLine), {
-                bold: true,
+            elements.push(new Paragraph({
+                heading: HeadingLevel.HEADING_2,
                 alignment: AlignmentType.LEFT,
-                spacing: { before: 240, after: 120 }
+                keepNext: true,
+                spacing: { before: 240, after: 120 },
+                children: [
+                    new TextRun({
+                        text: cleanMarkdownSymbols(trimmedLine),
+                        font: FONT_FAMILY,
+                        size: FONT_SIZE_NORMAL,
+                        bold: true,
+                    }),
+                ],
             }));
             i++;
             continue;

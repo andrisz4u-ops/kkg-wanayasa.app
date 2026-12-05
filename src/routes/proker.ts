@@ -22,11 +22,20 @@ type Bindings = {
 };
 
 const proker = new Hono<{ Bindings: Bindings }>();
+const PROKER_MANAGER_ROLES = ['super_admin', 'admin', 'operator'] as const;
+
+async function resolveProkerUser(c: any): Promise<any> {
+  const existing = c.get?.('user');
+  if (existing) return existing;
+  const authHeader = c.req.header('Authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
+  const sessionId = getCookie(c.req.header('Cookie'), 'session') || bearerToken;
+  return await getCurrentUser(c.env.DB, sessionId);
+}
 
 // Generate program kerja (AI endpoint - strict rate limit)
 proker.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveProkerUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -77,6 +86,7 @@ proker.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware
     try {
       const ai = new AIService(c.env);
       await ai.loadProviders(c.env.DB);
+      ai.setAbortSignal(c.req.raw.signal);
 
       const slugMap: Record<string, string> = {
         vertex: 'vertex-proxy',
@@ -130,8 +140,7 @@ proker.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware
 
 // Get proker history
 proker.get('/history', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveProkerUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -155,8 +164,7 @@ proker.get('/history', async (c) => {
 
 // Get proker detail
 proker.get('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveProkerUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -169,10 +177,10 @@ proker.get('/:id', async (c) => {
       return Errors.validation(c, 'ID program kerja tidak valid');
     }
 
-    const result: any = await c.env.DB.prepare(`
-      SELECT * FROM program_kerja 
-      WHERE id = ? AND user_id = ?
-    `).bind(id, user.id).first();
+    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const result: any = isAdmin
+      ? await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ?').bind(id).first()
+      : await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).first();
 
     if (!result) {
       return Errors.notFound(c, 'Program kerja');
@@ -194,14 +202,13 @@ proker.get('/:id', async (c) => {
 
 // Delete proker
 proker.delete('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveProkerUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
 
-  if (user.role !== 'admin' && user.role !== 'operator') {
+  if (!PROKER_MANAGER_ROLES.includes(user.role)) {
     return Errors.forbidden(c);
   }
 
@@ -212,17 +219,20 @@ proker.delete('/:id', async (c) => {
       return Errors.validation(c, 'ID program kerja tidak valid');
     }
 
-    const existing: any = await c.env.DB.prepare(
-      'SELECT id FROM program_kerja WHERE id = ? AND user_id = ?'
-    ).bind(id, user.id).first();
+    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const existing: any = isAdmin
+      ? await c.env.DB.prepare('SELECT id FROM program_kerja WHERE id = ?').bind(id).first()
+      : await c.env.DB.prepare('SELECT id FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).first();
 
     if (!existing) {
       return Errors.notFound(c, 'Program kerja');
     }
 
-    await c.env.DB.prepare(
-      'DELETE FROM program_kerja WHERE id = ? AND user_id = ?'
-    ).bind(id, user.id).run();
+    if (isAdmin) {
+      await c.env.DB.prepare('DELETE FROM program_kerja WHERE id = ?').bind(id).run();
+    } else {
+      await c.env.DB.prepare('DELETE FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+    }
 
     return successResponse(c, null, 'Program kerja berhasil dihapus');
   } catch (e: any) {
@@ -233,14 +243,13 @@ proker.delete('/:id', async (c) => {
 
 // Download proker as DOCX
 proker.get('/:id/download', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveProkerUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
 
-  if (user.role !== 'admin' && user.role !== 'operator') {
+  if (!PROKER_MANAGER_ROLES.includes(user.role)) {
     return Errors.forbidden(c);
   }
 
@@ -251,10 +260,10 @@ proker.get('/:id/download', async (c) => {
       return Errors.validation(c, 'ID program kerja tidak valid');
     }
 
-    const result: any = await c.env.DB.prepare(`
-      SELECT * FROM program_kerja 
-      WHERE id = ? AND user_id = ?
-    `).bind(id, user.id).first();
+    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const result: any = isAdmin
+      ? await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ?').bind(id).first()
+      : await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).first();
 
     if (!result) {
       return Errors.notFound(c, 'Program kerja');
@@ -284,8 +293,9 @@ proker.get('/:id/download', async (c) => {
       created_at: result.created_at
     }, settings);
 
-    // Generate filename
-    const filename = `Program_Kerja_KKG_${result.tahun_ajaran.replace(/\//g, '-')}.docx`;
+    // Generate safe filename
+    const safeTahun = String(result.tahun_ajaran || 'TA').replace(/[\r\n"\\/?%*:|<>]/g, '').replace(/\//g, '-');
+    const filename = `Program_Kerja_KKG_${safeTahun}.docx`;
 
     // Return as downloadable file
     return new Response(copyBytesToArrayBuffer(buffer), {
@@ -310,21 +320,25 @@ proker.get('/:id/download', async (c) => {
 
 // Update proker content
 proker.put('/:id/content', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveProkerUser(c);
 
   if (!user) return Errors.unauthorized(c);
-  if (user.role !== 'admin' && user.role !== 'operator') return Errors.forbidden(c);
+  if (!PROKER_MANAGER_ROLES.includes(user.role)) return Errors.forbidden(c);
 
   try {
     const id = c.req.param('id');
+    if (!id || isNaN(Number(id))) {
+      return Errors.validation(c, 'ID program kerja tidak valid');
+    }
+
     const { isi_dokumen } = await c.req.json() as { isi_dokumen: string };
 
-    if (!isi_dokumen) return Errors.validation(c, 'Isi dokumen tidak boleh kosong');
+    if (!isi_dokumen || !String(isi_dokumen).trim()) return Errors.validation(c, 'Isi dokumen tidak boleh kosong');
 
-    const result = await c.env.DB.prepare(
-      'UPDATE program_kerja SET isi_dokumen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?'
-    ).bind(isi_dokumen, id, user.id).run();
+    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const result = isAdmin
+      ? await c.env.DB.prepare('UPDATE program_kerja SET isi_dokumen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(isi_dokumen, id).run()
+      : await c.env.DB.prepare('UPDATE program_kerja SET isi_dokumen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?').bind(isi_dokumen, id, user.id).run();
 
     if (result.meta.changes === 0) return Errors.notFound(c, 'Program kerja');
 

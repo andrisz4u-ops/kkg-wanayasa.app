@@ -1,9 +1,89 @@
 
-import { api } from '../api.js';
+import { api, apiFetch } from '../api.js';
 import { state } from '../state.js';
 import { formatDate, formatDateTime, escapeHtml, showToast, populateAiModelSelect, renderTahunAjaranOptions } from '../utils.js';
 import { navigate } from '../router.js';
 import { renderAdminLayout } from '../layouts/admin.js';
+
+function renderProkerMarkdownToAcademicHtml(markdown) {
+  const lines = String(markdown || '').split(/\r?\n/);
+  const out = [];
+  let i = 0;
+
+  const formatInline = (txt) => {
+    const escaped = escapeHtml(txt);
+    return escaped
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  };
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+
+    if (!trimmed || /^---+$/.test(trimmed) || /^\[TABEL_[A-Z_]+\]$/.test(trimmed)) {
+      i++;
+      continue;
+    }
+
+    // Markdown table block
+    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+      const tableLines = [];
+      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+        tableLines.push(lines[i].trim());
+        i++;
+      }
+      const rows = tableLines
+        .filter(l => !/^\|[\s:-]+(\|[\s:-]+)*\|$/.test(l))
+        .map(l => l.slice(1, -1).split('|').map(c => c.trim()));
+      if (rows.length > 0) {
+        const [header, ...body] = rows;
+        out.push(`
+          <div class="overflow-x-auto my-4">
+            <table class="w-full text-xs border-collapse border border-slate-700">
+              <thead class="bg-slate-100 font-bold text-slate-900">
+                <tr>${header.map(h => `<th class="p-2 border border-slate-500 text-left">${formatInline(h)}</th>`).join('')}</tr>
+              </thead>
+              <tbody>
+                ${body.map(r => `<tr>${r.map(c => `<td class="p-2 border border-slate-400 align-top">${formatInline(c)}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        `);
+      }
+      continue;
+    }
+
+    // BAB / Major Section Header
+    if (/^(?:#{1,2}\s+)?(BAB\s+[IVXLC]+.*|KATA PENGANTAR|DAFTAR ISI|DAFTAR PUSTAKA|LEMBAR PENGESAHAN)$/i.test(trimmed)) {
+      const clean = trimmed.replace(/^#{1,6}\s+/, '');
+      out.push(`<h2 class="text-base font-bold uppercase text-center tracking-wide text-slate-900 mt-8 mb-3 pt-2 border-t border-slate-200">${formatInline(clean)}</h2>`);
+      i++;
+      continue;
+    }
+
+    // Sub-Bab Header (A. ..., B. ..., ### ...)
+    if (/^(?:#{3,4}\s+|[A-Z]\.\s+)/.test(trimmed)) {
+      const clean = trimmed.replace(/^#{1,6}\s+/, '');
+      out.push(`<h3 class="text-sm font-bold text-slate-900 mt-4 mb-1.5">${formatInline(clean)}</h3>`);
+      i++;
+      continue;
+    }
+
+    // Numbered / lettered list items
+    if (/^(?:\d+\.\s+|[a-z]\.\s+)/.test(trimmed)) {
+      const isSub = /^[a-z]\.\s+/.test(trimmed);
+      out.push(`<p class="${isSub ? 'pl-8' : 'pl-4'} text-justify leading-relaxed mb-1">${formatInline(trimmed)}</p>`);
+      i++;
+      continue;
+    }
+
+    out.push(`<p class="text-justify indent-8 leading-relaxed mb-2">${formatInline(trimmed)}</p>`);
+    i++;
+  }
+
+  return out.join('\n');
+}
 
 export function renderProker() {
   const content = `
@@ -94,21 +174,28 @@ export function renderProker() {
 
     <div id="proker-result" class="hidden mt-8">
       <div class="bg-white rounded-2xl shadow-lg p-6 md:p-8 border border-gray-100">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-xl font-bold text-gray-800"><i class="fas fa-file-alt text-green-500 mr-2"></i>Preview Program Kerja</h2>
-          <div class="flex gap-2">
-             <button onclick="saveProkerContent()" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-3">
+            <h2 class="text-xl font-bold text-gray-800"><i class="fas fa-file-alt text-green-500 mr-2"></i>Dokumen Program Kerja</h2>
+            <div class="inline-flex rounded-lg bg-gray-100 p-1 text-xs font-semibold">
+              <button type="button" id="proker-tab-preview" onclick="switchProkerView('preview')" class="px-3 py-1 rounded-md bg-white text-green-700 shadow-xs">Pratinjau Akademis</button>
+              <button type="button" id="proker-tab-edit" onclick="switchProkerView('edit')" class="px-3 py-1 rounded-md text-gray-600 hover:text-gray-900">Mode Editor</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="btn-save-proker" onclick="saveProkerContent()" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium cursor-pointer">
               <i class="fas fa-save mr-1"></i>Simpan Perubahan
             </button>
-            <button onclick="downloadProkerDocx()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium cursor-pointer">
+            <button type="button" onclick="downloadProkerDocx()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium cursor-pointer">
               <i class="fas fa-file-word mr-1"></i>Download DOCX
             </button>
-            <button onclick="downloadProkerPDF()" class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium">
-              <i class="fas fa-file-pdf mr-1"></i>Download PDF
+            <button type="button" onclick="downloadProkerPDF()" class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium cursor-pointer">
+              <i class="fas fa-file-pdf mr-1"></i>Cetak / PDF
             </button>
           </div>
         </div>
-        <textarea id="proker-content" class="w-full h-[600px] p-4 border border-gray-300 rounded-xl font-mono text-sm leading-relaxed focus:ring-2 focus:ring-green-500 focus:border-transparent"></textarea>
+        <div id="proker-preview" class="p-8 border border-gray-200 rounded-xl bg-white text-[14px] text-slate-900 max-h-[650px] overflow-y-auto" style="font-family: 'Times New Roman', Times, serif;"></div>
+        <textarea id="proker-content" class="hidden w-full h-[600px] p-4 border border-gray-300 rounded-xl font-mono text-sm leading-relaxed focus:ring-2 focus:ring-green-500 focus:border-transparent"></textarea>
       </div>
     </div>
 
@@ -169,6 +256,13 @@ window.generateProker = async function (e) {
     }
   });
 
+  if (kegiatan.length === 0) {
+    showToast('Minimal satu nama kegiatan harus diisi', 'error');
+    btn.innerHTML = '<i class="fas fa-file-lines mr-2"></i>Buat Program Kerja';
+    btn.disabled = false;
+    return;
+  }
+
   try {
     const res = await api('/proker/generate', {
       method: 'POST',
@@ -183,12 +277,36 @@ window.generateProker = async function (e) {
     // Store current proker ID for download
     window.currentProkerId = res.data.id;
     document.getElementById('proker-content').value = res.data.isi_dokumen;
+    const previewEl = document.getElementById('proker-preview');
+    if (previewEl) previewEl.innerHTML = renderProkerMarkdownToAcademicHtml(res.data.isi_dokumen);
+    window.switchProkerView('preview');
     document.getElementById('proker-result').classList.remove('hidden');
     document.getElementById('proker-result').scrollIntoView({ behavior: 'smooth' });
-    showToast('Program Kerja berhasil di-generate!');
+    showToast('Program Kerja berhasil disusun!');
   } catch (e) { showToast(e.message, 'error'); }
 
-  btn.innerHTML = '<i class="fas fa-magic mr-2"></i>Generate Program Kerja dengan AI'; btn.disabled = false;
+  btn.innerHTML = '<i class="fas fa-file-lines mr-2"></i>Buat Program Kerja'; btn.disabled = false;
+}
+
+window.switchProkerView = function (mode) {
+  const previewEl = document.getElementById('proker-preview');
+  const editEl = document.getElementById('proker-content');
+  const tabPrev = document.getElementById('proker-tab-preview');
+  const tabEdit = document.getElementById('proker-tab-edit');
+  if (!previewEl || !editEl) return;
+
+  if (mode === 'preview') {
+    previewEl.innerHTML = renderProkerMarkdownToAcademicHtml(editEl.value);
+    previewEl.classList.remove('hidden');
+    editEl.classList.add('hidden');
+    if (tabPrev) tabPrev.className = 'px-3 py-1 rounded-md bg-white text-green-700 shadow-xs';
+    if (tabEdit) tabEdit.className = 'px-3 py-1 rounded-md text-gray-600 hover:text-gray-900';
+  } else {
+    editEl.classList.remove('hidden');
+    previewEl.classList.add('hidden');
+    if (tabEdit) tabEdit.className = 'px-3 py-1 rounded-md bg-white text-green-700 shadow-xs';
+    if (tabPrev) tabPrev.className = 'px-3 py-1 rounded-md text-gray-600 hover:text-gray-900';
+  }
 }
 
 window.saveProkerContent = async function () {
@@ -197,50 +315,91 @@ window.saveProkerContent = async function () {
 
   if (!prokerId) return showToast('Belum ada program kerja yang aktif', 'error');
 
-  try {
-    const saveBtn = document.querySelector('button[onclick="saveProkerContent()"]');
-    const originalText = saveBtn.innerHTML;
+  const saveBtn = document.getElementById('btn-save-proker') || document.querySelector('button[onclick="saveProkerContent()"]');
+  const originalText = saveBtn ? saveBtn.innerHTML : '';
+  if (saveBtn) {
     saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Menyimpan...';
     saveBtn.disabled = true;
+  }
 
+  try {
     await api(`/proker/${prokerId}/content`, {
       method: 'PUT',
       body: { isi_dokumen: content }
     });
 
+    const previewEl = document.getElementById('proker-preview');
+    if (previewEl) previewEl.innerHTML = renderProkerMarkdownToAcademicHtml(content);
     showToast('Perubahan berhasil disimpan!', 'success');
-    saveBtn.innerHTML = originalText;
-    saveBtn.disabled = false;
   } catch (e) {
     showToast('Gagal menyimpan perubahan: ' + e.message, 'error');
+  } finally {
+    if (saveBtn) {
+      saveBtn.innerHTML = originalText;
+      saveBtn.disabled = false;
+    }
   }
 }
 
 window.downloadProkerPDF = function () {
   const content = document.getElementById('proker-content').value;
+  if (!content.trim()) return showToast('Belum ada isi dokumen untuk dicetak', 'warning');
+  const renderedHtml = renderProkerMarkdownToAcademicHtml(content);
   const win = window.open('', '_blank');
+  if (!win) return showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak PDF.', 'warning');
   win.document.write(`
-    <html><head><title>Program Kerja ${escapeHtml(state.settings?.nama_kkg || 'KKG')}</title>
-    <style>body{font-family:'Times New Roman',serif;font-size:12pt;line-height:1.8;padding:40px;max-width:210mm;margin:auto;}@media print{body{padding:20mm;}}</style></head>
-    <body><pre style="white-space:pre-wrap;font-family:'Times New Roman',serif;">${escapeHtml(content)}</pre>
-    <script>window.print();</script></body></html>
+    <!doctype html>
+    <html lang="id"><head><meta charset="utf-8"><title>Program Kerja ${escapeHtml(state.settings?.nama_kkg || 'KKG')}</title>
+    <style>
+      @page { size: A4 portrait; margin: 3cm 3cm 3cm 4cm; }
+      body { font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5; color: #000; max-width: 210mm; margin: auto; padding: 20px; }
+      h2 { text-align: center; text-transform: uppercase; font-size: 14pt; margin: 22px 0 10px; page-break-after: avoid; }
+      h3 { font-size: 12pt; margin: 14px 0 6px; page-break-after: avoid; }
+      p { text-align: justify; margin: 0 0 8px; }
+      p.indent-8 { text-indent: 1.25cm; }
+      p.pl-4 { padding-left: 1rem; }
+      p.pl-8 { padding-left: 2rem; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 10pt; page-break-inside: avoid; }
+      th, td { border: 1px solid #1e293b; padding: 6px 8px; text-align: left; vertical-align: top; }
+      thead th { background: #f1f5f9; font-weight: bold; }
+      @media print { body { padding: 0; max-width: none; } }
+    </style></head>
+    <body>${renderedHtml}
+    <script>window.onload = function(){ window.print(); };</script></body></html>
   `);
   win.document.close();
 }
 
 window.downloadProkerDocx = async function () {
-  // Use backend API for proper DOCX with tables and formatting
   const prokerId = window.currentProkerId;
   if (!prokerId) {
-    // Fallback: try to get from history or show error
     showToast('Silakan generate program kerja terlebih dahulu', 'error');
     return;
   }
 
   try {
     showToast('Menyiapkan dokumen DOCX...');
-    // Download from backend with proper formatting
-    window.location.href = `/api/proker/${prokerId}/download`;
+    const res = await apiFetch(`/api/proker/${encodeURIComponent(prokerId)}/download`, {
+      method: 'GET',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || err?.message || `Gagal mengunduh DOCX (HTTP ${res.status})`);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^";]+)"?/);
+    const filename = match?.[1] || `Program_Kerja_KKG_${prokerId}.docx`;
+
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+    showToast('Dokumen Program Kerja (DOCX) berhasil diunduh!', 'success');
   } catch (e) {
     showToast('Gagal download DOCX: ' + e.message, 'error');
   }
@@ -284,6 +443,9 @@ window.viewProker = async function (id) {
     // Store proker ID for download
     window.currentProkerId = id;
     document.getElementById('proker-content').value = res.data.isi_dokumen;
+    const previewEl = document.getElementById('proker-preview');
+    if (previewEl) previewEl.innerHTML = renderProkerMarkdownToAcademicHtml(res.data.isi_dokumen);
+    window.switchProkerView('preview');
     document.getElementById('proker-result').classList.remove('hidden');
     document.getElementById('proker-result').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showToast(e.message, 'error'); }

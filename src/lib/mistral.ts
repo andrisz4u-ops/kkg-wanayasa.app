@@ -361,37 +361,17 @@ Tulis 2-3 paragraf yang berisi:
 ---
 DAFTAR ISI
 ---
-Tuliskan daftar isi lengkap dengan format (gunakan titik-titik untuk pemisah):
-
-KATA PENGANTAR .................................................. i
-DAFTAR ISI ............................................................... ii
-BAB I PENDAHULUAN ............................................. 1
-    A. Latar Belakang ................................................. 1
-    B. Dasar Hukum ................................................... 2
-    C. Tujuan .............................................................. 3
-    D. Sasaran ............................................................ 4
-    E. Hasil yang Diharapkan ..................................... 4
-BAB II PROFIL ${namaOrg.toUpperCase()} ............... 5
-    A. Identitas KKG ................................................... 5
-    B. Struktur Organisasi .......................................... 5
-    C. Daftar Sekolah Anggota ................................... 6
-    D. Data Keanggotaan ........................................... 6
-BAB III ANALISIS KONDISI DAN SWOT ................. 7
-    A. Analisis Kondisi Saat Ini ................................. 7
-    B. Analisis SWOT ................................................. 8
-BAB IV PROGRAM KEGIATAN ................................. 9
-    A. Program Rutin .................................................. 9
-    B. Program Pengembangan .................................. 9
-    C. Rincian Kegiatan .............................................. 10
-    D. Jadwal/Timeline Pelaksanaan .......................... 11
-BAB V ANGGARAN ................................................ 12
-    A. Sumber Dana .................................................. 12
-    B. Rencana Anggaran Biaya (RAB) ....................... 13
-BAB VI PENUTUP ..................................................... 14
-    A. Kesimpulan ..................................................... 14
-    B. Harapan .......................................................... 14
-    C. Penutup .......................................................... 14
-LEMBAR PENGESAHAN .......................................... 15
+Tuliskan baris "DAFTAR ISI" saja diikuti ringkasan kerangka bab tanpa nomor halaman fiktif (nomor halaman Daftar Isi akan dihitung otomatis oleh field Microsoft Word saat file DOCX dibuka):
+LEMBAR PENGESAHAN
+KATA PENGANTAR
+DAFTAR ISI
+BAB I PENDAHULUAN (A. Latar Belakang, B. Dasar Hukum, C. Tujuan, D. Sasaran, E. Hasil yang Diharapkan)
+BAB II PROFIL ${namaOrg.toUpperCase()} (A. Identitas KKG, B. Struktur Organisasi, C. Daftar Sekolah Anggota, D. Data Keanggotaan)
+BAB III ANALISIS KONDISI DAN SWOT (A. Analisis Kondisi Saat Ini, B. Analisis SWOT)
+BAB IV PROGRAM KEGIATAN (A. Program Rutin, B. Program Pengembangan, C. Rincian Kegiatan, D. Jadwal Pelaksanaan)
+BAB V ANGGARAN (A. Sumber Dana, B. Rencana Anggaran Biaya)
+BAB VI PENUTUP (A. Kesimpulan, B. Harapan, C. Penutup)
+DAFTAR PUSTAKA
 
 ---
 BAB I PENDAHULUAN
@@ -405,14 +385,15 @@ Tulis 3-4 paragraf yang menjelaskan:
 - Kondisi pendidikan di Kecamatan ${kec}
 
 B. Dasar Hukum
-Tulis 1 paragraf pengantar yang menyatakan landasan hukum penyusunan program kerja, baru kemudian buat daftar nomor:
-1. Undang-Undang Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional
-2. Undang-Undang Nomor 14 Tahun 2005 tentang Guru dan Dosen
-3. Peraturan Pemerintah Nomor 19 Tahun 2005 tentang Standar Nasional Pendidikan
-4. Peraturan Menteri Pendidikan Nasional Nomor 16 Tahun 2007 tentang Standar Kualifikasi Akademik dan Kompetensi Guru
-5. Peraturan Menteri Pendidikan dan Kebudayaan Nomor 22 Tahun 2020 tentang Rencana Strategis Kemendikbud
-6. Surat Edaran Dirjen GTK tentang Pembinaan Guru melalui KKG/MGMP
-7. Peraturan Daerah Kabupaten ${kab} tentang Penyelenggaraan Pendidikan
+Tulis 1 paragraf pengantar yang menyatakan landasan hukum penyusunan program kerja, baru kemudian buat daftar nomor (urut hierarki perundang-undangan terbaru):
+1. Undang-Undang Republik Indonesia Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional
+2. Undang-Undang Republik Indonesia Nomor 14 Tahun 2005 tentang Guru dan Dosen
+3. Peraturan Pemerintah Nomor 4 Tahun 2022 tentang Perubahan atas Peraturan Pemerintah Nomor 57 Tahun 2021 tentang Standar Nasional Pendidikan
+4. Peraturan Pemerintah Nomor 19 Tahun 2017 tentang Perubahan atas Peraturan Pemerintah Nomor 74 Tahun 2008 tentang Guru
+5. Peraturan Menteri Pendidikan Dasar dan Menengah Nomor 13 Tahun 2025 tentang Perubahan atas Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah
+6. Peraturan Direktur Jenderal Guru dan Tenaga Kependidikan Nomor 2626/B/HK.04.01/2023 tentang Model Kompetensi Guru
+7. Kebijakan Optimalisasi Komunitas Belajar (Kombel) dan Hari Belajar Guru Kemendikdasmen RI
+${kab ? `8. Peraturan Daerah dan Kebijakan Dinas Pendidikan ${/^(kota|kabupaten|kab\.)\s+/i.test(kab) ? kab : `Kabupaten ${kab}`} tentang Penyelenggaraan Pendidikan Dasar` : ''}
 
 C. Tujuan
 Tulis 1 paragraf narasi pengantar mengenai arah strategis KKG, baru kemudian rincian menggunakan format nomor (1, 2) dan huruf (a, b):
@@ -593,9 +574,10 @@ C. Penutup
 "Demikian Program Kerja ${namaOrg} Kecamatan ${kec} Tahun Ajaran ${input.tahun_ajaran} ini disusun..."
 
 ---
-LEMBAR PENGESAHAN
+DAFTAR PUSTAKA
 ---
-(Format tanda tangan sama seperti sebelumnya)
+Tuliskan 4-6 daftar rujukan regulasi pendidikan nasional terbaru dan literatur pengembangan profesional guru/komunitas belajar (format APA rapi, diurutkan secara alfabetis).
+CATATAN: JANGAN menulis ulang LEMBAR PENGESAHAN di akhir dokumen karena Lembar Pengesahan resmi sudah digenerate otomatis oleh sistem setelah Halaman Cover.
 
 === INSTRUKSI FORMAT ===
 1. Gunakan bahasa Indonesia formal, sopan, dan profesional

@@ -7,8 +7,64 @@ import { downloadProgramDocx, downloadProgramLampiranOnlyDocx, downloadKaldikExc
 
 let currentProgramData = null;
 let currentProgramInput = null;
+let currentArchiveId = null;
 let selectedTemplateId = 'kokurikuler-p5';
 let activeProgramTab = 'all';
+
+const PROGRAM_DRAFT_LEGACY_KEY = 'kkg_program_sekolah_draft_v1';
+
+function getProgramDraftKey() {
+  const uid = window.state?.user?.id;
+  return uid ? `kkg_program_sekolah_draft_v1_u${uid}` : 'kkg_program_sekolah_draft_v1_anon';
+}
+
+function saveProgramDraftLocally(data, archiveId = null, { synced = false } = {}) {
+  if (!data || !data.metadata) return;
+  try {
+    // Hapus key global lama agar tidak bocor lintas akun pada komputer bersama
+    localStorage.removeItem(PROGRAM_DRAFT_LEGACY_KEY);
+    localStorage.setItem(getProgramDraftKey(), JSON.stringify({
+      savedAt: new Date().toISOString(),
+      archiveId: archiveId || null,
+      synced: Boolean(synced),
+      data,
+    }));
+    const badge = document.getElementById('program-autosave-status');
+    if (badge) {
+      const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      badge.textContent = synced ? `Tersimpan di Arsip (${timeStr})` : `Draf tersimpan otomatis (${timeStr})`;
+      badge.classList.remove('hidden');
+    }
+  } catch (_) {}
+}
+
+function loadProgramDraftLocally() {
+  try {
+    // Bersihkan key global lama tanpa memulihkannya (mencegah kebocoran lintas akun)
+    localStorage.removeItem(PROGRAM_DRAFT_LEGACY_KEY);
+    const raw = localStorage.getItem(getProgramDraftKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.data && parsed.data.metadata) return parsed;
+  } catch (_) {}
+  return null;
+}
+
+function clearProgramDraftLocally() {
+  try {
+    localStorage.removeItem(PROGRAM_DRAFT_LEGACY_KEY);
+    localStorage.removeItem(getProgramDraftKey());
+  } catch (_) {}
+}
+
+function updateSaveArchiveButtonLabel() {
+  const btn = document.getElementById('btn-save-archive');
+  if (!btn) return;
+  const label = btn.querySelector('span');
+  if (label) {
+    label.textContent = currentArchiveId ? 'Perbarui Arsip' : 'Simpan ke Arsip';
+  }
+}
 
 /**
  * Render main page HTML layout
@@ -18,7 +74,7 @@ export function renderProgramSekolah() {
     <div class="animate-fade-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" id="program-sekolah-page">
       
       <!-- Top Header Banner -->
-      <div class="relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl overflow-hidden mb-8 border border-indigo-500/20">
+      <div class="no-print print:hidden relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl overflow-hidden mb-8 border border-indigo-500/20">
         <div class="absolute -right-10 -bottom-10 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
         <div class="absolute right-1/4 -top-10 w-48 h-48 bg-purple-500/10 rounded-full blur-2xl pointer-events-none"></div>
 
@@ -44,6 +100,29 @@ export function renderProgramSekolah() {
               <span>Riwayat Dokumen</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Auto-Save Draft Restore Banner (Hidden unless local draft exists) -->
+      <div id="program-draft-restore-banner" class="no-print print:hidden hidden mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </div>
+          <div>
+            <p class="text-xs font-bold text-amber-950">Draf Program Sekolah Terakhir Tersedia</p>
+            <p class="text-[11px] text-amber-800" id="program-draft-restore-meta">Anda memiliki draf lokal yang belum ditutup.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-restore-draft"
+                  class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer">
+            Pulihkan Draf
+          </button>
+          <button type="button" id="btn-dismiss-draft"
+                  class="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold transition-colors cursor-pointer">
+            Hapus Draf
+          </button>
         </div>
       </div>
 
@@ -83,7 +162,7 @@ export function renderProgramSekolah() {
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Kabupaten / Kota</label>
-                <input type="text" id="inp-kota" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Purwakarta">
+                <input type="text" id="inp-kota" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Purwakarta" placeholder="Purwakarta / Kota Bandung">
               </div>
 
               <div>
@@ -95,12 +174,34 @@ export function renderProgramSekolah() {
                 <input type="text" id="inp-nip-penyusun" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="NIP. ...">
               </div>
               <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Jabatan Penyusun</label>
+                <input type="text" id="inp-jabatan-penyusun" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Koordinator Program" placeholder="Koordinator Program / Guru Kelas">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Pengesahan</label>
+                <input type="text" id="inp-tanggal-pengesahan" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="14 Juli 2026">
+              </div>
+
+              <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Kepala Sekolah</label>
                 <input type="text" id="inp-kepala-sekolah" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Kepala Sekolah">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Kepala Sekolah</label>
                 <input type="text" id="inp-nip-kepala-sekolah" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="NIP. ...">
+              </div>
+              <div class="pengesahan-lengkap-field">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Ketua Komite Sekolah</label>
+                <input type="text" id="inp-komite-sekolah" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Ketua Komite (opsional)">
+              </div>
+              <div class="pengesahan-lengkap-field">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Pengawas Pembina</label>
+                <input type="text" id="inp-pengawas" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Pengawas Pembina (opsional)">
+              </div>
+
+              <div class="pengesahan-lengkap-field sm:col-span-2 lg:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Pengawas Pembina (Opsional)</label>
+                <input type="text" id="inp-nip-pengawas" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="NIP. ...">
               </div>
 
               <div class="sm:col-span-2 lg:col-span-4 bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-100/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
@@ -234,7 +335,10 @@ export function renderProgramSekolah() {
             </div>
             <div>
               <h4 class="font-bold text-slate-900 text-sm" data-generation-complete="Dokumen Program Siap" data-generation-partial="Draf Program Parsial">Dokumen Program Siap</h4>
-              <p class="text-[11px] text-slate-500">Format A4 Portrait • Rata Kanan-Kiri • Terintegrasi Lampiran</p>
+              <p class="text-[11px] text-slate-500">
+                Format A4 Standar Akademis (4-4-3-3 cm) • Action Plan Landscape • Terintegrasi Lampiran
+                <span id="program-autosave-status" class="hidden ml-2 text-emerald-700 font-semibold"></span>
+              </p>
             </div>
           </div>
 
@@ -321,8 +425,67 @@ export function initProgramSekolah() {
     elNipKs.value = user.nip_kepala_sekolah;
   }
 
+  const elTahun = document.getElementById('inp-tahun-ajaran');
+  const elTglPengesahan = document.getElementById('inp-tanggal-pengesahan');
+  if (elTglPengesahan && !elTglPengesahan.value) {
+    const startYear = (elTahun?.value || '2026/2027').split('/')[0] || '2026';
+    elTglPengesahan.value = `14 Juli ${startYear}`;
+  }
+  elTahun?.addEventListener('change', () => {
+    if (elTglPengesahan) {
+      const startYear = (elTahun.value || '2026/2027').split('/')[0] || '2026';
+      if (/^14 Juli \d{4}$/.test(elTglPengesahan.value.trim()) || !elTglPengesahan.value.trim()) {
+        elTglPengesahan.value = `14 Juli ${startYear}`;
+      }
+    }
+  });
+
+  // Toggle visibilitas input Komite & Pengawas sesuai opsi pengesahan
+  const elOpsiPengesahan = document.getElementById('inp-opsi-pengesahan');
+  const syncPengesahanFieldsVisibility = () => {
+    const isInternal = elOpsiPengesahan?.value === 'internal';
+    document.querySelectorAll('.pengesahan-lengkap-field').forEach(el => {
+      el.classList.toggle('hidden', isInternal);
+    });
+  };
+  elOpsiPengesahan?.addEventListener('change', syncPengesahanFieldsVisibility);
+  syncPengesahanFieldsVisibility();
+
+  // Cek apakah ada draf lokal belum tersimpan ke Arsip (per-akun, auto-save recovery)
+  const savedDraft = loadProgramDraftLocally();
+  if (savedDraft && !savedDraft.synced) {
+    const banner = document.getElementById('program-draft-restore-banner');
+    const metaEl = document.getElementById('program-draft-restore-meta');
+    if (banner && metaEl) {
+      const judulDraft = savedDraft.data?.metadata?.judul_program || 'Program Sekolah';
+      const sekolahDraft = savedDraft.data?.metadata?.nama_sekolah || '';
+      const timeStr = savedDraft.savedAt
+        ? new Date(savedDraft.savedAt).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : '';
+      metaEl.textContent = `${judulDraft}${sekolahDraft ? ` — ${sekolahDraft}` : ''}${timeStr ? ` (tersimpan ${timeStr})` : ''}`;
+      banner.classList.remove('hidden');
+
+      document.getElementById('btn-restore-draft')?.addEventListener('click', () => {
+        currentProgramData = savedDraft.data;
+        currentArchiveId = savedDraft.archiveId || null;
+        activeProgramTab = 'all';
+        hydrateInputFromProgramData(currentProgramData);
+        updateSaveArchiveButtonLabel();
+        showCanvasResult(currentProgramData);
+        banner.classList.add('hidden');
+        showToast('Draf terakhir berhasil dipulihkan ke Canvas!', 'success');
+      });
+
+      document.getElementById('btn-dismiss-draft')?.addEventListener('click', () => {
+        clearProgramDraftLocally();
+        banner.classList.add('hidden');
+        showToast('Draf lokal dihapus.', 'info');
+      });
+    }
+  }
+
   // 2. Deteksi otomatis dari master database sekolah (/api/sekolah)
-  async function lookupSchoolHeadmaster(schoolName, forceUpdate = false) {
+  async function lookupSchoolHeadmaster(schoolName, { forceUpdate = false, exactOnly = false } = {}) {
     if (!schoolName) return;
     try {
       if (!window.__sekolahCache) {
@@ -334,12 +497,15 @@ export function initProgramSekolah() {
       if (window.__sekolahCache) {
         const dataList = document.getElementById('program-daftar-sekolah-list');
         if (dataList && !dataList.children.length) {
-          dataList.innerHTML = window.__sekolahCache.map(s => `<option value="${s.nama || ''}"></option>`).join('');
+          dataList.innerHTML = window.__sekolahCache.map(s => `<option value="${String(s.nama || '').replace(/"/g, '&quot;')}"></option>`).join('');
         }
         const cleanTarget = schoolName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!cleanTarget) return;
         const matched = window.__sekolahCache.find(s => {
           const sName = (s.nama || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          return sName === cleanTarget || sName.includes(cleanTarget) || cleanTarget.includes(sName);
+          if (!sName) return false;
+          if (exactOnly) return sName === cleanTarget;
+          return sName === cleanTarget || (cleanTarget.length >= 6 && (sName.includes(cleanTarget) || cleanTarget.includes(sName)));
         });
         if (matched) {
           if (elKs && (forceUpdate || !elKs.value)) {
@@ -358,14 +524,19 @@ export function initProgramSekolah() {
   }
 
   if (elSekolah?.value) {
-    lookupSchoolHeadmaster(elSekolah.value.trim(), false);
+    lookupSchoolHeadmaster(elSekolah.value.trim(), { forceUpdate: false, exactOnly: false });
   }
 
+  let schoolLookupTimer = null;
   elSekolah?.addEventListener('input', () => {
-    lookupSchoolHeadmaster(elSekolah.value.trim(), true);
+    clearTimeout(schoolLookupTimer);
+    schoolLookupTimer = setTimeout(() => {
+      lookupSchoolHeadmaster(elSekolah.value.trim(), { forceUpdate: true, exactOnly: true });
+    }, 350);
   });
   elSekolah?.addEventListener('change', () => {
-    lookupSchoolHeadmaster(elSekolah.value.trim(), true);
+    clearTimeout(schoolLookupTimer);
+    lookupSchoolHeadmaster(elSekolah.value.trim(), { forceUpdate: true, exactOnly: false });
   });
 
   // Initialize AI Provider Select
@@ -398,7 +569,7 @@ export function initProgramSekolah() {
   window.switchProgramTab = (tab) => {
     activeProgramTab = tab;
     if (currentProgramData) {
-      syncCanvasToProgramData(currentProgramData);
+      syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
       const canvasEl = document.getElementById('program-canvas');
       if (canvasEl) {
         canvasEl.innerHTML = renderProgramCanvas(currentProgramData, activeProgramTab);
@@ -417,8 +588,14 @@ export function initProgramSekolah() {
   const btnArchive = document.getElementById('btn-open-archive');
   if (btnArchive) {
     btnArchive.addEventListener('click', () => {
-      openProgramArchiveDrawer((loadedData) => {
+      openProgramArchiveDrawer((loadedData, archiveId) => {
         currentProgramData = loadedData;
+        currentArchiveId = archiveId || null;
+        activeProgramTab = 'all';
+        hydrateInputFromProgramData(currentProgramData);
+        updateSaveArchiveButtonLabel();
+        saveProgramDraftLocally(currentProgramData, currentArchiveId, { synced: true });
+        document.getElementById('program-draft-restore-banner')?.classList.add('hidden');
         showCanvasResult(currentProgramData);
       });
     });
@@ -436,8 +613,14 @@ export function initProgramSekolah() {
   if (btnSave) {
     btnSave.addEventListener('click', async () => {
       if (currentProgramData) {
-        syncCanvasToProgramData(currentProgramData);
-        await saveProgramToArchive(currentProgramData);
+        syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
+        const saved = await saveProgramToArchive(currentProgramData, currentArchiveId);
+        if (saved && saved.id) {
+          currentArchiveId = saved.id;
+          updateSaveArchiveButtonLabel();
+          saveProgramDraftLocally(currentProgramData, currentArchiveId, { synced: true });
+          document.getElementById('program-draft-restore-banner')?.classList.add('hidden');
+        }
       }
     });
   }
@@ -456,7 +639,7 @@ export function initProgramSekolah() {
   if (btnDocx) {
     btnDocx.addEventListener('click', async () => {
       if (currentProgramData) {
-        syncCanvasToProgramData(currentProgramData);
+        syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
         await downloadProgramDocx(currentProgramData);
       }
     });
@@ -466,7 +649,7 @@ export function initProgramSekolah() {
   if (btnDocxLampiran) {
     btnDocxLampiran.addEventListener('click', async () => {
       if (currentProgramData) {
-        syncCanvasToProgramData(currentProgramData);
+        syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
         await downloadProgramLampiranOnlyDocx(currentProgramData);
       }
     });
@@ -476,7 +659,7 @@ export function initProgramSekolah() {
   if (btnExcel) {
     btnExcel.addEventListener('click', async () => {
       if (currentProgramData) {
-        syncCanvasToProgramData(currentProgramData);
+        syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
         await downloadKaldikExcel(currentProgramData);
       }
     });
@@ -485,7 +668,7 @@ export function initProgramSekolah() {
   // Global window functions for Canvas Toolbar & Chapter buttons
   window.downloadProgramLampiranOnlyDocx = async () => {
     if (currentProgramData) {
-      syncCanvasToProgramData(currentProgramData);
+      syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
       await downloadProgramLampiranOnlyDocx(currentProgramData);
     } else {
       showToast('Dokumen belum disusun', 'warning');
@@ -494,7 +677,7 @@ export function initProgramSekolah() {
 
   window.downloadKaldikExcel = async () => {
     if (currentProgramData) {
-      syncCanvasToProgramData(currentProgramData);
+      syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
       await downloadKaldikExcel(currentProgramData);
     } else {
       showToast('Dokumen belum disusun', 'warning');
@@ -523,7 +706,7 @@ export function initProgramSekolah() {
     }
 
     // ── Snapshot bab sebelum dioverwrite ──────────────────────────────────────
-    syncCanvasToProgramData(currentProgramData);
+    syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
     const snapshotKeys = {
       bab1: ['bab_1_pendahuluan'],
       bab2: ['bab_2_kajian_konseptual'],
@@ -547,12 +730,17 @@ export function initProgramSekolah() {
         identitas: {
           namaSekolah: currentProgramData.metadata?.nama_sekolah,
           tahunAjaran: currentProgramData.metadata?.tahun_ajaran,
-          jenjang: currentProgramData.metadata?.fase_jenjang,
+          jenjang: currentProgramData.metadata?.jenjang || currentProgramData.metadata?.fase_jenjang,
           kota: currentProgramData.metadata?.kota,
           penyusun: currentProgramData.metadata?.penyusun,
           nipPenyusun: currentProgramData.metadata?.nip_penyusun,
+          jabatanPenyusun: currentProgramData.metadata?.jabatan_penyusun,
+          tanggalPengesahan: currentProgramData.metadata?.tanggal_pengesahan,
           kepalaSekolah: currentProgramData.metadata?.kepala_sekolah,
           nipKepalaSekolah: currentProgramData.metadata?.nip_kepala_sekolah,
+          komiteSekolah: currentProgramData.metadata?.komite_sekolah,
+          pengawas: currentProgramData.metadata?.pengawas,
+          nipPengawas: currentProgramData.metadata?.nip_pengawas,
           opsiPengesahan: currentProgramData.metadata?.opsi_pengesahan,
         },
         spesifik: currentProgramInput?.spesifik || {},
@@ -563,11 +751,12 @@ export function initProgramSekolah() {
 
       const res = await api('/program-sekolah/generate-section', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: payload
       });
 
       if (res && res.data && res.data.mergedData) {
         currentProgramData = res.data.mergedData;
+        saveProgramDraftLocally(currentProgramData, currentArchiveId);
         const canvasEl = document.getElementById('program-canvas');
         if (canvasEl) {
           canvasEl.innerHTML = renderProgramCanvas(currentProgramData, activeProgramTab);
@@ -582,6 +771,7 @@ export function initProgramSekolah() {
             if (snap) {
               Object.assign(currentProgramData, snap);
               delete _programSectionSnapshots[section];
+              saveProgramDraftLocally(currentProgramData, currentArchiveId);
               const canvas = document.getElementById('program-canvas');
               if (canvas) {
                 canvas.innerHTML = renderProgramCanvas(currentProgramData, activeProgramTab);
@@ -632,18 +822,21 @@ export function initProgramSekolah() {
       z-index: 9999; box-shadow: 0 10px 40px rgba(0,0,0,0.35); max-width: 480px;
       font-size: 0.875rem; animation: slideUpFadeIn 0.3s ease;
     `;
-    el.innerHTML = `
-      <span style="flex:1">${message}</span>
-      <button id="_undo-btn" style="
-        background:#6366f1; color:#fff; border:none; border-radius:0.5rem;
-        padding:0.35rem 0.9rem; font-weight:600; cursor:pointer; white-space:nowrap;
-        font-size:0.8rem;
-      ">↩ Urungkan</button>
-      <div id="_undo-countdown" style="
-        width:8px; height:8px; border-radius:50%; background:#6366f1; flex-shrink:0;
-        animation: countdownShrink 10s linear forwards;
-      "></div>
-    `;
+    const msgSpan = document.createElement('span');
+    msgSpan.style.flex = '1';
+    msgSpan.textContent = String(message || '');
+
+    const undoBtn = document.createElement('button');
+    undoBtn.id = '_undo-btn';
+    undoBtn.type = 'button';
+    undoBtn.textContent = '↩ Urungkan';
+    undoBtn.style.cssText = 'background:#6366f1; color:#fff; border:none; border-radius:0.5rem; padding:0.35rem 0.9rem; font-weight:600; cursor:pointer; white-space:nowrap; font-size:0.8rem;';
+
+    const countdown = document.createElement('div');
+    countdown.id = '_undo-countdown';
+    countdown.style.cssText = 'width:8px; height:8px; border-radius:50%; background:#6366f1; flex-shrink:0; animation: countdownShrink 10s linear forwards;';
+
+    el.append(msgSpan, undoBtn, countdown);
     document.body.appendChild(el);
 
     // CSS keyframes jika belum ada
@@ -810,8 +1003,13 @@ async function handleGenerateProgram() {
   const kota = document.getElementById('inp-kota')?.value?.trim() || 'Purwakarta';
   const penyusun = document.getElementById('inp-penyusun')?.value?.trim();
   const nipPenyusun = document.getElementById('inp-nip-penyusun')?.value?.trim();
+  const jabatanPenyusun = document.getElementById('inp-jabatan-penyusun')?.value?.trim() || 'Koordinator Program';
+  const tanggalPengesahan = document.getElementById('inp-tanggal-pengesahan')?.value?.trim();
   const kepalaSekolah = document.getElementById('inp-kepala-sekolah')?.value?.trim();
   const nipKepalaSekolah = document.getElementById('inp-nip-kepala-sekolah')?.value?.trim();
+  const komiteSekolah = document.getElementById('inp-komite-sekolah')?.value?.trim();
+  const pengawas = document.getElementById('inp-pengawas')?.value?.trim();
+  const nipPengawas = document.getElementById('inp-nip-pengawas')?.value?.trim();
   const opsiPengesahan = document.getElementById('inp-opsi-pengesahan')?.value || 'lengkap';
   const aiProvider = document.getElementById('program-ai-model-select')?.value || 'gemini-flash';
   const generateMode = document.getElementById('program-generate-mode-select')?.value || 'section';
@@ -820,6 +1018,11 @@ async function handleGenerateProgram() {
     showToast('Nama Satuan Pendidikan wajib diisi', 'error');
     return;
   }
+
+  // Reset archive link & tab saat menyusun dokumen baru
+  currentArchiveId = null;
+  activeProgramTab = 'all';
+  updateSaveArchiveButtonLabel();
 
   // Collect specific fields
   const tmpl = PROGRAM_TEMPLATES.find(t => t.id === selectedTemplateId);
@@ -840,8 +1043,13 @@ async function handleGenerateProgram() {
       kota,
       penyusun: penyusun || 'Tim Pengembang Kurikulum',
       nipPenyusun,
+      jabatanPenyusun,
+      tanggalPengesahan,
       kepalaSekolah,
       nipKepalaSekolah,
+      komiteSekolah,
+      pengawas,
+      nipPengawas,
       opsiPengesahan,
     },
     spesifik,
@@ -895,7 +1103,12 @@ async function handleGenerateProgram() {
 
     if (rawGeneratedResult) {
       monitor.complete(() => {
+        if (rawGeneratedResult.metadata) {
+          rawGeneratedResult.metadata.spesifik_input = spesifik;
+        }
+        rawGeneratedResult.spesifik = spesifik;
         currentProgramData = rawGeneratedResult;
+        saveProgramDraftLocally(currentProgramData, currentArchiveId, { synced: false });
         showCanvasResult(currentProgramData);
         showToast('Dokumen Program Kerja berhasil disusun secara lengkap!', 'success');
       }, { autoReview: true });
@@ -919,7 +1132,7 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
   ];
 
   // ── Kata Pengantar Dinamis Per-Template ────────────────────────────────────
-  const judul = baseInput.spesifik?.judul_kegiatan || tmpl?.defaultJudul || `PROGRAM ${(tmpl?.title || 'KERJA SEKOLAH').toUpperCase()}`;
+  const judul = baseInput.spesifik?.judulKustom || baseInput.spesifik?.judul_kegiatan || tmpl?.defaultJudul || `PROGRAM ${(tmpl?.title || 'KERJA SEKOLAH').toUpperCase()}`;
   const namaSekolah = baseInput.identitas?.namaSekolah || 'satuan pendidikan kami';
   const tahunAjaran = baseInput.identitas?.tahunAjaran || '2025/2026';
   const kepalaSekolah = baseInput.identitas?.kepalaSekolah || 'Kepala Sekolah';
@@ -943,15 +1156,22 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
       judul_program: judul,
       nama_sekolah: namaSekolah,
       tahun_ajaran: tahunAjaran,
+      jenjang: baseInput.identitas?.jenjang || 'Sekolah Dasar (SD)',
       fase_jenjang: baseInput.identitas?.jenjang,
       kota: baseInput.identitas?.kota,
       penyusun: baseInput.identitas?.penyusun,
       nip_penyusun: baseInput.identitas?.nipPenyusun,
+      jabatan_penyusun: baseInput.identitas?.jabatanPenyusun || 'Koordinator Program',
       kepala_sekolah: kepalaSekolah,
       nip_kepala_sekolah: baseInput.identitas?.nipKepalaSekolah,
+      komite_sekolah: baseInput.identitas?.komiteSekolah || '',
+      pengawas: baseInput.identitas?.pengawas || '',
+      nip_pengawas: baseInput.identitas?.nipPengawas || '',
       opsi_pengesahan: baseInput.identitas?.opsiPengesahan,
-      tanggal_pengesahan: `14 Juli ${tahunAjaran.split('/')[0] || '2025'}`,
+      tanggal_pengesahan: baseInput.identitas?.tanggalPengesahan || `14 Juli ${tahunAjaran.split('/')[0] || '2025'}`,
+      spesifik_input: baseInput.spesifik || {},
     },
+    spesifik: baseInput.spesifik || {},
     kata_pengantar: [
       kataP1,
       `Dokumen program kerja ini disusun secara sistematis, ilmiah, dan operasional mengacu pada regulasi resmi yang berlaku, mulai dari Undang-Undang Sistem Pendidikan Nasional hingga kebijakan kurikulum terkini. Setiap rencana kegiatan dirancang berbasis data, berorientasi pada capaian murid yang terukur, dan berlandaskan prinsip tata kelola sekolah yang transparan dan akuntabel.`,
@@ -967,6 +1187,7 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
       monitor.appendToken(`\n=== [Bagian ${sec.step}/4] Menyusun ${sec.name} ===\n`);
 
       let res;
+      let streamError = null;
       await streamPost('/program-sekolah/generate-section-stream', {
           template: baseInput.template,
           identitas: baseInput.identitas,
@@ -978,8 +1199,10 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
         if (event === 'token') monitor.appendToken(payload.text);
         if (event === 'reset') monitor.reset(payload.message);
         if (event === 'done') res = payload;
+        if (event === 'error') streamError = new Error(payload?.message || `Gagal menyusun ${sec.name}`);
       }, { signal: monitor.signal, jobId: `${monitor.id}-${sec.step}` });
 
+      if (streamError) throw streamError;
       if (!res || !res.data || !res.data.mergedData) {
         throw new Error(res?.message || `Gagal menyusun ${sec.name}`);
       }
@@ -993,6 +1216,7 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
 
     monitor.complete(() => {
       currentProgramData = accumulated;
+      saveProgramDraftLocally(currentProgramData, currentArchiveId);
       showCanvasResult(currentProgramData);
       showToast('Dokumen Program Kerja (Semua Bab) berhasil disusun secara bertahap dengan narasi komprehensif!', 'success');
     }, { autoReview: true });
@@ -1000,9 +1224,77 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
     if (completedSections.length) {
       const missing = sections.filter(section => !completedSections.includes(section.key)).map(section => section.name);
       accumulated._generation = { partial: true, missingSections: missing };
-      monitor.complete(() => { currentProgramData = accumulated; showCanvasResult(accumulated); }, { partial: true, warnings: [`Bagian belum tersedia: ${missing.join(', ')}. Tinjau hasil yang sudah selesai sebelum melanjutkan.`] });
+      monitor.complete(() => {
+        currentProgramData = accumulated;
+        saveProgramDraftLocally(currentProgramData, currentArchiveId);
+        showCanvasResult(accumulated);
+      }, { partial: true, warnings: [`Bagian belum tersedia: ${missing.join(', ')}. Tinjau hasil yang sudah selesai sebelum melanjutkan.`] });
     } else if (!monitor.signal.aborted) monitor.fail(err);
   }
+}
+
+/**
+ * Hydrate currentProgramInput and form inputs when loading a document from Archive or local draft
+ */
+function hydrateInputFromProgramData(data) {
+  const m = data?.metadata || {};
+  const spesifik = (data?.spesifik && Object.keys(data.spesifik).length > 0)
+    ? data.spesifik
+    : (m.spesifik_input || {});
+  selectedTemplateId = m.template_id || selectedTemplateId;
+  currentProgramInput = {
+    template: selectedTemplateId,
+    identitas: {
+      namaSekolah: m.nama_sekolah || '',
+      tahunAjaran: m.tahun_ajaran || '',
+      jenjang: m.jenjang || m.fase_jenjang || 'Sekolah Dasar (SD)',
+      kota: m.kota || 'Purwakarta',
+      penyusun: m.penyusun || '',
+      nipPenyusun: m.nip_penyusun || '',
+      jabatanPenyusun: m.jabatan_penyusun || 'Koordinator Program',
+      tanggalPengesahan: m.tanggal_pengesahan || '',
+      kepalaSekolah: m.kepala_sekolah || '',
+      nipKepalaSekolah: m.nip_kepala_sekolah || '',
+      komiteSekolah: m.komite_sekolah || '',
+      pengawas: m.pengawas || '',
+      nipPengawas: m.nip_pengawas || '',
+      opsiPengesahan: m.opsi_pengesahan || 'lengkap',
+    },
+    spesifik,
+    aiProvider: document.getElementById('program-ai-model-select')?.value || 'gemini-flash',
+  };
+
+  // Sinkronkan form Step 1–3 agar tombol "Ubah Form" & "Regenerate Bab" sesuai dokumen yang dimuat
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && val !== undefined && val !== null) el.value = String(val);
+  };
+  setVal('inp-nama-sekolah', m.nama_sekolah || '');
+  setVal('inp-tahun-ajaran', m.tahun_ajaran || '');
+  setVal('inp-kota', m.kota || 'Purwakarta');
+  setVal('inp-penyusun', m.penyusun || '');
+  setVal('inp-nip-penyusun', m.nip_penyusun || '');
+  setVal('inp-jabatan-penyusun', m.jabatan_penyusun || 'Koordinator Program');
+  setVal('inp-tanggal-pengesahan', m.tanggal_pengesahan || '');
+  setVal('inp-kepala-sekolah', m.kepala_sekolah || '');
+  setVal('inp-nip-kepala-sekolah', m.nip_kepala_sekolah || '');
+  setVal('inp-komite-sekolah', m.komite_sekolah || '');
+  setVal('inp-pengawas', m.pengawas || '');
+  setVal('inp-nip-pengawas', m.nip_pengawas || '');
+  setVal('inp-opsi-pengesahan', m.opsi_pengesahan || 'lengkap');
+  document.getElementById('inp-opsi-pengesahan')?.dispatchEvent(new Event('change'));
+
+  // Sinkronkan kartu template terpilih & field spesifik Step 3
+  document.querySelectorAll('.template-card').forEach(c => {
+    const isCurrent = c.getAttribute('data-id') === selectedTemplateId;
+    c.className = `template-card p-4 rounded-2xl border-2 transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
+      isCurrent ? 'border-indigo-600 bg-indigo-50/40 shadow-md ring-2 ring-indigo-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs'
+    }`;
+    const badge = c.querySelector('div.border-t span');
+    if (badge) badge.textContent = isCurrent ? '✓ Terpilih' : 'Pilih Template';
+  });
+  updateSpecificFieldsUI(selectedTemplateId);
+  Object.entries(spesifik).forEach(([k, v]) => setVal(`field-${k}`, v));
 }
 
 
@@ -1050,15 +1342,51 @@ function showCanvasResult(data) {
 }
 
 /**
- * Bind live input listener for contenteditable fields
+ * Bind live input & blur listeners for contenteditable fields + live RAB sum + localStorage auto-save
  */
+let _liveSaveTimer = null;
 function bindCanvasLiveSync() {
-  const editableFields = document.querySelectorAll('#program-canvas [contenteditable="true"]');
-  editableFields.forEach(f => {
-    f.addEventListener('blur', () => {
-      if (currentProgramData) {
-        syncCanvasToProgramData(currentProgramData);
+  const canvasEl = document.getElementById('program-canvas');
+  if (!canvasEl) return;
+
+  const commitLiveEdit = (targetEl) => {
+    if (!currentProgramData) return;
+    if (targetEl && targetEl.dataset?.dirty !== '1') return;
+    syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
+
+    // Hitung ulang total RAB secara live jika sel estimasi biaya diedit
+    const path = targetEl?.getAttribute?.('data-path') || '';
+    if (path.startsWith('bab_3_rencana_program.tabel_anggaran.') && path.endsWith('.total')) {
+      const rows = currentProgramData.bab_3_rencana_program?.tabel_anggaran || [];
+      let sum = 0;
+      rows.forEach(r => {
+        const num = parseInt(String(r?.total || '').replace(/[^0-9]/g, ''), 10);
+        if (!isNaN(num)) sum += num;
+      });
+      if (sum > 0) {
+        const formatted = `Rp ${sum.toLocaleString('id-ID')}`;
+        currentProgramData.bab_3_rencana_program.total_anggaran = formatted;
+        const totalCell = canvasEl.querySelector('[data-rab-grand-total="true"]');
+        if (totalCell) totalCell.textContent = formatted;
       }
-    });
-  });
+    }
+
+    saveProgramDraftLocally(currentProgramData, currentArchiveId, { synced: false });
+  };
+
+  if (!canvasEl.dataset.liveSyncBound) {
+    canvasEl.dataset.liveSyncBound = '1';
+    canvasEl.addEventListener('blur', (e) => {
+      const editable = e.target?.closest?.('[contenteditable="true"]');
+      if (editable) commitLiveEdit(editable);
+    }, true);
+
+    canvasEl.addEventListener('input', (e) => {
+      const editable = e.target?.closest?.('[contenteditable="true"]');
+      if (!editable) return;
+      editable.dataset.dirty = '1';
+      clearTimeout(_liveSaveTimer);
+      _liveSaveTimer = setTimeout(() => commitLiveEdit(editable), 600);
+    }, true);
+  }
 }

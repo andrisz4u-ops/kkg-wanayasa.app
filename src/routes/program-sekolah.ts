@@ -277,8 +277,8 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown backticks (ta
     "kepala_sekolah": "${identitas.kepalaSekolah || ''}",
     "nip_kepala_sekolah": "${identitas.nipKepalaSekolah || ''}",
     "komite_sekolah": "${identitas.komiteSekolah || 'Ketua Komite Sekolah'}",
-    "pengawas": "${identitas.pengawas || 'Pengawas Pembina'}",
-    "nip_pengawas": "",
+    "pengawas": "${identitas.pengawas || ''}",
+    "nip_pengawas": "${identitas.nipPengawas || ''}",
     "kota": "${identitas.kota || 'Purwakarta'}",
     "tanggal_pengesahan": "Juli ${tahunMulai}"
   },

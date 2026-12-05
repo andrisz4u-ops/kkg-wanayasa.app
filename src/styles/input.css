@@ -1016,6 +1016,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
     line-height: 1.6;
 }
 
+#program-identity-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
 #program-canvas [contenteditable="true"][data-placeholder]:empty::before {
     content: attr(data-placeholder);
     color: #94a3b8;

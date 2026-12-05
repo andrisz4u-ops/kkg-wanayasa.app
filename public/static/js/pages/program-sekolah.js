@@ -155,91 +155,138 @@ export function renderProgramSekolah() {
         <!-- STEP 1 & 2: Identitas & Template Card Selector -->
         <div class="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-slate-200">
           
-          <!-- Step 1: Identitas Satuan Pendidikan -->
-          <div class="mb-8">
-            <div class="flex items-center gap-3 mb-4 pb-3 border-b border-slate-100">
-              <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">1</div>
-              <div>
-                <h3 class="font-bold text-slate-900 text-base">Identitas Satuan Pendidikan & Penyusun</h3>
-                <p class="text-xs text-slate-500">Informasi ini akan dicetak pada Cover dan Lembar Pengesahan resmi.</p>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Satuan Pendidikan</label>
-                <input type="text" id="inp-nama-sekolah" list="program-daftar-sekolah-list" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="SD Negeri ...">
-                <datalist id="program-daftar-sekolah-list"></datalist>
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Tahun Ajaran</label>
-                <select id="inp-tahun-ajaran" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
-                  ${renderTahunAjaranOptions()}
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Jenjang Pendidikan</label>
-                <select id="inp-jenjang" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
-                  <option value="Sekolah Dasar (SD)" selected>Sekolah Dasar (SD)</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Kabupaten / Kota</label>
-                <input type="text" id="inp-kota" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Purwakarta" placeholder="Purwakarta / Kota Bandung">
-              </div>
-
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Penyusun / Koordinator</label>
-                <input type="text" id="inp-penyusun" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Guru / Penyusun">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Penyusun (Opsional)</label>
-                <input type="text" id="inp-nip-penyusun" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="NIP. ...">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Jabatan Penyusun</label>
-                <input type="text" id="inp-jabatan-penyusun" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Koordinator Program" placeholder="Koordinator Program / Guru Kelas">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Pengesahan</label>
-                <input type="text" id="inp-tanggal-pengesahan" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="14 Juli 2026">
-              </div>
-
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Kepala Sekolah</label>
-                <input type="text" id="inp-kepala-sekolah" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Kepala Sekolah">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Kepala Sekolah</label>
-                <input type="text" id="inp-nip-kepala-sekolah" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="NIP. ...">
-              </div>
-              <div class="pengesahan-lengkap-field">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Ketua Komite Sekolah</label>
-                <input type="text" id="inp-komite-sekolah" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Ketua Komite (opsional)">
-              </div>
-              <div class="pengesahan-lengkap-field">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Pengawas Pembina</label>
-                <input type="text" id="inp-pengawas" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Pengawas Pembina (opsional)">
-              </div>
-
-              <div class="pengesahan-lengkap-field sm:col-span-2 lg:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">NIP Pengawas Pembina (Opsional)</label>
-                <input type="text" id="inp-nip-pengawas" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="NIP. ...">
-              </div>
-
-              <div class="sm:col-span-2 lg:col-span-4 bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-100/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
-                <div>
-                  <label class="block text-xs font-bold text-slate-800 mb-0.5">
-                    <i class="fa-solid fa-file-signature text-indigo-600 mr-1.5"></i>Format Lembar Pengesahan
-                  </label>
-                  <p class="text-[11px] text-slate-500">Pilih susunan tanda tangan pengesahan pada dokumen program kerja.</p>
+          <!-- Step 1: Identitas Satuan Pendidikan (Executive 2-Col Paired Layout + Visual Radio Cards) -->
+          <div class="mb-7 fw-identity-card">
+            <details id="program-identity-disclosure" class="group rounded-2xl border border-slate-200/90 bg-white overflow-hidden" open>
+              <summary class="list-none cursor-pointer select-none px-4 py-3.5 bg-slate-50/90 hover:bg-slate-100/80 transition-colors flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">1</span>
+                  <div class="min-w-0">
+                    <h3 class="font-bold text-slate-900 text-sm leading-tight">Identitas Sekolah &amp; Penyusun</h3>
+                    <p class="text-[11px] text-slate-500 truncate" id="program-identity-summary-chip">Memuat data identitas...</p>
+                  </div>
                 </div>
-                <select id="inp-opsi-pengesahan" class="text-xs rounded-lg border-slate-300 bg-white focus:border-indigo-500 focus:ring-indigo-500 py-1.5 px-3 font-medium text-slate-800">
-                  <option value="lengkap" selected>Format Dinas Lengkap (4 Tanda Tangan: Komite, Penyusun, Pengawas, Kepala Sekolah)</option>
-                  <option value="internal">Format Internal Sekolah (2 Tanda Tangan: Penyusun & Kepala Sekolah)</option>
-                </select>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 group-open:text-indigo-600 shrink-0">
+                  <span class="hidden sm:inline group-open:hidden">Ubah</span>
+                  <span class="hidden sm:group-open:inline">Ringkas</span>
+                  <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200 group-open:rotate-180"></i>
+                </span>
+              </summary>
+
+              <div class="p-4 sm:p-5 border-t border-slate-200/80 space-y-5">
+
+                <!-- Grup A: Satuan Pendidikan -->
+                <div>
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Satuan Pendidikan</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+                    <div class="sm:col-span-2 min-w-0">
+                      <label for="inp-nama-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Nama Satuan Pendidikan</label>
+                      <input type="text" id="inp-nama-sekolah" list="program-daftar-sekolah-list" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="SD Negeri ...">
+                      <datalist id="program-daftar-sekolah-list"></datalist>
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-tahun-ajaran" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Tahun Ajaran</label>
+                      <select id="inp-tahun-ajaran" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
+                        ${renderTahunAjaranOptions()}
+                      </select>
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-jenjang" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Jenjang Pendidikan</label>
+                      <select id="inp-jenjang" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
+                        <option value="Sekolah Dasar (SD)" selected>Sekolah Dasar (SD)</option>
+                      </select>
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-kota" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Kabupaten / Kota</label>
+                      <input type="text" id="inp-kota" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Purwakarta" placeholder="Purwakarta / Kota Bandung">
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-tanggal-pengesahan" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Tanggal Pengesahan</label>
+                      <input type="text" id="inp-tanggal-pengesahan" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="14 Juli 2026">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Grup B: Penyusun & Kepala Sekolah -->
+                <div class="pt-4 border-t border-slate-100">
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Penyusun &amp; Kepala Sekolah</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+                    <div class="min-w-0">
+                      <label for="inp-penyusun" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Nama Penyusun</label>
+                      <input type="text" id="inp-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Guru / Penyusun">
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-nip-penyusun" class="block text-xs font-semibold text-slate-700 mb-1 truncate">NIP Penyusun (Opsional)</label>
+                      <input type="text" id="inp-nip-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="19850101...">
+                    </div>
+                    <div class="sm:col-span-2 min-w-0">
+                      <label for="inp-jabatan-penyusun" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Jabatan Penyusun</label>
+                      <input type="text" id="inp-jabatan-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Koordinator Program" placeholder="Koordinator Program / Guru Kelas">
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-kepala-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Kepala Sekolah</label>
+                      <input type="text" id="inp-kepala-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Kepala Sekolah">
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-nip-kepala-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">NIP Kepala Sekolah</label>
+                      <input type="text" id="inp-nip-kepala-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="19691212...">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Grup C: Format & Pejabat Pengesahan (Visual Radio Cards — Anti-Tabrakan) -->
+                <div class="pt-4 border-t border-slate-100">
+                  <div class="flex items-center justify-between gap-2 mb-2.5">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <i class="fa-solid fa-file-signature text-indigo-500 mr-1"></i>Format Lembar Pengesahan
+                    </p>
+                  </div>
+
+                  <input type="hidden" id="inp-opsi-pengesahan" value="lengkap">
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Format Lembar Pengesahan">
+                    <button type="button" data-opsi="lengkap"
+                            class="pengesahan-option-card text-left p-3 rounded-xl border-2 transition-all cursor-pointer border-indigo-600 bg-indigo-50/50">
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-xs font-bold text-slate-900">Format Dinas Lengkap</span>
+                        <span class="pengesahan-check w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[9px] shrink-0">
+                          <i class="fa-solid fa-check"></i>
+                        </span>
+                      </div>
+                      <p class="text-[11px] text-slate-600 leading-snug">4 TTD: Komite, Penyusun, Pengawas, Kepala Sekolah</p>
+                    </button>
+
+                    <button type="button" data-opsi="internal"
+                            class="pengesahan-option-card text-left p-3 rounded-xl border-2 transition-all cursor-pointer border-slate-200 bg-white hover:border-slate-300">
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-xs font-bold text-slate-900">Format Internal Sekolah</span>
+                        <span class="pengesahan-check w-4 h-4 rounded-full border border-slate-300 bg-white text-transparent flex items-center justify-center text-[9px] shrink-0">
+                          <i class="fa-solid fa-check"></i>
+                        </span>
+                      </div>
+                      <p class="text-[11px] text-slate-500 leading-snug">2 TTD: Penyusun &amp; Kepala Sekolah</p>
+                    </button>
+                  </div>
+
+                  <!-- Pejabat Tambahan untuk Format Dinas Lengkap -->
+                  <div id="pengesahan-lengkap-panel" class="pengesahan-lengkap-field mt-3 p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+                    <div class="sm:col-span-2 min-w-0">
+                      <label for="inp-komite-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Ketua Komite Sekolah (Opsional)</label>
+                      <input type="text" id="inp-komite-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 bg-white focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Ketua Komite Sekolah">
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-pengawas" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Pengawas Pembina (Opsional)</label>
+                      <input type="text" id="inp-pengawas" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 bg-white focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Pengawas Pembina">
+                    </div>
+                    <div class="min-w-0">
+                      <label for="inp-nip-pengawas" class="block text-xs font-semibold text-slate-700 mb-1 truncate">NIP Pengawas (Opsional)</label>
+                      <input type="text" id="inp-nip-pengawas" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 bg-white focus:border-indigo-500 focus:ring-indigo-500" placeholder="19680101...">
+                    </div>
+                  </div>
+                </div>
+
               </div>
-            </div>
+            </details>
           </div>
 
           <!-- Step 2: Pilihan Template Program -->
@@ -446,13 +493,42 @@ export function initProgramSekolah() {
 
   const elKs = document.getElementById('inp-kepala-sekolah');
   const elNipKs = document.getElementById('inp-nip-kepala-sekolah');
+  const elKota = document.getElementById('inp-kota');
+  const elPengawas = document.getElementById('inp-pengawas');
+  const elNipPengawas = document.getElementById('inp-nip-pengawas');
 
-  // 1. Ambil dari data profil user jika tersedia
+  // 1. Ambil dari data profil user & pengaturan organisasi jika tersedia
   if (elKs && user.kepala_sekolah && user.kepala_sekolah !== 'null') {
     elKs.value = user.kepala_sekolah;
   }
   if (elNipKs && user.nip_kepala_sekolah && user.nip_kepala_sekolah !== 'null') {
     elNipKs.value = user.nip_kepala_sekolah;
+  }
+
+  const applyOrgSettingsToForm = (org) => {
+    if (!org || typeof org !== 'object') return;
+    if (elKota && org.kabupaten && org.kabupaten !== 'null' && (!elKota.value || elKota.value === 'Purwakarta')) {
+      elKota.value = org.kabupaten;
+    }
+    if (elPengawas && !elPengawas.value && org.pengawas_nama && org.pengawas_nama !== 'null') {
+      elPengawas.value = org.pengawas_nama;
+    }
+    if (elNipPengawas && !elNipPengawas.value && org.pengawas_nip && org.pengawas_nip !== 'null') {
+      elNipPengawas.value = org.pengawas_nip;
+    }
+  };
+  applyOrgSettingsToForm(settings);
+
+  // Fallback async jika /settings/public belum selesai dimuat saat halaman dibuka
+  if (!settings.pengawas_nama && !settings.pengawas_nip) {
+    api('/settings/public', { timeout: 4000 })
+      .then((res) => {
+        if (res && res.success && res.data) {
+          if (window.state) window.state.settings = { ...(window.state.settings || {}), ...res.data };
+          applyOrgSettingsToForm(res.data);
+        }
+      })
+      .catch(() => {});
   }
 
   const elTahun = document.getElementById('inp-tahun-ajaran');
@@ -470,15 +546,51 @@ export function initProgramSekolah() {
     }
   });
 
-  // Toggle visibilitas input Komite & Pengawas sesuai opsi pengesahan
+  // Toggle visibilitas input Komite & Pengawas + Visual Radio Cards + Summary Chip
   const elOpsiPengesahan = document.getElementById('inp-opsi-pengesahan');
+  const syncIdentitySummaryChip = () => {
+    const chip = document.getElementById('program-identity-summary-chip');
+    if (!chip) return;
+    const sek = elSekolah?.value?.trim() || 'Sekolah belum diisi';
+    const ta = elTahun?.value?.trim() || '';
+    const opsiLabel = elOpsiPengesahan?.value === 'internal' ? '2 TTD Internal' : '4 TTD Dinas';
+    chip.textContent = [sek, ta ? `TA ${ta}` : '', opsiLabel].filter(Boolean).join(' • ');
+  };
+
   const syncPengesahanFieldsVisibility = () => {
-    const isInternal = elOpsiPengesahan?.value === 'internal';
+    const val = elOpsiPengesahan?.value === 'internal' ? 'internal' : 'lengkap';
+    const isInternal = val === 'internal';
     document.querySelectorAll('.pengesahan-lengkap-field').forEach(el => {
       el.classList.toggle('hidden', isInternal);
     });
+    document.querySelectorAll('.pengesahan-option-card').forEach(card => {
+      const isSelected = card.getAttribute('data-opsi') === val;
+      card.setAttribute('aria-checked', String(isSelected));
+      card.className = `pengesahan-option-card text-left p-3 rounded-xl border-2 transition-all cursor-pointer ${
+        isSelected ? 'border-indigo-600 bg-indigo-50/50 shadow-2xs' : 'border-slate-200 bg-white hover:border-slate-300'
+      }`;
+      const check = card.querySelector('.pengesahan-check');
+      if (check) {
+        check.className = `pengesahan-check w-4 h-4 rounded-full flex items-center justify-center text-[9px] shrink-0 ${
+          isSelected ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-transparent'
+        }`;
+      }
+    });
+    syncIdentitySummaryChip();
   };
+
+  document.querySelectorAll('.pengesahan-option-card').forEach(card => {
+    card.addEventListener('click', () => {
+      if (elOpsiPengesahan) {
+        elOpsiPengesahan.value = card.getAttribute('data-opsi') || 'lengkap';
+        syncPengesahanFieldsVisibility();
+      }
+    });
+  });
+
   elOpsiPengesahan?.addEventListener('change', syncPengesahanFieldsVisibility);
+  elSekolah?.addEventListener('input', syncIdentitySummaryChip);
+  elTahun?.addEventListener('change', syncIdentitySummaryChip);
   syncPengesahanFieldsVisibility();
 
   // Cek apakah ada draf lokal belum tersimpan ke Arsip (per-akun, auto-save recovery)

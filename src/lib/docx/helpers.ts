@@ -349,6 +349,8 @@ export function createLembarPengesahan(
     const kecTitle = (settings.kecamatan || '').trim();
     const wilayahLine = [kec ? `KECAMATAN ${kec}` : '', kabText].filter(Boolean).join(' ');
     const nipKetua = (settings as any).nip_ketua ? `NIP. ${(settings as any).nip_ketua}` : 'NIP. ......................';
+    const namaPengawas = (settings as any).pengawas_nama ? String((settings as any).pengawas_nama).trim() : '';
+    const nipPengawas = (settings as any).pengawas_nip ? `NIP. ${String((settings as any).pengawas_nip).trim()}` : 'NIP. ......................';
 
     return [
         ...(options.includeLeadingPageBreak !== false ? [new Paragraph({ children: [new PageBreak()] })] : []),
@@ -411,7 +413,7 @@ export function createLembarPengesahan(
                 new TableRow({
                     children: [
                         createSignatureCell('_____________________\nNIP. ......................', true),
-                        createSignatureCell('_____________________\nNIP. ......................', true),
+                        createSignatureCell(namaPengawas ? `${namaPengawas}\n${nipPengawas}` : '_____________________\nNIP. ......................', true),
                         createSignatureCell(settings.nama_ketua ? `${settings.nama_ketua}\n${nipKetua}` : '_____________________\nNIP. ......................', true),
                     ],
                 }),

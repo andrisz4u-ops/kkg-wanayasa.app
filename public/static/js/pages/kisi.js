@@ -8,6 +8,7 @@ import { generateAsesmenDocx, prepareAssessmentExportImages, preloadAsesmenImage
 import { saveDocArchive, openArchiveDrawer } from '../storage-archive.js';
 import { createAssessmentPackageSync, createAssessmentAssetId, ASSESSMENT_SAVE_LABELS } from '../assessment-package-sync.js';
 import { describeImageFailure } from '../image-failure.js';
+import { buildMenjodohkanRightColumn } from '../menjodohkan-order.js';
 
 function getPendingAssessmentBackupKey(owner = state.user?.id) {
   return owner == null ? null : `kkg_kisi_pending_${String(owner)}`;
@@ -350,7 +351,7 @@ export async function renderKisi() {
             <button type="button" id="kisi-save-server" class="hidden rounded-lg border border-indigo-300 px-2.5 py-1 font-semibold text-indigo-800">Muat versi server</button>
           </div>
         </div>
-        <div id="kisi-print-warning" class="hidden max-w-[210mm] mx-auto mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert"></div>
+        <div id="kisi-print-warning" class="hidden print:hidden max-w-[210mm] mx-auto mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert"></div>
 
         <!-- A4 Canvas -->
         <div id="asesmen-canvas" class="asesmen-a4 preview-only">
@@ -933,6 +934,7 @@ export async function renderKisi() {
         #asesmen-form-view,
         .asesmen-result-toolbar,
         .asesmen-edit-banner,
+        #kisi-print-warning,
         .sidebar,
         .app-header,
         .btn-remove-soal-image,
@@ -999,6 +1001,13 @@ export async function renderKisi() {
         #asesmen-canvas.view-tab-kisi #section-soal-view,
         #asesmen-canvas.view-tab-kisi #section-kunci-view {
           display: none !important;
+        }
+        #asesmen-canvas.view-tab-kisi #section-kisi-view,
+        #asesmen-canvas.view-tab-kunci #section-kunci-view {
+          page-break-before: auto !important;
+          break-before: auto !important;
+          margin-top: 0 !important;
+          padding-top: 0 !important;
         }
         #asesmen-canvas.view-tab-kunci #section-soal-view,
         #asesmen-canvas.view-tab-kunci #section-kisi-view {
@@ -1254,7 +1263,9 @@ async function createAssessmentDocx(data, formData, { active = data === _lastGen
     if (!exportStampUnchanged(intent)) throw new Error('Dokumen aktif atau akun berubah. Buka kembali asesmen yang ingin diunduh.');
     await assessmentPackageSync.flush();
     if (!exportStampUnchanged(intent, { allowRevisionAdvance: true })) throw new Error('Dokumen aktif atau akun berubah saat penyimpanan. Berkas tidak dibuat.');
-    if (assessmentPackageSync.status !== 'saved' || !assessmentPackageSync.context?.packageId) throw new Error('Perubahan belum tersimpan di server. Coba simpan lagi sebelum mengunduh DOCX.');
+    const hasServerPackage = Boolean(assessmentPackageSync.context?.packageId);
+    const saveBlocked = assessmentPackageSync.status === 'failed' || assessmentPackageSync.status === 'conflict' || (hasServerPackage && assessmentPackageSync.status !== 'saved');
+    if (saveBlocked) throw new Error('Perubahan belum tersimpan di server. Coba simpan lagi sebelum mengunduh DOCX.');
   }
   const stamp = active ? exportStamp(data, formData) : null;
   const snapshot = JSON.parse(JSON.stringify(data));
@@ -2191,7 +2202,9 @@ export function initKisi() {
       if (!exportStampUnchanged(intent)) throw new Error('Dokumen aktif atau akun berubah. Buka kembali asesmen sebelum mencetak.');
       await assessmentPackageSync.flush();
       if (!exportStampUnchanged(intent, { allowRevisionAdvance: true })) throw new Error('Dokumen aktif atau akun berubah saat penyimpanan. Cetak dibatalkan.');
-      if (assessmentPackageSync.status !== 'saved' || !assessmentPackageSync.context?.packageId) throw new Error('Perubahan belum tersimpan di server. Coba simpan lagi sebelum mencetak.');
+      const hasServerPackage = Boolean(assessmentPackageSync.context?.packageId);
+      const saveBlocked = assessmentPackageSync.status === 'failed' || assessmentPackageSync.status === 'conflict' || (hasServerPackage && assessmentPackageSync.status !== 'saved');
+      if (saveBlocked) throw new Error('Perubahan belum tersimpan di server. Coba simpan lagi sebelum mencetak.');
       const stamp = exportStamp();
       const printSnapshot = JSON.parse(JSON.stringify(stamp.data));
       const failures = await preflightAssessmentForPrint(printSnapshot);
@@ -2509,37 +2522,41 @@ function renderResult(data, formData, packageOptions = {}) {
       const anyLong = Object.values(opts).some(v => (v || '').length > 55);
       const colClass = allShort ? 'cols-4' : anyLong ? 'cols-1' : 'cols-2';
 
+      const optA = escapeHtml(opts.A || '-');
+      const optB = escapeHtml(opts.B || '-');
+      const optC = escapeHtml(opts.C || '-');
+      const optD = escapeHtml(opts.D || '-');
       const hasD = Boolean(opts.D && String(opts.D).trim() !== '' && opts.D !== '-');
       let optionsHTML = '';
       if (allShort) {
         optionsHTML = `
           <table class="layout-table soal-options-table">
             <tr>
-              <td style="width:${hasD ? '25%' : '33.3%'}; padding: 2px 8px 3px 0;">A. ${opts.A || '-'}</td>
-              <td style="width:${hasD ? '25%' : '33.3%'}; padding: 2px 8px 3px 0;">B. ${opts.B || '-'}</td>
-              <td style="width:${hasD ? '25%' : '33.3%'}; padding: 2px ${hasD ? '8px' : '0'} 3px 0;">C. ${opts.C || '-'}</td>
-              ${hasD ? `<td style="width:25%; padding: 2px 0 3px 0;">D. ${opts.D || '-'}</td>` : ''}
+              <td style="width:${hasD ? '25%' : '33.3%'}; padding: 2px 8px 3px 0;">A. ${optA}</td>
+              <td style="width:${hasD ? '25%' : '33.3%'}; padding: 2px 8px 3px 0;">B. ${optB}</td>
+              <td style="width:${hasD ? '25%' : '33.3%'}; padding: 2px ${hasD ? '8px' : '0'} 3px 0;">C. ${optC}</td>
+              ${hasD ? `<td style="width:25%; padding: 2px 0 3px 0;">D. ${optD}</td>` : ''}
             </tr>
           </table>`;
       } else if (colClass === 'cols-2') {
         optionsHTML = `
           <table class="layout-table soal-options-table">
             <tr>
-              <td style="width:50%; padding: 2px 14px 4px 0;">A. ${opts.A || '-'}</td>
-              <td style="width:50%; padding: 2px 0 4px 0;">${hasD ? `C. ${opts.C || '-'}` : `B. ${opts.B || '-'}`}</td>
+              <td style="width:50%; padding: 2px 14px 4px 0;">A. ${optA}</td>
+              <td style="width:50%; padding: 2px 0 4px 0;">${hasD ? `C. ${optC}` : `B. ${optB}`}</td>
             </tr>
             <tr>
-              <td style="width:50%; padding: 2px 14px 3px 0;">${hasD ? `B. ${opts.B || '-'}` : `C. ${opts.C || '-'}`}</td>
-              ${hasD ? `<td style="width:50%; padding: 2px 0 3px 0;">D. ${opts.D || '-'}</td>` : ''}
+              <td style="width:50%; padding: 2px 14px 3px 0;">${hasD ? `B. ${optB}` : `C. ${optC}`}</td>
+              ${hasD ? `<td style="width:50%; padding: 2px 0 3px 0;">D. ${optD}</td>` : ''}
             </tr>
           </table>`;
       } else {
         optionsHTML = `
           <table class="layout-table soal-options-table">
-            <tr><td style="padding: 2px 0 3px 0;">A. ${opts.A || '-'}</td></tr>
-            <tr><td style="padding: 2px 0 3px 0;">B. ${opts.B || '-'}</td></tr>
-            <tr><td style="padding: 2px 0 3px 0;">C. ${opts.C || '-'}</td></tr>
-            ${hasD ? `<tr><td style="padding: 2px 0 3px 0;">D. ${opts.D || '-'}</td></tr>` : ''}
+            <tr><td style="padding: 2px 0 3px 0;">A. ${optA}</td></tr>
+            <tr><td style="padding: 2px 0 3px 0;">B. ${optB}</td></tr>
+            <tr><td style="padding: 2px 0 3px 0;">C. ${optC}</td></tr>
+            ${hasD ? `<tr><td style="padding: 2px 0 3px 0;">D. ${optD}</td></tr>` : ''}
           </table>`;
       }
 
@@ -2648,7 +2665,7 @@ function renderResult(data, formData, packageOptions = {}) {
     `;
 
     if (isianType === 'Menjodohkan') {
-      const rightCol = [...data.isian.data].map(q => q.kunci).sort(() => Math.random() - 0.5);
+      const { rightCol } = buildMenjodohkanRightColumn(data.isian.data);
       htmlSoal += `<table class="layout-table soal-item-row" style="margin-bottom:14px; width:100%">`;
       data.isian.data.forEach((q, i) => {
         const optionLetter = String.fromCharCode(65 + i); // A, B, C...
@@ -2658,7 +2675,7 @@ function renderResult(data, formData, packageOptions = {}) {
             <td style="width:40%; padding:4px 10px 4px 0; text-align:justify; vertical-align:top;">${formatSoalText(q.soal)}</td>
             <td style="width:25%; text-align:center; vertical-align:top; padding:4px 0;">....................</td>
             <td style="width:5%; font-weight:bold; text-align:right; vertical-align:top; padding:4px 4px 4px 0;">${optionLetter}.</td>
-            <td style="width:30%; padding:4px 0 4px 10px; vertical-align:top;">${rightCol[i]}</td>
+            <td style="width:30%; padding:4px 0 4px 10px; vertical-align:top;">${escapeHtml(rightCol[i] || '-')}</td>
           </tr>
         `;
       });
@@ -2713,7 +2730,7 @@ function renderResult(data, formData, packageOptions = {}) {
         cw.placements.forEach(p => {
           let qData = data.isian.data[p.originalIndex];
           if (qData) {
-            const stmt = `${p.number}. ${qData.soal.replace(/^(Mendatar:|Menurun:)\s*/i, '').trim()}`;
+            const stmt = `${p.number}. ${escapeHtml(qData.soal.replace(/^(Mendatar:|Menurun:)\s*/i, '').trim())}`;
             const imageHtml = renderQuestionImage(qData, 'isian', p.originalIndex);
             if (p.direction === 'H') mendatar.push({ num: p.number, text: stmt, imageHtml });
             else menurun.push({ num: p.number, text: stmt, imageHtml });
@@ -2823,7 +2840,7 @@ function renderResult(data, formData, packageOptions = {}) {
       for (let r = 0; r < rows; r++) {
         const idx = (r * 5) + c;
         if (data.pg[idx]) {
-          htmlKunci += `<div style="margin-bottom:2px"><b>${data.pg[idx].no}.</b> &nbsp;${data.pg[idx].kunci}</div>`;
+          htmlKunci += `<div style="margin-bottom:2px"><b>${data.pg[idx].no}.</b> &nbsp;${escapeHtml(data.pg[idx].kunci || '-')}</div>`;
         }
       }
       htmlKunci += `</td>`;
@@ -2833,13 +2850,25 @@ function renderResult(data, formData, packageOptions = {}) {
 
   if (data.isian && data.isian.data && data.isian.data.length > 0) {
     const kunciIsianType = data.isian.type || formData.isianType || 'Standard';
-    const kunciIsianTitle = kunciIsianType === 'Crossword' ? 'II. KUNCI JAWABAN TEKA-TEKI SILANG' : 'II. KUNCI JAWABAN ISIAN SINGKAT';
+    const kunciIsianTitle = kunciIsianType === 'Crossword'
+      ? 'II. KUNCI JAWABAN TEKA-TEKI SILANG'
+      : kunciIsianType === 'Menjodohkan'
+        ? 'II. KUNCI JAWABAN MENJODOHKAN'
+        : 'II. KUNCI JAWABAN ISIAN SINGKAT';
     htmlKunci += `<h4>${kunciIsianTitle}</h4>`;
     htmlKunci += `<table class="main-table" style="margin-bottom:15px;">`;
     htmlKunci += `<tr style="background:#f0f0f0"><th>No</th><th>Kunci Jawaban</th></tr>`;
-    const sortedIsianKunci = [...data.isian.data].sort((a, b) => (a.no || 0) - (b.no || 0));
-    sortedIsianKunci.forEach(q => {
-      htmlKunci += `<tr><td style="text-align:center">${q.no}</td><td>${q.kunci}</td></tr>`;
+    const menjodohkanMap = kunciIsianType === 'Menjodohkan'
+      ? buildMenjodohkanRightColumn(data.isian.data).letterByOriginalIndex
+      : null;
+    const sortedIsianKunci = data.isian.data
+      .map((q, origIdx) => ({ q, origIdx }))
+      .sort((a, b) => (a.q.no || 0) - (b.q.no || 0));
+    sortedIsianKunci.forEach(({ q, origIdx }) => {
+      const answerLabel = menjodohkanMap && menjodohkanMap[origIdx]
+        ? `${menjodohkanMap[origIdx]} (${q.kunci || '-'})`
+        : (q.kunci || '-');
+      htmlKunci += `<tr><td style="text-align:center">${q.no}</td><td>${escapeHtml(answerLabel)}</td></tr>`;
     });
     htmlKunci += `</table>`;
   }
@@ -2851,11 +2880,11 @@ function renderResult(data, formData, packageOptions = {}) {
     data.uraian.forEach(q => {
       let rubrikHtml = '';
       if (q.rubrik_skor && typeof q.rubrik_skor === 'object') {
-        rubrikHtml = Object.entries(q.rubrik_skor).map(([k, v]) => `- ${k}: ${v}`).join('<br>');
+        rubrikHtml = Object.entries(q.rubrik_skor).map(([k, v]) => `- ${escapeHtml(k)}: ${escapeHtml(v)}`).join('<br>');
       }
       htmlKunci += `<tr>
                 <td style="text-align:center">${q.no}</td>
-                <td><b>Jawaban:</b><br>${q.kunci}<br><br><b>Rubrik:</b><br>${rubrikHtml || '-'}</td>
+                <td><b>Jawaban:</b><br>${escapeHtml(q.kunci || '-')}<br><br><b>Rubrik:</b><br>${rubrikHtml || '-'}</td>
                 <td style="text-align:center; vertical-align:middle; font-weight:bold;">TBD</td>
                </tr>`;
     });

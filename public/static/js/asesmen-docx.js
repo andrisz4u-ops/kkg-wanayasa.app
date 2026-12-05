@@ -19,6 +19,7 @@ import {
   preflightAssessmentImages,
   validatePreparedAssessmentImages,
 } from './assessment-image-preflight.js';
+import { buildMenjodohkanRightColumn } from './menjodohkan-order.js';
 
 const FONT_LATIN  = 'Times New Roman';
 const FONT_SUNDA  = 'Noto Sans Sundanese';
@@ -1104,8 +1105,9 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
 
   // â”€â”€ I. PILIHAN GANDA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (data.pg && data.pg.length > 0) {
+    const pgHasOptD = data.pg.some(q => q.opsi && q.opsi.D && String(q.opsi.D).trim() !== '' && q.opsi.D !== '-');
     children.push(makePara('I. PILIHAN GANDA', { bold: true, size: 22, spaceBefore: 6, spaceAfter: 4 }));
-    children.push(makePara('Berilah tanda silang (X) pada huruf A, B, C, atau D pada jawaban yang paling benar!',
+    children.push(makePara(`Berilah tanda silang (X) pada huruf ${pgHasOptD ? 'A, B, C, atau D' : 'A, B, atau C'} pada jawaban yang paling benar!`,
       { italics: true, size: 19, spaceAfter: 6 }));
 
     // Pre-fetch dan rasterisasi seluruh gambar PG secara paralel agar ekspor Word sangat cepat (< 500ms)
@@ -1148,7 +1150,7 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
     children.push(makePara(isianDesc, { italics: true, size: 19, spaceAfter: 6 }));
 
     if (isianType === 'Menjodohkan') {
-      const rightCol = [...data.isian.data].map(q => q.kunci).sort(() => Math.random() - 0.5);
+      const { rightCol } = buildMenjodohkanRightColumn(data.isian.data);
       data.isian.data.forEach((q, i) => {
         children.push(new Table({
           width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1375,10 +1377,18 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
 
   if (data.isian && data.isian.data && data.isian.data.length > 0) {
     const isianType = data.isian.type || 'Standard';
-    const kunciIsianTitle = isianType === 'Crossword' ? 'II. KUNCI TEKA-TEKI SILANG' : 'II. KUNCI ISIAN';
+    const kunciIsianTitle = isianType === 'Crossword'
+      ? 'II. KUNCI TEKA-TEKI SILANG'
+      : isianType === 'Menjodohkan'
+        ? 'II. KUNCI MENJODOHKAN'
+        : 'II. KUNCI ISIAN';
     children.push(makePara(kunciIsianTitle, { bold: true, size: 22, spaceAfter: 4 }));
+    const menjodohkanMap = isianType === 'Menjodohkan'
+      ? buildMenjodohkanRightColumn(data.isian.data).letterByOriginalIndex
+      : null;
+    const isianWithIdx = data.isian.data.map((q, origIdx) => ({ q, origIdx }));
     // Sort by number for crossword (placement numbers may differ from data order)
-    const sortedIsian = [...data.isian.data].sort((a, b) => (a.no || 0) - (b.no || 0));
+    isianWithIdx.sort((a, b) => (a.q.no || 0) - (b.q.no || 0));
     children.push(new Table({
       width: { size: 70, type: WidthType.PERCENTAGE },
       borders: LINE_BORDERS,
@@ -1387,10 +1397,15 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
           makeCell(makePara('No', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 15, type: WidthType.PERCENTAGE } }),
           makeCell(makePara('Kunci Jawaban', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' } }),
         ]}),
-        ...sortedIsian.map(q => new TableRow({ children: [
-          makeCell(makePara(String(q.no), { size: 20, align: AlignmentType.CENTER }), { borders: true }),
-          makeCell(makeParaRaw(makeRuns(q.kunci, { size: 20 })), { borders: true }),
-        ]})),
+        ...isianWithIdx.map(({ q, origIdx }) => {
+          const answerText = menjodohkanMap && menjodohkanMap[origIdx]
+            ? `${menjodohkanMap[origIdx]} (${q.kunci || '-'})`
+            : (q.kunci || '-');
+          return new TableRow({ children: [
+            makeCell(makePara(String(q.no), { size: 20, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(answerText, { size: 20 })), { borders: true }),
+          ]});
+        }),
       ],
     }));
     children.push(makePara('', { spaceAfter: 6 }));

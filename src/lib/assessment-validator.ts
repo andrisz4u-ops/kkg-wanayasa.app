@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Assessment Quality Gate & AI Verifier Engine
  * Standar Penulisan Soal Puspendik Kemendikbudristek & BSKAP No. 046 Tahun 2025
  * 
@@ -406,11 +406,12 @@ export function buildAuditPrompt(
         topik: string;
         jenjangKelas: string;
         semester?: string;
-    }
+    },
+    startIndex = 0
 ): string {
     const itemsFormatted = items.map((q, idx) => ({
-        index: idx,
-        no: q.no || (idx + 1),
+        index: startIndex + idx,
+        no: q.no || (startIndex + idx + 1),
         bentuk: q.bentuk || 'Pilihan Ganda',
         soal: q.soal,
         opsi: q.opsi || null,
@@ -669,31 +670,48 @@ export async function runAssessmentQualityGate(
     }
 
     // Tier 2: AI Pedagogical Verifier & Critic (LLM-as-a-Judge)
-    let verifications: any[] = [];
+    // Chunk per 15 PG items so 20-50 question packages never exceed output token limits.
+    const verifications: any[] = [];
     let verifierModel = options?.preferredSlug || 'ai-verifier';
+    const VERIFIER_CHUNK_SIZE = 15;
+    const verifierScores: number[] = [];
 
-    try {
-        if (options?.onProgress) {
-            await options.onProgress('AI Verifikator sedang menguji kebenaran kunci jawaban & homogenitas distraktor...', 90);
+    if (options?.onProgress) {
+        await options.onProgress('AI Verifikator sedang menguji kebenaran kunci jawaban & homogenitas distraktor...', 90);
+    }
+
+    for (let offset = 0; offset < preHealedPG.length; offset += VERIFIER_CHUNK_SIZE) {
+        const chunk = preHealedPG.slice(offset, offset + VERIFIER_CHUNK_SIZE);
+        try {
+            const auditPrompt = buildAuditPrompt(chunk, context, offset);
+            const auditResult = await ai.generateJSON(auditPrompt, options?.preferredSlug);
+
+            if (auditResult?._ai_meta?.model) {
+                verifierModel = `${auditResult._ai_meta.provider || ''} (${auditResult._ai_meta.model})`.trim();
+            }
+
+            if (auditResult?.verifications && Array.isArray(auditResult.verifications)) {
+                const rawVerifications = auditResult.verifications;
+                const usesRelativeChunkIndices = offset > 0
+                    && rawVerifications.length > 0
+                    && rawVerifications.every((v: any) => typeof v?.index === 'number' && v.index >= 0 && v.index < chunk.length);
+                const normalizedVerifications = usesRelativeChunkIndices
+                    ? rawVerifications.map((v: any) => ({ ...v, index: v.index + offset }))
+                    : rawVerifications;
+                verifications.push(...normalizedVerifications);
+            }
+
+            if (typeof auditResult?.summary?.overall_quality_score === 'number') {
+                verifierScores.push(Math.min(100, Math.max(0, auditResult.summary.overall_quality_score)));
+            }
+        } catch (auditErr: any) {
+            console.warn('[QualityGate] AI Verifier call failed or timed out, gracefully using Heuristics Tier:', auditErr.message);
+            // Graceful degradation: tetap lolos dengan hasil Tier 1 untuk chunk ini
         }
+    }
 
-        const auditPrompt = buildAuditPrompt(preHealedPG, context);
-        const auditResult = await ai.generateJSON(auditPrompt, options?.preferredSlug);
-
-        if (auditResult?._ai_meta?.model) {
-            verifierModel = `${auditResult._ai_meta.provider || ''} (${auditResult._ai_meta.model})`.trim();
-        }
-
-        if (auditResult?.verifications && Array.isArray(auditResult.verifications)) {
-            verifications = auditResult.verifications;
-        }
-
-        if (auditResult?.summary?.overall_quality_score) {
-            auditSummary.overall_quality_score = Math.min(100, Math.max(0, auditResult.summary.overall_quality_score));
-        }
-    } catch (auditErr: any) {
-        console.warn('[QualityGate] AI Verifier call failed or timed out, gracefully using Heuristics Tier:', auditErr.message);
-        // Graceful degradation: tetap lolos dengan hasil Tier 1
+    if (verifierScores.length > 0) {
+        auditSummary.overall_quality_score = Math.round(verifierScores.reduce((a, b) => a + b, 0) / verifierScores.length);
     }
 
     // Tier 3: Apply Repairs and Merge
@@ -740,14 +758,14 @@ export async function runAssessmentQualityGate(
 
     // Update summary
     // Count each question once, even when heuristic cleanup and verifier repairs both apply.
+    const droppedNos = new Set(gateDropped.map(d => d.no));
     auditSummary.repaired_count = healedItems.filter((item: any) => (item?.audit?.repaired_fields || []).length > 0).length;
-    auditSummary.passed_count = healedItems.filter((item: any) => item.audit?.status === 'verified').length;
-    auditSummary.flagged_count = healedItems.filter((item: any) => item.audit?.status === 'flagged').length;
+    auditSummary.passed_count = healedItems.filter((item: any) => item.audit?.status === 'verified' && !droppedNos.has(item?.no)).length;
+    auditSummary.flagged_count = healedItems.filter((item: any) => item.audit?.status === 'flagged' || droppedNos.has(item?.no)).length;
     auditSummary.overall_quality_score = totalItems
         ? Math.round(healedItems.reduce((total: number, item: any) => total + (item.audit?.quality_score || 0), 0) / totalItems)
         : 0;
     auditSummary.verifier_model = verifierModel;
-    auditSummary.flagged_count += gateDropped.length;
     finalData._audit = auditSummary;
 
     return { finalData, summary: auditSummary };

@@ -726,9 +726,32 @@ Organ pencernaan yang ditunjuk oleh huruf X berfungsi untuk menghasilkan enzim .
     });
 
     describe('Image Proxy Endpoint (/proxy-image)', () => {
+        const authEnv = {
+            DB: {
+                prepare: () => ({
+                    bind: () => ({
+                        first: async () => ({
+                            id: 1,
+                            nama: 'Guru Uji',
+                            email: 'guru@test.local',
+                            role: 'guru',
+                            is_approved: 1,
+                        }),
+                    }),
+                }),
+            },
+        } as any;
+        const authInit = { headers: { Authorization: 'Bearer valid-test-session' } };
+
+        it('should reject unauthenticated requests with 401', async () => {
+            const kisiRoute = (await import('../src/routes/kisi')).default;
+            const res = await kisiRoute.request('/proxy-image?url=https://upload.wikimedia.org/test.png');
+            expect(res.status).toBe(401);
+        });
+
         it('should reject request without url parameter with 400', async () => {
             const kisiRoute = (await import('../src/routes/kisi')).default;
-            const res = await kisiRoute.request('/proxy-image');
+            const res = await kisiRoute.request('/proxy-image', authInit, authEnv);
             expect(res.status).toBe(400);
             const data = await readApiRecord(res);
             expect(stringField(recordField(data, 'error'), 'message')).toContain('url wajib disertakan');
@@ -736,22 +759,73 @@ Organ pencernaan yang ditunjuk oleh huruf X berfungsi untuk menghasilkan enzim .
 
         it('should reject non-http/https protocol with 400', async () => {
             const kisiRoute = (await import('../src/routes/kisi')).default;
-            const res = await kisiRoute.request('/proxy-image?url=ftp://example.com/image.png');
+            const res = await kisiRoute.request('/proxy-image?url=ftp://example.com/image.png', authInit, authEnv);
             expect(res.status).toBe(400);
             const data = await readApiRecord(res);
             expect(stringField(recordField(data, 'error'), 'message')).toContain('tidak didukung');
         });
 
-        it('should reject SSRF attempts to localhost or internal IP with 403', async () => {
+        it('should reject SSRF attempts to localhost, private IPv4, cloud metadata, or IPv6 loopback with 403', async () => {
             const kisiRoute = (await import('../src/routes/kisi')).default;
-            const localRes = await kisiRoute.request('/proxy-image?url=http://localhost:8787/secret');
-            expect(localRes.status).toBe(403);
+            const blockedUrls = [
+                'http://localhost:8787/secret',
+                'http://127.0.0.1:8787/secret',
+                'http://192.168.1.1/admin',
+                'http://172.20.0.5/internal',
+                'http://169.254.169.254/latest/meta-data/',
+                'http://[::1]:8080/secret',
+                'http://[fe80::1]/secret',
+                'http://[fe90::1]/secret',
+            ];
+            for (const url of blockedUrls) {
+                const res = await kisiRoute.request(`/proxy-image?url=${encodeURIComponent(url)}`, authInit, authEnv);
+                expect(res.status).toBe(403);
+            }
+        });
 
-            const ipRes = await kisiRoute.request('/proxy-image?url=http://127.0.0.1:8787/secret');
-            expect(ipRes.status).toBe(403);
+        it('should block redirects, non-raster MIME types, and oversize responses, and allow valid PNG', async () => {
+            const kisiRoute = (await import('../src/routes/kisi')).default;
+            try {
+                vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 302, headers: { Location: 'http://169.254.169.254/' } })));
+                const redirectRes = await kisiRoute.request('/proxy-image?url=https://example.com/redir.png', authInit, authEnv);
+                expect(redirectRes.status).toBe(403);
 
-            const privateRes = await kisiRoute.request('/proxy-image?url=http://192.168.1.1/admin');
-            expect(privateRes.status).toBe(403);
+                vi.stubGlobal('fetch', vi.fn(async () => new Response('<html><script>alert(1)</script></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })));
+                const htmlRes = await kisiRoute.request('/proxy-image?url=https://example.com/xss.png', authInit, authEnv);
+                expect(htmlRes.status).toBe(415);
+
+                vi.stubGlobal('fetch', vi.fn(async () => new Response('<svg></svg>', { status: 200, headers: { 'Content-Type': 'image/svg+xml' } })));
+                const svgRes = await kisiRoute.request('/proxy-image?url=https://example.com/bad.svg', authInit, authEnv);
+                expect(svgRes.status).toBe(415);
+
+                vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(10), { status: 200, headers: { 'Content-Type': 'image/png', 'Content-Length': String(6 * 1024 * 1024) } })));
+                const bigRes = await kisiRoute.request('/proxy-image?url=https://example.com/big.png', authInit, authEnv);
+                expect(bigRes.status).toBe(413);
+
+                // Chunked response without Content-Length exceeding 5 MiB must abort stream with 413
+                let cancelled = false;
+                const bigStream = new ReadableStream<Uint8Array>({
+                    pull(controller) {
+                        controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+                    },
+                    cancel() {
+                        cancelled = true;
+                    },
+                });
+                vi.stubGlobal('fetch', vi.fn(async () => new Response(bigStream, { status: 200, headers: { 'Content-Type': 'image/png' } })));
+                const chunkedBigRes = await kisiRoute.request('/proxy-image?url=https://example.com/chunked-big.png', authInit, authEnv);
+                expect(chunkedBigRes.status).toBe(413);
+                expect(cancelled).toBe(true);
+
+                vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png; charset=binary' } })));
+                const okRes = await kisiRoute.request('/proxy-image?url=https://example.com/ok.png', authInit, authEnv);
+                expect(okRes.status).toBe(200);
+                expect(okRes.headers.get('Content-Type')).toBe('image/png');
+                expect(okRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+                expect(okRes.headers.get('Cache-Control')).toBe('private, max-age=86400');
+            } finally {
+                vi.unstubAllGlobals();
+            }
         });
     });
 describe('Visual Quota Allocation & Split Contract (10 PG -> 1 SVG + 1 Photo)', () => {

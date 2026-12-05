@@ -288,9 +288,9 @@ function cleanPromptDebris(text) {
   if (!text) return '';
   let s = String(text);
 
-  // 1. Hapus tag kurung siku prompt: [gambar: ...], [visual_stimulus: ...], [diagram: ...], dsb.
-  s = s.replace(/\[(?:visual_stimulus|stimulus|visual|gambar|foto|diagram|ilustrasi|deskripsi|keterangan)[^\]]*\]\s*:?\s*/gi, '');
-  s = s.replace(/\[[^\]]*\]\s*:?\s*/g, '');
+  // 1. Hapus tag kurung siku prompt: [gambar: ...], [image: ...], [visual_stimulus: ...], [diagram: ...], dsb.
+  // Pertahankan kurung siku konten sah seperti interval matematika [0, 5], rumpang [...], atau kata kerja [go].
+  s = s.replace(/\[(?:visual_stimulus|stimulus|visual|gambar|foto|diagram|ilustrasi|deskripsi|keterangan|bagan|tabel|grafik|ikon|svg|catatan|instruksi|prompt|image|picture|photo|figure|illustration|chart|graph)[^\]]*\]\s*:?\s*/gi, '');
 
   // 2. Hapus blok visual_stimulus { ... } (dengan balanced brace counting untuk mendukung nested object/array)
   let safetyCounter = 0;

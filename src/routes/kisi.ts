@@ -157,8 +157,52 @@ kisi.post('/visual-render', async (c) => {
     }
 });
 
+const PROXY_IMAGE_ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const PROXY_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+export function isBlockedProxyHost(rawHostname: string): boolean {
+    const hostname = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+    if (!hostname) return true;
+    if (
+        hostname === 'localhost' ||
+        hostname.endsWith('.localhost') ||
+        hostname.endsWith('.local') ||
+        hostname.endsWith('.internal')
+    ) {
+        return true;
+    }
+
+    // IPv6 loopback, unspecified, link-local (fe80::/10), unique local, IPv4-mapped
+    if (hostname.includes(':')) {
+        if (
+            hostname === '::1' ||
+            hostname === '::' ||
+            /^fe[89ab][0-9a-f]:/.test(hostname) ||
+            hostname.startsWith('fc') ||
+            hostname.startsWith('fd') ||
+            hostname.startsWith('::ffff:')
+        ) {
+            return true;
+        }
+        return false;
+    }
+
+    // IPv4 private, loopback, link-local / cloud metadata, CGNAT, 0.0.0.0/8
+    const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+        const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+        if (a === 0 || a === 10 || a === 127) return true;
+        if (a === 169 && b === 254) return true;
+        if (a === 192 && b === 168) return true;
+        if (a === 172 && b >= 16 && b <= 31) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true;
+    }
+
+    return false;
+}
+
 // Endpoint proxy image untuk bypass CORS pada ekspor DOCX / Client-side rendering (misal Vultr Serverless Inference)
-kisi.get('/proxy-image', async (c) => {
+kisi.get('/proxy-image', requireSession, async (c) => {
     const targetUrl = c.req.query('url');
     if (!targetUrl) {
         return Errors.badRequest(c, 'Parameter url wajib disertakan');
@@ -170,41 +214,85 @@ kisi.get('/proxy-image', async (c) => {
             return Errors.badRequest(c, 'Protokol URL tidak didukung');
         }
 
-        // Cegah SSRF ke jaringan internal / private
-        const hostname = parsed.hostname.toLowerCase();
-        if (
-            hostname === 'localhost' ||
-            hostname === '127.0.0.1' ||
-            hostname === '0.0.0.0' ||
-            hostname.startsWith('192.168.') ||
-            hostname.startsWith('10.') ||
-            hostname.startsWith('172.16.') ||
-            hostname.endsWith('.local')
-        ) {
+        // Cegah SSRF ke jaringan internal / private / metadata cloud
+        if (isBlockedProxyHost(parsed.hostname)) {
             return Errors.forbidden(c, 'Akses ke sumber daya internal dilarang');
         }
 
-        const resp = await fetch(targetUrl, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'
-            },
-            signal: AbortSignal.timeout(15000)
-        });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        let resp: Response;
+        try {
+            resp = await fetch(parsed.toString(), {
+                headers: {
+                    'User-Agent': 'RuangKKG/2.0 (education)',
+                    'Accept': 'image/png,image/jpeg,image/webp,image/gif;q=0.9'
+                },
+                redirect: 'manual',
+                signal: controller.signal
+            });
+        } finally {
+            clearTimeout(timer);
+        }
+
+        if (resp.status >= 300 && resp.status < 400) {
+            return Errors.forbidden(c, 'Redirect pada proxy gambar tidak diizinkan');
+        }
 
         if (!resp.ok) {
             return c.text(`Gagal mengunduh gambar dari sumber eksternal (status: ${resp.status})`, 502);
         }
 
-        const contentType = resp.headers.get('content-type') || 'image/jpeg';
-        const body = await resp.arrayBuffer();
+        const rawContentType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!PROXY_IMAGE_ALLOWED_TYPES.has(rawContentType)) {
+            return c.json({ success: false, error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Tipe konten gambar tidak didukung' } }, 415);
+        }
 
-        return new Response(body, {
+        const declaredLength = Number(resp.headers.get('content-length') || '0');
+        if (Number.isFinite(declaredLength) && declaredLength > PROXY_IMAGE_MAX_BYTES) {
+            return c.json({ success: false, error: { code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran gambar melebihi batas maksimal 5 MiB' } }, 413);
+        }
+
+        let bodyBytes: Uint8Array;
+        if (resp.body && typeof resp.body.getReader === 'function') {
+            const reader = resp.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let totalBytes = 0;
+            try {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (!value) continue;
+                    totalBytes += value.byteLength;
+                    if (totalBytes > PROXY_IMAGE_MAX_BYTES) {
+                        await reader.cancel().catch(() => {});
+                        return c.json({ success: false, error: { code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran gambar melebihi batas maksimal 5 MiB' } }, 413);
+                    }
+                    chunks.push(value);
+                }
+            } finally {
+                reader.releaseLock();
+            }
+            bodyBytes = new Uint8Array(totalBytes);
+            let offset = 0;
+            for (const chunk of chunks) {
+                bodyBytes.set(chunk, offset);
+                offset += chunk.byteLength;
+            }
+        } else {
+            const buf = await resp.arrayBuffer();
+            if (buf.byteLength > PROXY_IMAGE_MAX_BYTES) {
+                return c.json({ success: false, error: { code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran gambar melebihi batas maksimal 5 MiB' } }, 413);
+            }
+            bodyBytes = new Uint8Array(buf);
+        }
+
+        return new Response(bodyBytes, {
             status: 200,
             headers: {
-                'Content-Type': contentType,
-                'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400, immutable',
-                'Access-Control-Allow-Origin': '*'
+                'Content-Type': rawContentType,
+                'X-Content-Type-Options': 'nosniff',
+                'Cache-Control': 'private, max-age=86400'
             }
         });
     } catch (err: any) {
@@ -293,9 +381,9 @@ export const cleanPromptDebris = (text: string): string => {
     if (!text) return '';
     let s = String(text);
 
-    // 1. Hapus tag kurung siku prompt: [gambar: ...], [visual_stimulus: ...], [diagram: ...], dsb.
-    s = s.replace(/\[(?:visual_stimulus|stimulus|visual|gambar|foto|diagram|ilustrasi|deskripsi|keterangan|bagan)[^\]]*\]\s*:?\s*/gi, '');
-    s = s.replace(/\[[^\]]*\]\s*:?\s*/g, '');
+    // 1. Hapus tag kurung siku prompt: [gambar: ...], [image: ...], [visual_stimulus: ...], [diagram: ...], dsb.
+    // Pertahankan kurung siku konten sah seperti interval matematika [0, 5], rumpang [...], atau kata kerja [go].
+    s = s.replace(/\[(?:visual_stimulus|stimulus|visual|gambar|foto|diagram|ilustrasi|deskripsi|keterangan|bagan|tabel|grafik|ikon|svg|catatan|instruksi|prompt|image|picture|photo|figure|illustration|chart|graph)[^\]]*\]\s*:?\s*/gi, '');
 
     // 1b. Hapus tag kurung biasa yang berisi deskripsi gambar buatan AI:
     // Contoh: "(Gambar dengan pola: Merah, Kuning, ...)" atau "(Gambar komputer dengan panah menunjuk CPU)"
@@ -1710,17 +1798,28 @@ export async function refillMissingPG(finalData: any, options: {
             const accepted = finalData.pg.length;
             const candidates = uniquePGQuestions([...finalData.pg, ...result.pg]).slice(accepted, accepted + count);
             if (!candidates.length) continue;
-            const draft = structuredClone(finalData);
-            draft.pg.push(...await normalize(candidates));
-            draft.pg = uniquePGQuestions(draft.pg).slice(0, requested);
-            draft.pg.forEach((q: any, index: number) => { q.no = index + 1; });
-            delete draft._qualityGateDropped;
-            await verify(draft);
+            const normalizedCandidates = await normalize(candidates);
+            normalizedCandidates.forEach((q: any, index: number) => { q.no = accepted + index + 1; });
+            const deltaDraft: any = { pg: normalizedCandidates };
+            await verify(deltaDraft);
             signal?.throwIfAborted();
-            draft.pg = uniquePGQuestions(draft.pg || []).slice(0, requested);
-            Object.assign(finalData, draft);
+            const verifiedAdditions = Array.isArray(deltaDraft.pg) ? deltaDraft.pg : [];
+            finalData.pg = uniquePGQuestions([...finalData.pg, ...verifiedAdditions]).slice(0, requested);
             // A successful replacement supersedes earlier rejected candidates.
-            if (!draft._qualityGateDropped) delete finalData._qualityGateDropped;
+            if (deltaDraft._qualityGateDropped?.length) {
+                finalData._qualityGateDropped = deltaDraft._qualityGateDropped;
+            } else {
+                delete finalData._qualityGateDropped;
+            }
+            if (finalData._audit && finalData.pg.length > 0) {
+                finalData._audit.total_reviewed = finalData.pg.length;
+                finalData._audit.passed_count = finalData.pg.filter((q: any) => q.audit?.status === 'verified').length;
+                finalData._audit.repaired_count = finalData.pg.filter((q: any) => (q.audit?.repaired_fields || []).length > 0).length;
+                finalData._audit.flagged_count = finalData.pg.filter((q: any) => q.audit?.status === 'flagged').length;
+                finalData._audit.overall_quality_score = Math.round(
+                    finalData.pg.reduce((sum: number, q: any) => sum + (q.audit?.quality_score || 0), 0) / finalData.pg.length
+                );
+            }
             if (result._ai_meta) finalData._meta = result._ai_meta;
         } catch (error) {
             signal?.throwIfAborted();
@@ -1731,8 +1830,9 @@ export async function refillMissingPG(finalData: any, options: {
     finalData.pg.forEach((q: any, index: number) => { q.no = index + 1; });
 }
 
-function pgRefillPrompt(base: string, stems: string[]): string {
-    return `${base}\nPELENGKAP JUMLAH PG: Buat hanya butir baru sebanyak yang diminta, dengan opsi A-D lengkap dan kunci valid. Gunakan teks/tabel mandiri tanpa gambar. Jangan mengulang atau memparafrase pertanyaan yang sudah diterima berikut (data JSON):\n${JSON.stringify(stems)}`;
+export function pgRefillPrompt(base: string, stems: string[], jenjangKelas?: string): string {
+    const optionRange = isEarlyGradeAssessment(jenjangKelas) ? 'A-C' : 'A-D';
+    return `${base}\nPELENGKAP JUMLAH PG: Buat hanya butir baru sebanyak yang diminta, dengan opsi ${optionRange} lengkap dan kunci valid. Gunakan teks/tabel mandiri tanpa gambar. Jangan mengulang atau memparafrase pertanyaan yang sudah diterima berikut (data JSON):\n${JSON.stringify(stems)}`;
 }
 
 // Pipeline 1: Deduplikasi, Image Scoring & Stimulus Enrichment untuk Soal Pilihan Ganda
@@ -1890,19 +1990,37 @@ export async function enrichAndNormalizePG(
         const usedImageUrls = new Set<string>();
         const usedImageIds = new Set<string>();
 
+        const selectedQuestions: any[] = [];
         for (const q of deduped) {
             if (!targetSelected.has(q)) {
                 skipGeneratedQuestionImage(q, 'image_not_selected');
-                continue;
-            }
-
-            if (svgSet.has(q)) {
-                // Slot SVG: Proses visual_stimulus â†’ SVG parametrik. Jika gagal, fallback otomatis ke foto.
-                await resolveQuestionVisualStimulus(q, mataPelajaran, topik, unsplash, usedStimulusSignatures, usedImageUrls, usedImageIds, false);
             } else {
-                // Slot Foto: Butir non-diagram konkret langsung cari foto AI (Vultr) / Wikimedia
-                delete q.visual_stimulus;
-                await resolveQuestionVisualStimulus(q, mataPelajaran, topik, unsplash, usedStimulusSignatures, usedImageUrls, usedImageIds, true);
+                selectedQuestions.push(q);
+            }
+        }
+
+        const IMAGE_CONCURRENCY = 3;
+        for (let i = 0; i < selectedQuestions.length; i += IMAGE_CONCURRENCY) {
+            const batch = selectedQuestions.slice(i, i + IMAGE_CONCURRENCY);
+            await Promise.allSettled(batch.map(async (q) => {
+                if (svgSet.has(q)) {
+                    // Slot SVG: Proses visual_stimulus -> SVG parametrik. Jika gagal, fallback otomatis ke foto.
+                    await resolveQuestionVisualStimulus(q, mataPelajaran, topik, unsplash, usedStimulusSignatures, usedImageUrls, usedImageIds, false);
+                } else {
+                    // Slot Foto: Butir non-diagram konkret langsung cari foto AI (Vultr) / Wikimedia
+                    delete q.visual_stimulus;
+                    await resolveQuestionVisualStimulus(q, mataPelajaran, topik, unsplash, usedStimulusSignatures, usedImageUrls, usedImageIds, true);
+                }
+            }));
+
+            // Jika ada bentrokan foto duplikat akibat fetch paralel, retry berurutan 1x dengan usedImageUrls terbaru
+            for (const q of batch) {
+                if (!svgSet.has(q) && q.imageUnavailable && q.imageUnavailableReason === 'duplicate_image_rejected') {
+                    delete q.imageUnavailable;
+                    delete q.imageUnavailableReason;
+                    delete q.visual_stimulus;
+                    await resolveQuestionVisualStimulus(q, mataPelajaran, topik, unsplash, usedStimulusSignatures, usedImageUrls, usedImageIds, true);
+                }
             }
         }
 
@@ -2155,7 +2273,7 @@ kisi.post('/generate', requireSession, async (c) => {
         await refillMissingPG(finalData, {
             requested: totalPG,
             signal: c.req.raw.signal,
-            generate: (count, startNo, stems) => ai.generateJSON(pgRefillPrompt(buildPrompt('pg', startNo, count, 0, false), stems), preferredSlug),
+            generate: (count, startNo, stems) => ai.generateJSON(pgRefillPrompt(buildPrompt('pg', startNo, count, 0, false), stems, jenjangKelas), preferredSlug),
             normalize: items => enrichAndNormalizePG(items, { mataPelajaran, topik, isGambarEnabled: false, unsplash: null, exactImageCount: 0 }),
             verify: draft => runAssessmentQualityGate(ai, draft, { mataPelajaran, topik, jenjangKelas, semester }, { preferredSlug }),
         });
@@ -2415,7 +2533,7 @@ kisi.post('/generate-stream', async (c) => {
                     signal: job.signal,
                     generate: async (count, startNo, stems) => {
                         await stream.writeSSE({ event: 'step', data: JSON.stringify({ step: 4, totalSteps: 6, title: 'Melengkapi PG', message: `Melengkapi ${count} butir PG unik setelah pemeriksaan mutu...`, percent: 88 }) });
-                        return ai.generateJSONStream(pgRefillPrompt(buildPrompt('pg', startNo, count, 0, false), stems), preferredSlug, onToken);
+                        return ai.generateJSONStream(pgRefillPrompt(buildPrompt('pg', startNo, count, 0, false), stems, jenjangKelas), preferredSlug, onToken);
                     },
                     normalize: items => enrichAndNormalizePG(items, { mataPelajaran, topik, isGambarEnabled: false, unsplash: null, exactImageCount: 0 }),
                     verify: draft => runAssessmentQualityGate(ai, draft, { mataPelajaran, topik, jenjangKelas, semester }, { preferredSlug }),

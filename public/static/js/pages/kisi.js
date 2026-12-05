@@ -2928,33 +2928,41 @@ function renderResult(data, formData, packageOptions = {}) {
         <div><b>Total:</b> ${totalItems} Soal</div>
       </div>
 
-      <!-- Tabel Matriks 8 Kolom Standar Dinas Pendidikan -->
-      <table class="main-table" style="width:100%; border-collapse:collapse; font-size:9pt; line-height:1.35; border:1.5px solid #334155; margin-bottom:20px;">
+      <!-- Tabel Matriks 9 Kolom Standar Dinas Pendidikan -->
+      <table class="main-table" style="width:100%; border-collapse:collapse; font-size:8.5pt; line-height:1.35; border:1.5px solid #334155; margin-bottom:20px;">
         <thead style="background:#f1f5f9; text-align:center;">
           <tr style="border-bottom:1.5px solid #334155;">
             <th style="border:1px solid #475569; padding:6px 4px; width:4%;">No</th>
-            <th style="border:1px solid #475569; padding:6px 8px; width:22%;">Capaian Pembelajaran (CP)</th>
-            <th style="border:1px solid #475569; padding:6px 8px; width:15%;">Materi Pokok</th>
-            <th style="border:1px solid #475569; padding:6px 8px; width:25%;">Indikator Soal</th>
-            <th style="border:1px solid #475569; padding:6px 4px; width:7%;">Level</th>
-            <th style="border:1px solid #475569; padding:6px 4px; width:9%;">Bentuk</th>
+            <th style="border:1px solid #475569; padding:6px 7px; width:20%;">Elemen &amp; Capaian Pembelajaran (CP)</th>
+            <th style="border:1px solid #475569; padding:6px 7px; width:17%;">Tujuan Pembelajaran (TP)</th>
+            <th style="border:1px solid #475569; padding:6px 7px; width:12%;">Materi Pokok</th>
+            <th style="border:1px solid #475569; padding:6px 7px; width:20%;">Indikator Soal</th>
+            <th style="border:1px solid #475569; padding:6px 4px; width:6%;">Level</th>
+            <th style="border:1px solid #475569; padding:6px 4px; width:7%;">Bentuk</th>
             <th style="border:1px solid #475569; padding:6px 4px; width:6%;">No.Soal</th>
-            <th style="border:1px solid #475569; padding:6px 6px; width:12%;">Kunci</th>
+            <th style="border:1px solid #475569; padding:6px 5px; width:8%;">Kunci</th>
           </tr>
         </thead>
         <tbody>
-          ${allItems.map((item, idx) => `
+          ${allItems.map((item, idx) => {
+            const elemenText = String(item.elemen || '').trim();
+            const cpCellHtml = elemenText
+              ? `<div style="font-weight:700; color:#0f172a; margin-bottom:3px;">Elemen: ${escapeHtml(elemenText)}</div><div>${escapeHtml(item.cp || '-')}</div>`
+              : escapeHtml(item.cp || '-');
+            return `
             <tr style="border-bottom:1px solid #cbd5e1; page-break-inside:avoid; break-inside:avoid;">
               <td style="border:1px solid #475569; padding:5px 4px; text-align:center; font-weight:600;">${idx + 1}</td>
-              <td style="border:1px solid #475569; padding:5px 8px; text-align:justify;">${escapeHtml(item.cp || '-')}</td>
-              <td style="border:1px solid #475569; padding:5px 8px;">${escapeHtml(item.materi || '-')}</td>
-              <td style="border:1px solid #475569; padding:5px 8px; text-align:justify;">${escapeHtml(item.indikator || '-')}</td>
+              <td style="border:1px solid #475569; padding:5px 7px; text-align:justify;">${cpCellHtml}</td>
+              <td style="border:1px solid #475569; padding:5px 7px; text-align:justify;">${escapeHtml(item.tp || '-')}</td>
+              <td style="border:1px solid #475569; padding:5px 7px;">${escapeHtml(item.materi || '-')}</td>
+              <td style="border:1px solid #475569; padding:5px 7px; text-align:justify;">${escapeHtml(item.indikator || '-')}</td>
               <td style="border:1px solid #475569; padding:5px 4px; text-align:center;">${renderLevelBadge(item.level)}</td>
-              <td style="border:1px solid #475569; padding:5px 4px; text-align:center; font-size:8.5pt;">${escapeHtml(item.bentuk || 'PG')}</td>
+              <td style="border:1px solid #475569; padding:5px 4px; text-align:center; font-size:8pt;">${escapeHtml(item.bentuk || 'PG')}</td>
               <td style="border:1px solid #475569; padding:5px 4px; text-align:center; font-weight:bold;">${item.no}</td>
-              <td style="border:1px solid #475569; padding:5px 6px; text-align:center; font-weight:600;">${escapeHtml(item.kunci || '-')}</td>
+              <td style="border:1px solid #475569; padding:5px 5px; text-align:center; font-weight:600;">${escapeHtml(item.kunci || '-')}</td>
             </tr>
-          `).join('')}
+          `;
+          }).join('')}
         </tbody>
       </table>
 
@@ -3196,8 +3204,16 @@ function openSoalEditor(type, index, data, formData) {
           </div>
         </div>
         <div style="margin-bottom:8px;">
+          <label style="font-size:10.5px;">Elemen CP</label>
+          <input type="text" id="edit-elemen" value="${escapeHtml(q.elemen || '')}" placeholder="Contoh: Bilangan / Aljabar / Membaca dan Memirsa" style="margin-bottom:0; font-size:12px;">
+        </div>
+        <div style="margin-bottom:8px;">
           <label style="font-size:10.5px;">Capaian Pembelajaran (CP)</label>
           <textarea id="edit-cp" rows="2" style="margin-bottom:0; font-size:12px; min-height:55px;">${escapeHtml(q.cp || '')}</textarea>
+        </div>
+        <div style="margin-bottom:8px;">
+          <label style="font-size:10.5px;">Tujuan Pembelajaran (TP)</label>
+          <textarea id="edit-tp" rows="2" style="margin-bottom:0; font-size:12px; min-height:55px;">${escapeHtml(q.tp || '')}</textarea>
         </div>
         <div>
           <label style="font-size:10.5px;">Indikator Soal</label>
@@ -3325,12 +3341,16 @@ function openSoalEditor(type, index, data, formData) {
     q.soal = cleanPromptDebris(newSoal);
 
     // Update kisi-kisi attributes
+    const newElemen = overlay.querySelector('#edit-elemen')?.value.trim();
     const newCP = overlay.querySelector('#edit-cp')?.value.trim();
+    const newTP = overlay.querySelector('#edit-tp')?.value.trim();
     const newMateri = overlay.querySelector('#edit-materi')?.value.trim();
     const newIndikator = overlay.querySelector('#edit-indikator')?.value.trim();
     const newLevel = overlay.querySelector('#edit-level')?.value;
 
+    if (newElemen !== undefined) q.elemen = newElemen;
     if (newCP) q.cp = newCP;
+    if (newTP !== undefined) q.tp = newTP;
     if (newMateri) q.materi = newMateri;
     if (newIndikator) q.indikator = newIndikator;
     if (newLevel) q.level = newLevel;

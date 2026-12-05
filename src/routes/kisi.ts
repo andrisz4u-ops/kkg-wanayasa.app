@@ -1078,7 +1078,9 @@ export const buildAssessmentPrompt = (params: {
     if (isPG) {
         jsonStructure = `"pg": [ {
             "no": ${startNo},
+            "elemen": "Nama Elemen CP yang sesuai dengan butir soal ini (contoh: Bilangan / Aljabar / Membaca dan Memirsa)",
             "cp": "Rumusan Capaian Pembelajaran terkait butir soal ini",
+            "tp": "Rumusan Tujuan Pembelajaran (TP) spesifik yang diturunkan dari CP untuk butir soal ini",
             "materi": "Materi / Sub-topik spesifik butir soal ini",
             "indikator": "Indikator Soal baku (contoh: Disajikan wacana/stimulus ..., murid dapat ...)",
             "level": "L1/L2/L3 (Pilih salah satu sesuai standar Puspendik)",
@@ -1098,7 +1100,9 @@ export const buildAssessmentPrompt = (params: {
             "type": "${isianType || 'Standard'}",
             "data": [ {
                 "no": ${totalPrevPG + 1},
+                "elemen": "Nama Elemen CP yang sesuai dengan butir soal ini",
                 "cp": "Rumusan Capaian Pembelajaran terkait butir soal ini",
+                "tp": "Rumusan Tujuan Pembelajaran (TP) spesifik yang diturunkan dari CP untuk butir soal ini",
                 "materi": "Materi / Sub-topik spesifik butir soal ini",
                 "indikator": "Indikator Soal baku (Disajikan ..., murid dapat ...)",
                 "level": "L1/L2/L3",
@@ -1112,7 +1116,9 @@ export const buildAssessmentPrompt = (params: {
             const uraianStartNo = totalPrevPG + (totalIsian || 0) + 1;
             parts.push(`"uraian": [ {
                 "no": ${uraianStartNo},
+                "elemen": "Nama Elemen CP yang sesuai dengan butir soal ini",
                 "cp": "Rumusan Capaian Pembelajaran terkait butir soal ini",
+                "tp": "Rumusan Tujuan Pembelajaran (TP) spesifik yang diturunkan dari CP untuk butir soal ini",
                 "materi": "Materi / Sub-topik spesifik butir soal ini",
                 "indikator": "Indikator Soal baku (Disajikan stimulus kasus/data ..., murid dapat menganalisis/merancang ...)",
                 "level": "L3",
@@ -1220,6 +1226,7 @@ export const buildAssessmentPrompt = (params: {
         II. ATURAN WAJIB KISI-KISI & PENYUSUNAN SOAL:
         1. CP (Capaian Pembelajaran): ${resolvedCP ? `Gunakan teks dari ${curriculumAttribution || 'sumber belum ditentukan'} sebagai konteks, tanpa menganggapnya telah diverifikasi: "${resolvedCP}". Formulasikan rumusan CP yang spesifik dan relevan untuk butir-butir soal bertopik "${topik}".` : 'Tidak ada teks CP sumber yang tersedia; jangan mengklaim rumusan CP sebagai kutipan atau verifikasi resmi.'}
         1a. Elemen CP: ${resolvedElements ? `Gunakan elemen berikut dari ${elementsAttribution || 'sumber belum ditentukan'} sebagai konteks, tanpa menganggapnya telah diverifikasi: ${resolvedElements}` : 'Tidak ada teks elemen CP sumber yang tersedia.'}
+        1b. WAJIB ELEMEN & TUJUAN PEMBELAJARAN (TP): Setiap butir soal (PG, Isian, maupun Uraian) WAJIB mengisi field "elemen" (nama elemen CP yang paling relevan, ringkas 1-4 kata) dan field "tp" (rumusan Tujuan Pembelajaran spesifik yang diturunkan dari CP dengan kata kerja operasional terukur, gunakan kata 'murid', dilarang 'peserta didik').
         2. LINGKUP MATERI: ${topik}
         3. PROPORSI TARGET LEVEL: ${hotsRatio || '30:40:30'} (L1 : L2 : L3). Terapkan secara presisi!
         4. TUGAS: ${taskDesc}
@@ -2564,7 +2571,9 @@ OUTPUT FORMAT WAJIB (JSON MURNI TANPA MARKDOWN):
       "no": ${it.no},
       "bentuk": "Pilihan Ganda",
       "level": "${it.level || 'L2'}",
+      "elemen": "Nama Elemen CP yang relevan...",
       "cp": "${capaianPembelajaran || topik}",
+      "tp": "Rumusan Tujuan Pembelajaran (TP) spesifik...",
       "materi": "${it.materi || topik}",
       "indikator": "Rumusan indikator soal...",
       "soal": "Teks pertanyaan naskah soal...",
@@ -2577,7 +2586,9 @@ OUTPUT FORMAT WAJIB (JSON MURNI TANPA MARKDOWN):
       "no": ${it.no},
       "bentuk": "${it.type === 'isian' ? 'Isian Singkat' : 'Uraian'}",
       "level": "${it.level || 'L2'}",
+      "elemen": "Nama Elemen CP yang relevan...",
       "cp": "${capaianPembelajaran || topik}",
+      "tp": "Rumusan Tujuan Pembelajaran (TP) spesifik...",
       "materi": "${it.materi || topik}",
       "indikator": "Rumusan indikator soal...",
       "soal": "Teks pertanyaan...",

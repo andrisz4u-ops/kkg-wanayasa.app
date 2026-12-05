@@ -1506,7 +1506,7 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
   }));
   children.push(makePara('', { spaceAfter: 8 }));
 
-  // Tabel 8 Kolom Kisi-Kisi
+  // Tabel 9 Kolom Kisi-Kisi
   children.push(new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: LINE_BORDERS,
@@ -1514,28 +1514,37 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
       new TableRow({
         tableHeader: true,
         children: [
-          makeCell(makePara('No', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 4, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Capaian Pembelajaran (CP)', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 22, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Materi Pokok', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 15, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Indikator Soal', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 26, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Level', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 8, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Bentuk', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 9, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('No.Soal', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Kunci', { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 10, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('No', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 4, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Elemen & Capaian Pembelajaran (CP)', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Tujuan Pembelajaran (TP)', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 17, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Materi Pokok', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 12, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Indikator Soal', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Level', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Bentuk', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 7, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('No.Soal', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Kunci', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 8, type: WidthType.PERCENTAGE } }),
         ],
       }),
       ...allItems.map((item, idx) => {
         const lvl = String(item.level || 'L1').toUpperCase();
+        const elemenText = String(item.elemen || '').trim();
+        const cpCellContent = elemenText
+          ? [
+              makeParaRaw(makeRuns(`Elemen: ${elemenText}`, { bold: true, size: 16 }), { spaceAfter: 2 }),
+              makeParaRaw(makeRuns(item.cp || '-', { size: 16 })),
+            ]
+          : makeParaRaw(makeRuns(item.cp || '-', { size: 16 }));
         return new TableRow({
           children: [
-            makeCell(makePara(String(idx + 1), { size: 18, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.cp || '-', { size: 18 })), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.materi || '-', { size: 18 })), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.indikator || '-', { size: 18 })), { borders: true }),
-            makeCell(makePara(lvl, { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makePara(item.bentuk || 'PG', { size: 18, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makePara(String(item.no), { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.kunci || '-', { bold: true, size: 18 }), { align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makePara(String(idx + 1), { size: 16, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(cpCellContent, { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.tp || '-', { size: 16 })), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.materi || '-', { size: 16 })), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.indikator || '-', { size: 16 })), { borders: true }),
+            makeCell(makePara(lvl, { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makePara(item.bentuk || 'PG', { size: 16, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makePara(String(item.no), { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.kunci || '-', { bold: true, size: 16 }), { align: AlignmentType.CENTER }), { borders: true }),
           ],
         });
       }),

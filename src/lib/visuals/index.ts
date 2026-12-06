@@ -16,4 +16,8 @@ export * from './measurement';
 export * from './detector';
 export * from './catalog';
 export * from './svg-primitives';
+export * from './sd-fase-a';
+export * from './sd-math-anbk';
+export * from './sd-ipas-tematik';
+export * from './sd-literasi-koding';
 

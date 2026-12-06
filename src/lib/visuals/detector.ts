@@ -1623,7 +1623,7 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
   // Rule 137: kubus
   {
     id: 'kubus',
-    match: (text, stemText, mapel) => text.includes('kubus') && (text.includes('rusuk') || text.includes('sisi') || text.includes('volume') || text.includes('luas permukaan')),
+    match: (text, stemText, mapel) => text.includes('kubus') && !text.includes('kubus satuan') && !text.includes('susunan kubus') && !text.includes('tampak depan') && (text.includes('rusuk') || text.includes('sisi') || text.includes('volume') || text.includes('luas permukaan')),
     extract: (text, stemText, mapel) => {
       const sMatch = stemText.match(/(?:rusuk|sisi)\D*(\d+)/i) || stemText.match(/s\s*=\s*(\d+)/i);
     const s = sMatch ? parseInt(sMatch[1]) : 10;
@@ -1817,29 +1817,95 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     }
   },
 
-  // Rule 148: pecahan_lingkaran
+  // Rule 148: Smart Fraction Sub-Type Router (perbandingan, operasi, persegi, pita, garis bilangan, desimal/persen, lingkaran)
   {
     id: 'pecahan_lingkaran',
     match: (text, stemText, mapel) => text.includes('pecahan') || text.includes('diarsir') || text.includes('arsiran'),
     extract: (text, stemText, mapel) => {
-      const mixedMatch = text.match(/(\d+)\s+(\d+)\s*\/\s*(\d+)/);
-    if (mixedMatch) {
-      const u = parseInt(mixedMatch[1]);
-      const k = parseInt(mixedMatch[2]);
-      const n = parseInt(mixedMatch[3]);
-      if (u >= 1 && u <= 3 && n > 1 && n <= 12) {
-        return { type: 'pecahan_lingkaran', params: { pembagi: n, diarsir: k, utuh: u } };
+      const s = stemText || text;
+      const allFracs: Array<[number, number]> = [];
+      for (const m of s.matchAll(/(\d+)\s*\/\s*(\d+)/g)) {
+        const num = parseInt(m[1], 10);
+        const den = parseInt(m[2], 10);
+        if (den >= 2 && den <= 12 && num >= 1 && num <= den) {
+          allFracs.push([num, den]);
+        }
       }
-    }
-    const fracMatch = text.match(/(\d+)\s*\/\s*(\d+)/);
-    if (fracMatch) {
-      const k = parseInt(fracMatch[1]);
-      const n = parseInt(fracMatch[2]);
-      if (n > 1 && n <= 12) {
-        return { type: 'pecahan_lingkaran', params: { pembagi: n, diarsir: k } };
+
+      // 1. Perbandingan dua pecahan (mis. "perbandingan pecahan 3/4 dan 5/8", "lebih besar", "<", ">")
+      const isCompare = /perbandingan|bandingkan|lebih besar|lebih kecil|urutan|urutkan|[<>]/.test(s);
+      if (isCompare && allFracs.length >= 2) {
+        const [p1, q1] = allFracs[0];
+        const [p2, q2] = allFracs[1];
+        return {
+          type: 'perbandingan_pecahan',
+          params: { pembilang1: p1, penyebut1: q1, pembilang2: p2, penyebut2: q2, bentuk: s.includes('lingkaran') ? 'lingkaran' : 'batang', label: '?' }
+        };
       }
-    }
-    return null;
+
+      // 2. Operasi penjumlahan / pengurangan dua pecahan (mis. "2/3 + 3/4", "ditambahkan")
+      const hasPlus = /\+|ditambah|jumlah/.test(s);
+      const hasMinus = /\s[-−]\s|dikurang|selisih|sisa/.test(s);
+      if ((hasPlus || hasMinus) && allFracs.length >= 2) {
+        const [p1, q1] = allFracs[0];
+        const [p2, q2] = allFracs[1];
+        return {
+          type: 'operasi_pecahan_visual',
+          params: { pembilang1: p1, penyebut1: q1, pembilang2: p2, penyebut2: q2, operasi: hasMinus && !hasPlus ? '-' : '+', label: 'X' }
+        };
+      }
+
+      // Biarkan grid_matriks_100 (Rule 188) menangani petak 10x10 / 100 kotak desimal-persen
+      if (/grid\s*100|matriks\s*100|100\s*(?:kotak|petak)|10\s*[x×]\s*10/.test(s)) {
+        return null;
+      }
+
+      // 3. Pecahan pada persegi / kotak / petak / grid / batang cokelat
+      if (/persegi|kotak|petak|grid|cokelat/.test(s) && !s.includes('lingkaran')) {
+        if (allFracs.length >= 1) {
+          const [k, n] = allFracs[0];
+          return { type: 'pecahan_persegi', params: { totalKotak: n, diarsir: k } };
+        }
+        return { type: 'pecahan_persegi', params: { kolom: 4, baris: 2, diarsir: 3 } };
+      }
+
+      // 4. Garis bilangan pecahan
+      if (s.includes('garis bilangan')) {
+        const [k, n] = allFracs[0] || [3, 4];
+        return { type: 'garis_bilangan_pecahan', params: { penyebut: n, target: k } };
+      }
+
+      // 5. Pita pecahan senilai
+      if (s.includes('pita pecahan') || (s.includes('senilai') && !s.includes('lingkaran') && !s.includes('desimal') && !s.includes('persen'))) {
+        return { type: 'pita_pecahan', params: { label: 'X' } };
+      }
+
+      // 6. Konversi pecahan ke desimal / persen (tanpa minta gambar lingkaran)
+      if ((s.includes('desimal') || s.includes('persen') || s.includes('%')) && !s.includes('lingkaran') && !s.includes('diarsir')) {
+        return { type: 'pecahan_desimal_persen_senilai', params: { label: 'X' } };
+      }
+
+      // 7. Pecahan campuran (utuh + pecahan biasa) -> pecahan_lingkaran
+      const mixedMatch = s.match(/(\d+)\s+(\d+)\s*\/\s*(\d+)/) || text.match(/(\d+)\s+(\d+)\s*\/\s*(\d+)/);
+      if (mixedMatch) {
+        const u = parseInt(mixedMatch[1], 10);
+        const k = parseInt(mixedMatch[2], 10);
+        const n = parseInt(mixedMatch[3], 10);
+        if (u >= 1 && u <= 3 && n > 1 && n <= 12) {
+          return { type: 'pecahan_lingkaran', params: { pembagi: n, diarsir: k, utuh: u } };
+        }
+      }
+
+      // 8. Pecahan tunggal -> pecahan_lingkaran
+      const fracMatch = s.match(/(\d+)\s*\/\s*(\d+)/) || text.match(/(\d+)\s*\/\s*(\d+)/);
+      if (fracMatch) {
+        const k = parseInt(fracMatch[1], 10);
+        const n = parseInt(fracMatch[2], 10);
+        if (n > 1 && n <= 12) {
+          return { type: 'pecahan_lingkaran', params: { pembagi: n, diarsir: k } };
+        }
+      }
+      return null;
     }
   },
 
@@ -2987,6 +3053,210 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     match: (text) => text.includes('pola gambar') || text.includes('barisan pola') || text.includes('pola noktah') || text.includes('pola lingkaran'),
     extract: () => ({ type: 'pola_gambar', params: { counts: [1, 3, 5, 7], targetSuku: 4, label: 'X' } })
   },
+
+  // =========================================================================
+  // KURIKULUM MERDEKA SD EXCLUSIVES (40 DETECTION RULES — FASE A, B, C)
+  // =========================================================================
+  {
+    id: 'ten_frame',
+    match: (text) => text.includes('ten frame') || text.includes('ten-frame') || text.includes('bingkai sepuluh'),
+    extract: () => ({ type: 'ten_frame', params: { jumlah: 13, tambah: 0, label: 'X' } })
+  },
+  {
+    id: 'number_bond',
+    match: (text) => text.includes('ikatan bilangan') || text.includes('number bond') || text.includes('pasangan bilangan'),
+    extract: () => ({ type: 'number_bond', params: { total: 15, bagianA: 8, target: 'bagianB', label: 'X' } })
+  },
+  {
+    id: 'banding_benda',
+    match: (text) => text.includes('bandingkan banyak benda') || (text.includes('kotak a') && text.includes('kotak b') && (text.includes('lebih banyak') || text.includes('lebih sedikit'))),
+    extract: () => ({ type: 'banding_benda', params: { kiri: 7, kanan: 5, benda: 'bintang', label: 'X' } })
+  },
+  {
+    id: 'operasi_bersusun',
+    match: (text) => text.includes('penjumlahan bersusun') || text.includes('pengurangan bersusun') || text.includes('hitung bersusun ke bawah'),
+    extract: (text) => ({ type: 'operasi_bersusun', params: { a: 47, b: 28, operasi: text.includes('pengurangan') ? '-' : '+', label: 'X' } })
+  },
+  {
+    id: 'kelompok_perkalian',
+    match: (text) => text.includes('penjumlahan berulang') || (text.includes('kalimat perkalian') && (text.includes('wadah') || text.includes('kelompok'))),
+    extract: () => ({ type: 'kelompok_perkalian', params: { kelompok: 4, isi: 3, label: 'X' } })
+  },
+  {
+    id: 'pola_berulang_sd',
+    match: (text) => text.includes('pola bangun berulang') || (text.includes('pola') && (text.includes('abab') || text.includes('aabb'))),
+    extract: () => ({ type: 'pola_berulang_sd', params: { tipe: 'ABC', label: 'X' } })
+  },
+  {
+    id: 'ukur_tidak_baku',
+    match: (text) => text.includes('satuan tidak baku') && (text.includes('klip') || text.includes('jengkal') || text.includes('panjang')),
+    extract: () => ({ type: 'ukur_tidak_baku', params: { jumlah: 5, satuan: 'klip kertas', benda: 'Pensil', label: 'X' } })
+  },
+  {
+    id: 'timbangan_tidak_baku',
+    match: (text) => text.includes('berat tidak baku') || (text.includes('timbangan') && text.includes('semangka') && text.includes('apel')),
+    extract: () => ({ type: 'timbangan_tidak_baku', params: { jumlahKanan: 4, bendaKiri: '1 Semangka', bendaKanan: 'Apel', kondisi: 'seimbang' } })
+  },
+  {
+    id: 'kalender_bulan',
+    match: (text) => text.includes('kalender bulan') || (text.includes('kalender') && (text.includes('hari') || text.includes('minggu') || text.includes('tanggal'))),
+    extract: () => ({ type: 'kalender_bulan', params: { bulan: 'Oktober 2026', mulaiHari: 3, jumlahHari: 31, sorot: 14, label: 'X' } })
+  },
+  {
+    id: 'selisih_waktu_jam',
+    match: (text) => (text.includes('waktu mulai') && text.includes('waktu selesai')) || text.includes('lama waktu kegiatan'),
+    extract: () => ({ type: 'selisih_waktu_jam', params: { jamMulai: 7, menitMulai: 15, jamSelesai: 8, menitSelesai: 45 } })
+  },
+  {
+    id: 'kubus_satuan',
+    match: (text) => text.includes('kubus satuan') || text.includes('susunan kubus'),
+    extract: () => ({ type: 'kubus_satuan', params: { p: 4, l: 3, t: 2, label: 'X' } })
+  },
+  {
+    id: 'proyeksi_kubus_sd',
+    match: (text) => (text.includes('tampak depan') && text.includes('tampak atas')) || text.includes('visualisasi spasial bangun kubus'),
+    extract: () => ({ type: 'proyeksi_kubus_sd', params: { target: 'atas', label: 'X' } })
+  },
+  {
+    id: 'luas_petak_satuan',
+    match: (text) => text.includes('petak satuan') || text.includes('persegi satuan') || text.includes('kertas berpetak'),
+    extract: () => ({ type: 'luas_petak_satuan', params: { panjang: 5, lebar: 3, label: 'X' } })
+  },
+  {
+    id: 'pembagian_porogapit',
+    match: (text) => text.includes('porogapit') || text.includes('pembagian bersusun'),
+    extract: () => ({ type: 'pembagian_porogapit', params: { dibagi: 84, pembagi: 4, label: 'X' } })
+  },
+  {
+    id: 'perkalian_bersusun',
+    match: (text) => text.includes('perkalian bersusun'),
+    extract: () => ({ type: 'perkalian_bersusun', params: { a: 24, b: 13, label: 'X' } })
+  },
+  {
+    id: 'skala_peluang_sd',
+    match: (text) => text.includes('skala peluang') || (text.includes('tidak mungkin') && text.includes('sangat mungkin') && text.includes('pasti')),
+    extract: () => ({ type: 'skala_peluang_sd', params: { merah: 7, biru: 2, kuning: 1, label: 'X' } })
+  },
+  {
+    id: 'pita_rasio',
+    match: (text) => text.includes('pita rasio') || text.includes('diagram pita') || text.includes('tape diagram'),
+    extract: () => ({ type: 'pita_rasio', params: { labelA: 'Merah', labelB: 'Biru', rasioA: 3, rasioB: 5, label: 'X' } })
+  },
+  {
+    id: 'segitiga_jkw_vdw',
+    match: (text) => text.includes('segitiga jkw') || text.includes('rumus jkw') || text.includes('segitiga debit') || (text.includes('jarak') && text.includes('kecepatan') && text.includes('segitiga')),
+    extract: (text) => ({ type: 'segitiga_jkw_vdw', params: { mode: text.includes('debit') ? 'vdw' : 'jkw', target: 'kanan', label: 'X' } })
+  },
+  {
+    id: 'denah_rute_sd',
+    match: (text) => text.includes('denah rute') || text.includes('denah lingkungan sekolah') || (text.includes('denah') && text.includes('jl.')),
+    extract: () => ({ type: 'denah_rute_sd', params: { target: 'sekolah', label: 'X' } })
+  },
+  {
+    id: 'daftar_harga_kantin',
+    match: (text) => text.includes('daftar harga kantin') || text.includes('daftar harga koperasi') || (text.includes('harga satuan') && text.includes('kembalian')),
+    extract: () => ({ type: 'daftar_harga_kantin', params: { judul: 'Daftar Harga Koperasi Sekolah' } })
+  },
+  {
+    id: 'jenis_sudut_sd',
+    match: (text) => text.includes('jenis sudut') || (text.includes('sudut lancip') && text.includes('sudut tumpul')),
+    extract: () => ({ type: 'jenis_sudut_sd', params: { target: 'tumpul', label: 'X' } })
+  },
+  {
+    id: 'operasi_pecahan_visual',
+    match: (text) => text.includes('operasi pecahan') || (text.includes('penjumlahan pecahan') && text.includes('batang')),
+    extract: () => ({ type: 'operasi_pecahan_visual', params: { penyebut: 6, pembilang1: 2, pembilang2: 3, operasi: '+', label: 'X' } })
+  },
+  {
+    id: 'bagian_tumbuhan_sd',
+    match: (text) => text.includes('bagian tubuh tumbuhan') || text.includes('bagian tumbuhan makro'),
+    extract: () => ({ type: 'bagian_tumbuhan_sd', params: { pointer: 'daun', label: 'X' } })
+  },
+  {
+    id: 'fotosintesis_sd',
+    match: (text) => text.includes('fotosintesis') && !text.includes('palisade') && !text.includes('siklus karbon'),
+    extract: () => ({ type: 'fotosintesis_sd', params: { pointer: 'oksigen', label: 'X' } })
+  },
+  {
+    id: 'tulang_daun_akar',
+    match: (text) => text.includes('tulang daun') || (text.includes('menyirip') && text.includes('menjari')),
+    extract: () => ({ type: 'tulang_daun_akar', params: { target: 'menjari', label: 'X' } })
+  },
+  {
+    id: 'herbivora_karnivora_omnivora',
+    match: (text) => (text.includes('herbivora') && text.includes('karnivora')) || text.includes('pengelompokan hewan berdasarkan makanan'),
+    extract: () => ({ type: 'herbivora_karnivora_omnivora', params: { target: 'karnivora', label: 'X' } })
+  },
+  {
+    id: 'daur_hidup_tanpa_metamorfosis',
+    match: (text) => text.includes('tanpa metamorfosis') || text.includes('daur hidup ayam') || text.includes('daur hidup kucing'),
+    extract: (text) => ({ type: 'daur_hidup_tanpa_metamorfosis', params: { hewan: text.includes('kucing') ? 'kucing' : 'ayam', pointer: 'tahap2', label: 'X' } })
+  },
+  {
+    id: 'pilah_sampah_sd',
+    match: (text) => text.includes('pilah sampah') || text.includes('pemilahan sampah') || (text.includes('organik') && text.includes('anorganik') && text.includes('b3')),
+    extract: () => ({ type: 'pilah_sampah_sd', params: { target: 'anorganik', label: 'X' } })
+  },
+  {
+    id: 'prakiraan_cuaca_sd',
+    match: (text) => text.includes('prakiraan cuaca') || text.includes('simbol cuaca'),
+    extract: () => ({ type: 'prakiraan_cuaca_sd', params: { targetHari: 'Rabu', label: 'X' } })
+  },
+  {
+    id: 'bagan_sda_sd',
+    match: (text) => text.includes('sumber daya alam') && (text.includes('dapat diperbarui') || text.includes('tidak dapat diperbarui')),
+    extract: () => ({ type: 'bagan_sda_sd', params: { target: 'tidak_diperbarui', label: 'X' } })
+  },
+  {
+    id: 'rotasi_bumi_sd',
+    match: (text) => text.includes('rotasi bumi') && (text.includes('siang') || text.includes('malam')),
+    extract: () => ({ type: 'rotasi_bumi_sd', params: { pointer: 'malam', label: 'X' } })
+  },
+  {
+    id: 'sifat_benda_wujud',
+    match: (text) => text.includes('sifat benda padat') || (text.includes('benda padat') && text.includes('benda cair') && text.includes('gas')),
+    extract: () => ({ type: 'sifat_benda_wujud', params: { target: 'cair', label: 'X' } })
+  },
+  {
+    id: 'denah_kelas_sd',
+    match: (text) => text.includes('denah tempat duduk') || text.includes('denah kelas'),
+    extract: () => ({ type: 'denah_kelas_sd', params: { target: 'B2', label: 'X' } })
+  },
+  {
+    id: 'rambu_sekolah_sd',
+    match: (text) => text.includes('rambu keselamatan sekolah') || text.includes('titik kumpul gempa') || text.includes('jalur evakuasi sekolah'),
+    extract: () => ({ type: 'rambu_sekolah_sd', params: { target: 'evakuasi', label: 'X' } })
+  },
+  {
+    id: 'struktur_kelas_desa',
+    match: (text) => text.includes('struktur organisasi kelas') || text.includes('pengurus kelas') || text.includes('struktur pemerintahan desa'),
+    extract: (text) => ({ type: 'struktur_kelas_desa', params: { mode: text.includes('desa') ? 'desa' : 'kelas', target: 'bendahara', label: 'X' } })
+  },
+  {
+    id: 'poster_pengumuman_sd',
+    match: (text) => text.includes('bagian poster') || text.includes('komponen poster') || (text.includes('poster') && text.includes('kalimat ajakan')),
+    extract: () => ({ type: 'poster_pengumuman_sd', params: { target: 'ajakan', label: 'X' } })
+  },
+  {
+    id: 'koding_panah_sd',
+    match: (text) => text.includes('koding unplugged') || text.includes('peta panah algoritma'),
+    extract: () => ({ type: 'koding_panah_sd', params: { label: 'X' } })
+  },
+  {
+    id: 'dekomposisi_koding_sd',
+    match: (text) => text.includes('dekomposisi') && (text.includes('langkah') || text.includes('koding') || text.includes('komputasional')),
+    extract: () => ({ type: 'dekomposisi_koding_sd', params: { target: 'step3', label: 'X' } })
+  },
+  {
+    id: 'jadwal_piket_sd',
+    match: (text) => text.includes('jadwal piket') || text.includes('tabel piket'),
+    extract: () => ({ type: 'jadwal_piket_sd', params: { targetHari: 'Rabu', label: 'X' } })
+  },
+  {
+    id: 'denah_rumah_english',
+    match: (text) => text.includes('rooms in a house') || (text.includes('living room') && text.includes('kitchen') && text.includes('bedroom')),
+    extract: () => ({ type: 'denah_rumah_english', params: { target: 'kitchen', label: 'X' } })
+  },
 ];
 
 /**
@@ -3002,7 +3272,23 @@ export function reconcileStimulusWithSoalText(
 ): VisualStimulusConfig | null {
   if (!spec || !spec.type) return spec;
   const detected = detectStimulusFromSoalText(soalText, mapel);
-  if (!detected || detected.type !== spec.type) return spec;
+  if (!detected) return spec;
+
+  // Upgrade otomatis: jika AI malas memilih pecahan_lingkaran generik padahal teks soal
+  // jelas menanyakan perbandingan 2 pecahan, operasi 2 pecahan, persegi/grid, garis bilangan, atau desimal/persen
+  const specificFractionTypes = new Set([
+    'perbandingan_pecahan',
+    'operasi_pecahan_visual',
+    'pecahan_persegi',
+    'garis_bilangan_pecahan',
+    'pita_pecahan',
+    'pecahan_desimal_persen_senilai'
+  ]);
+  if (spec.type === 'pecahan_lingkaran' && specificFractionTypes.has(detected.type)) {
+    return detected;
+  }
+
+  if (detected.type !== spec.type) return spec;
 
   const stemNumbers = new Set(
     (String(soalText || '').match(/\d+(?:[.,]\d+)?/g) || []).map(value => Number(value.replace(',', '.'))),

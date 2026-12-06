@@ -298,7 +298,9 @@ describe('Assessment & Kisi-Kisi Matrix Generator Tests', () => {
             expect(ids).toContain('jaring_kubus');
             expect(ids).toContain('jaring_balok');
             expect(ids).toContain('koordinat');
-            expect(ids).toContain('diagram_venn');
+            expect(ids).toContain('kubus_satuan');
+            expect(ids).toContain('ten_frame');
+            expect(ids).toContain('fotosintesis_sd');
             expect(ids).toContain('pictogram');
             expect(ids).toContain('simetri_lipat');
             expect(ids).toContain('bangun_gabungan');
@@ -334,17 +336,17 @@ describe('Assessment & Kisi-Kisi Matrix Generator Tests', () => {
             expect(ids).toContain('lingkaran_warna');
             expect(ids).toContain('struktur_pemda');
             expect(ids).toContain('grid_maze_koding');
-            // Batch 1 templates
+            // Batch 1 & SD Fase A-C curated templates
             expect(ids).toContain('stopwatch_analog');
-            expect(ids).toContain('jangka_sorong');
+            expect(ids).toContain('kalender_bulan');
             expect(ids).toContain('neraca_pasar');
             expect(ids).toContain('tangga_satuan_panjang');
             expect(ids).toContain('jaring_limas_segiempat');
             expect(ids).toContain('blok_dienes');
-            expect(ids).toContain('sempoa_abakus');
+            expect(ids).toContain('number_bond');
             expect(ids).toContain('diagram_batang_ganda');
-            expect(ids).toContain('papan_galton_peluang');
-            // Batch 2 templates
+            expect(ids).toContain('skala_peluang_sd');
+            // Batch 2 & SD IPAS/PPKn curated templates
             expect(ids).toContain('rangka_manusia');
             expect(ids).toContain('sendi_gerak');
             expect(ids).toContain('metamorfosis_katak');
@@ -353,14 +355,14 @@ describe('Assessment & Kisi-Kisi Matrix Generator Tests', () => {
             expect(ids).toContain('baterai_buah');
             expect(ids).toContain('rumah_adat_nusantara');
             expect(ids).toContain('alat_musik_tradisional');
-            expect(ids).toContain('trias_politika');
-            expect(ids).toContain('sudut_berpelurus_berpenyiku');
-            expect(ids).toContain('teorema_pythagoras');
-            expect(ids).toContain('segitiga_pascal');
+            expect(ids).toContain('struktur_kelas_desa');
+            expect(ids).toContain('jenis_sudut_sd');
+            expect(ids).toContain('pita_rasio');
+            expect(ids).toContain('pembagian_porogapit');
             expect(ids).toContain('koding_blok_percabangan');
-            // Batch 3 templates (Target 200 SVG Catalog!)
+            // Batch 3 & SD Koding/Literasi templates (200 100%-SD SVG Catalog!)
             expect(ids).toContain('rantai_makanan_laut');
-            expect(ids).toContain('daur_hidup_kupu_detail');
+            expect(ids).toContain('daur_hidup_tanpa_metamorfosis');
             expect(ids).toContain('bagian_akar_tumbuhan');
             expect(ids).toContain('macam_macam_gaya');
             expect(ids).toContain('pesawat_sederhana_bidang_miring');
@@ -368,9 +370,9 @@ describe('Assessment & Kisi-Kisi Matrix Generator Tests', () => {
             expect(ids).toContain('garis_wallace_weber');
             expect(ids).toContain('candi_dan_peninggalan_sejarah');
             expect(ids).toContain('motif_batik_nusantara');
-            expect(ids).toContain('sudut_luar_segitiga');
+            expect(ids).toContain('proyeksi_kubus_sd');
             expect(ids).toContain('jaring_kerucut');
-            expect(ids).toContain('diagram_alur_logika_gerbang');
+            expect(ids).toContain('perbandingan_pecahan');
             expect(ids).toContain('pecahan_desimal_persen_senilai');
         });
 

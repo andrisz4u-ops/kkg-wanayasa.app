@@ -36,12 +36,16 @@ export type VisualCategory =
   | 'Seni & Budaya (SBdP)'
   | 'Pancasila & Kewarganegaraan';
 
+export type VisualFase = 'A' | 'B' | 'C';
+
 export interface VisualCatalogItem {
   id: string;
   category: VisualCategory;
   name: string;
   description: string;
   sampleParams: Record<string, any>;
+  fase?: VisualFase[];
+  mapel?: string[];
 }
 
 // =========================================================================

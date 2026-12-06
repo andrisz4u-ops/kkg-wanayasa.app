@@ -8,7 +8,7 @@ import { generateCrossword } from '../lib/crossword';
 import { getCookie, getCurrentUser } from '../lib/auth';
 import { recordAIGeneration } from '../lib/telemetry';
 import { getOfficialCP, cpElementsData, getDynamicCP, getDynamicCPElements, getDynamicCPWithSource, getDynamicCPElementsWithSource, getFaseFromKelas } from '../lib/cp-data';
-import { generateVisualStimulus, detectStimulusFromSoalText, reconcileStimulusWithSoalText, getVisualCatalog } from '../lib/visual-engine';
+import { generateVisualStimulus, detectStimulusFromSoalText, reconcileStimulusWithSoalText, getVisualCatalog, formatTopKVisualPromptBlock } from '../lib/visual-engine';
 import { ensureBankSoalTables } from './banksoal';
 import { validate, createAssessmentSchema } from '../lib/validation';
 import { runAssessmentQualityGate, validateQuestionHeuristics, isEarlyGradeAssessment } from '../lib/assessment-validator';
@@ -545,19 +545,21 @@ export const normalizeSoalMarkdown = (text: string): string => {
     return outLines.join('\n');
 };
 
-// Helper: panduan stimulus visual spesifik per rumpun mata pelajaran
-export const getSubjectImagePromptGuideline = (mapel: string): string => {
+// Helper: panduan stimulus visual spesifik per rumpun mata pelajaran + Top-K routing SD (Fase A/B/C & Topik)
+export const getSubjectImagePromptGuideline = (mapel: string, kelas?: string, topik?: string): string => {
+    const topKBlock = (kelas || topik) ? formatTopKVisualPromptBlock(mapel, kelas, topik, 14) : '';
     const m = (mapel || '').toLowerCase();
+    const withTopK = (base: string) => topKBlock ? `${base}${topKBlock}` : base;
     if (m.includes('pancasila') || m.includes('pkn') || m.includes('sejarah') || m.includes('ips')) {
-        return `PANDUAN VISUAL MAPEL ${mapel.toUpperCase()}:
+        return withTopK(`PANDUAN VISUAL MAPEL ${mapel.toUpperCase()}:
           * ATURAN KRITIS MAPEL PENDIDIKAN PANCASILA / PKn:
             - MAYORITAS materi Pancasila bersifat KONSEPTUAL-NORMATIF (nilai, sikap, aturan, hak & kewajiban, musyawarah, gotong royong, toleransi). Soal-soal bertema ini TIDAK MEMERLUKAN stimulus gambar visual â€” cukup gunakan stimulus TEKS/WACANA/KASUS.
             - HANYA gunakan stimulus visual SVG ("visual_stimulus") jika soal SECARA EKSPLISIT menanyakan:
-              1. Identifikasi SIMBOL/LAMBANG fisik Garuda Pancasila â†’ { "type": "perisai_pancasila", "params": { "sila": 1-5, "label": "X" } }
-              2. Struktur PEMERINTAHAN DAERAH (hirarki Gubernur-Bupati-Camat-Lurah-RW-RT) â†’ { "type": "struktur_pemda", "params": { "targetLevel": "kecamatan", "label": "X" } }
-              3. Lembaga TRIAS POLITIKA (DPR-Presiden-MA) â†’ { "type": "trias_politika", "params": { "cabang": "legislatif", "label": "X" } }
-              4. PETA Indonesia & wilayah NKRI â†’ { "type": "peta_indonesia", "params": { "pointer": "sumatra", "label": "X" } }
-              5. Jenis NORMA masyarakat â†’ { "type": "norma_masyarakat", "params": { "jenisNorma": "kesopanan", "label": "X" } }
+              1. Identifikasi SIMBOL/LAMBANG fisik Garuda Pancasila → { "type": "perisai_pancasila", "params": { "sila": 1-5, "label": "X" } }
+              2. Struktur ORGANISASI KELAS / DESA (SD Kls 3-4) → { "type": "struktur_kelas_desa", "params": { "mode": "kelas", "target": "bendahara", "label": "X" } }
+              3. Struktur PEMERINTAHAN DAERAH (hirarki Gubernur-Bupati-Camat-Lurah-RW-RT) → { "type": "struktur_pemda", "params": { "targetLevel": "kecamatan", "label": "X" } }
+              4. PETA Indonesia & wilayah NKRI → { "type": "peta_indonesia", "params": { "pointer": "sumatra", "label": "X" } }
+              5. Jenis NORMA masyarakat → { "type": "norma_masyarakat", "params": { "pointer": "hukum", "label": "X" } }
             - Untuk soal tentang NILAI Pancasila, SIKAP, PERILAKU, HAK & KEWAJIBAN, ATURAN, MUSYAWARAH, GOTONG ROYONG, TOLERANSI, KEBERAGAMAN: DILARANG KERAS menggunakan visual_stimulus! Kosongkan (null).
           * Untuk stimulus Peta Kepulauan Indonesia, VARIASIKAN pulau sasaran (jangan hanya Pulau Jawa!):
             1. Letak geografis / nama pulau: "Pulau yang ditunjuk huruf X adalah ..."
@@ -565,13 +567,13 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
             3. Kekayaan alam: Kepulauan penghasil cengkih & pala (Maluku), Danau Toba (Sumatra), Sungai Kapuas (Kalimantan).
           * Prioritas Foto/Arsip (hanya untuk topik kesejarahan): Tokoh pahlawan nasional, gedung bersejarah, peninggalan candi.
           * "gambar_keyword": Nama tokoh/tempat resmi Bahasa Indonesia (contoh: "Ir. Soekarno", "Candi Borobudur").
-          * "gambar_prompt_en": "historic photograph or official emblem of [topic], clean background, high resolution, authentic national archive style"`;
+          * "gambar_prompt_en": "historic photograph or official emblem of [topic], clean background, high resolution, authentic national archive style"`);
     }
     if (m.includes('sunda') || m.includes('seni') || m.includes('budaya')) {
-        return `PANDUAN VISUAL MAPEL ${mapel.toUpperCase()}:
+        return withTopK(`PANDUAN VISUAL MAPEL ${mapel.toUpperCase()}:
           * Prioritas: Alat musik tradisional (angklung, gamelan, suling), pakaian adat (pangsi, kebaya), rumah adat (Julang Ngapak, Joglo), wayang golek, motif batik Nusantara, karya seni rupa.
           * "gambar_keyword": Nama alat/benda budaya spesifik (contoh: "Angklung", "Wayang Golek", "Pakaian Adat Sunda", "Batik Megamendung").
-          * "gambar_prompt_en": "traditional Indonesian cultural artifact of [topic], museum photography, clean background, authentic detail"`;
+          * "gambar_prompt_en": "traditional Indonesian cultural artifact of [topic], museum photography, clean background, authentic detail"`);
     }
     if (m.includes('agama') || m.includes('budi pekerti')) {
         return `PANDUAN VISUAL MAPEL ${mapel.toUpperCase()}:
@@ -580,7 +582,7 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
           * "gambar_prompt_en": "architecture photograph of [religious place/symbol], respectful and peaceful lighting, clean background"`;
     }
     if (m.includes('matematika')) {
-        return `PANDUAN VISUAL MAPEL MATEMATIKA (100% SVG DINAMIK PARAMETRIK WAJIB):
+        return withTopK(`PANDUAN VISUAL MAPEL MATEMATIKA (100% SVG DINAMIK PARAMETRIK WAJIB):
           * SANGAT PENTING: DILARANG KERAS menggunakan foto generator AI (Z-Image-Turbo / Unsplash) untuk Matematika! Model generator gambar AI tidak memahami sudut, skala, dan label geometri sehingga menghasilkan gambar yang menyesatkan.
           * Seluruh stimulus visual Matematika WAJIB 100% menggunakan parameter "visual_stimulus" agar sistem merender SVG presisi matematis! Field "gambar_prompt_en" dan "gambar_keyword" WAJIB dikosongkan ("").
           * Tipe visual yang didukung pada "visual_stimulus":
@@ -599,8 +601,14 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
             - Segitiga Siku: { "type": "segitiga_siku", "params": { "alas": 6, "tinggi": 8, "miring": 10, "unit": "cm" } }
             - Sudut: { "type": "sudut", "params": { "derajat": 60 } }
             - Busur Derajat: { "type": "busur_derajat", "params": { "derajat": 60, "label": "X" } }
-            - Pecahan Lingkaran: { "type": "pecahan_lingkaran", "params": { "pembagi": 4, "diarsir": 3, "utuh": 0 } }
-            - Pecahan Persegi: { "type": "pecahan_persegi", "params": { "kolom": 4, "baris": 2, "diarsir": 3 } }
+            - Pecahan Lingkaran (Kue/Pizza/Campuran): { "type": "pecahan_lingkaran", "params": { "pembagi": 4, "diarsir": 3, "utuh": 0 } }
+            - Pecahan Persegi (Grid/Kotak Arsiran): { "type": "pecahan_persegi", "params": { "kolom": 4, "baris": 2, "diarsir": 3 } }
+            - Perbandingan 2 Pecahan (<, >, =): { "type": "perbandingan_pecahan", "params": { "pembilang1": 3, "penyebut1": 4, "pembilang2": 5, "penyebut2": 8, "bentuk": "batang", "label": "?" } }
+            - Operasi 2 Pecahan (+/-): { "type": "operasi_pecahan_visual", "params": { "pembilang1": 2, "penyebut1": 3, "pembilang2": 3, "penyebut2": 4, "operasi": "+", "label": "X" } }
+            - Pita Pecahan Senilai: { "type": "pita_pecahan", "params": { "label": "X" } }
+            - Garis Bilangan Pecahan: { "type": "garis_bilangan_pecahan", "params": { "penyebut": 5, "target": 3 } }
+            - Grid 100 Desimal & Persen: { "type": "grid_matriks_100", "params": { "diarsir": 35, "label": "X" } }
+            - Pecahan ↔ Desimal ↔ Persen: { "type": "pecahan_desimal_persen_senilai", "params": { "label": "X" } }
             - Persegi Panjang: { "type": "persegi_panjang", "params": { "p": 12, "l": 8, "unit": "cm" } }
             - Segitiga Sama Sisi: { "type": "segitiga_sama_sisi", "params": { "s": 10, "unit": "cm" } }
             - Segitiga Sama Kaki: { "type": "segitiga_sama_kaki", "params": { "kaki": 10, "alas": 8, "unit": "cm" } }
@@ -615,19 +623,23 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
             - Diagram Garis: { "type": "diagram_garis", "params": { "judul": "Suhu Udara", "labels": ["06.00","12.00","18.00"], "data": [24, 32, 28] } }
             - Diagram Lingkaran (Pie): { "type": "diagram_lingkaran", "params": { "judul": "Data Hobi", "labels": ["Membaca","Olahraga","Musik"], "data": [40, 35, 25] } }
             - Jam Analog: { "type": "jam_analog", "params": { "jam": 7, "menit": 30 } }
+            - Durasi 2 Jam Analog: { "type": "selisih_waktu_jam", "params": { "jamMulai": 7, "menitMulai": 15, "jamSelesai": 8, "menitSelesai": 45 } }
+            - Kalender Bulanan SD: { "type": "kalender_bulan", "params": { "bulan": "Oktober 2026", "sorot": 14, "label": "X" } }
             - Garis Bilangan: { "type": "garis_bilangan", "params": { "min": -5, "max": 5, "titik": [{"x": 2, "label": "P"}] } }
+            - Fase A (Kls 1-2): ten_frame, number_bond, banding_benda, operasi_bersusun, kelompok_perkalian, pola_berulang_sd, ukur_tidak_baku, timbangan_tidak_baku
+            - Fase B-C & ANBK SD: kubus_satuan, proyeksi_kubus_sd, luas_petak_satuan, pembagian_porogapit, perkalian_bersusun, skala_peluang_sd, pita_rasio, segitiga_jkw_vdw, denah_rute_sd, daftar_harga_kantin, jenis_sudut_sd, operasi_pecahan_visual
           * PASTIKAN angka dimensi di visual_stimulus PERSIS SAMA dengan angka di dalam naskah soal!
           * DILARANG KERAS menggunakan jenis diagram/bangun yang sama pada lebih dari 1 butir soal dalam satu paket ujian!
-          * "gambar_keyword": Istilah geometri ringkas`;
+          * "gambar_keyword": Istilah geometri ringkas`);
     }
     if (m.includes('pjok') || m.includes('jasmani') || m.includes('olahraga')) {
-        return `PANDUAN VISUAL MAPEL PJOK:
+        return withTopK(`PANDUAN VISUAL MAPEL PJOK:
           * Prioritas: Peragaan teknik gerak olahraga (passing bawah bola voli, servis bulutangkis, posisi kaki menendang bola, start lari, sikap lilin senam lantai, gerakan renang).
           * "gambar_keyword": Istilah olahraga/gerakan (contoh: "Volleyball underhand pass", "Football kicking technique", "Floor gymnastics posture", "Badminton grip").
-          * "gambar_prompt_en": "2D clean vector illustration demonstrating the physical movement posture of [sport technique], side view, sports education diagram, white background, athletic anatomy"`;
+          * "gambar_prompt_en": "2D clean vector illustration demonstrating the physical movement posture of [sport technique], side view, sports education diagram, white background, athletic anatomy"`);
     }
     if (m.includes('inggris') || m.includes('english')) {
-        return `PANDUAN VISUAL MAPEL BAHASA INGGRIS (ENGLISH FOR YOUNG LEARNERS):
+        return withTopK(`PANDUAN VISUAL MAPEL BAHASA INGGRIS (ENGLISH FOR YOUNG LEARNERS):
           * SANGAT PENTING: Pembelajaran Bahasa Inggris di SD/SMP berorientasi komunikatif dan visual konkret (Flashcards & Situasi Nyata)!
           * Prioritas Topik Bergambar (Wajib menggunakan Z-Image Turbo):
             1. Makanan, Minuman, & Rasa (Foods, Drinks & Tastes):
@@ -637,6 +649,7 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
                - Salty (asin): keripik kentang gurih (crispy salted potato chips), garam (salt shaker).
                - Bitter (pahit): secangkir kopi hitam tanpa gula (cup of hot black coffee), pare (bitter melon).
             2. Jam Analog (Telling Time): "visual_stimulus": { "type": "jam_analog", "params": { "jam": 8, "menit": 15 } }
+            2b. Prepositions of Place / Rooms in a House: { "type": "preposition_place", "params": { "posisi": "on", "label": "X" } } atau { "type": "denah_rumah_english", "params": { "target": "kitchen", "label": "X" } }
             3. Hewan (Animals & Pets): kucing (cat), kelinci (rabbit), gajah (elephant), monyet (monkey), jerapah (giraffe).
             4. Pakaian & Aksesori (Clothes): t-shirt, dress, shoes, hat, jacket, school uniform.
             5. Aktivitas & Hobi (Daily Activities): swimming, cooking, riding a bicycle, reading books, playing football.
@@ -647,36 +660,54 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
             - WAJIB menuliskan deskripsi visual bahasa Inggris yang cerah, jelas, gaya ilustrasi buku ajar 2D berlatar putih bersih (2D educational textbook vector art, clean white background, vibrant colors).
             - Contoh untuk rasa: "clear 2d educational textbook illustration of a fresh yellow lemon sliced in half with sour lemon juice splash, colorful vector art, clean white background, sharp details"
             - Contoh untuk makanan: "clear 2d educational textbook illustration of a sweet strawberry ice cream cone with colorful sprinkles, clean white background, vibrant vector art"
-          * "gambar_keyword": Nama objek/makanan bahasa Inggris yang spesifik (contoh: "lemon sour", "ice cream cone", "spicy chili", "black coffee bitter")`;
+          * "gambar_keyword": Nama objek/makanan bahasa Inggris yang spesifik (contoh: "lemon sour", "ice cream cone", "spicy chili", "black coffee bitter")`);
     }
     if (m.includes('bahasa indonesia')) {
-        return `PANDUAN VISUAL MAPEL BAHASA INDONESIA:
-          * Untuk pertanyaan jam dinding (telling time), gunakan: "visual_stimulus": { "type": "jam_analog", "params": { "jam": 8, "menit": 15 } }
+        return withTopK(`PANDUAN VISUAL MAPEL BAHASA INDONESIA:
+          * Stimulus SVG SD yang tersedia untuk Bahasa Indonesia:
+            - Jam Analog: { "type": "jam_analog", "params": { "jam": 8, "menit": 15 } }
+            - Denah Kelas / Rute: { "type": "denah_kelas_sd", "params": { "target": "B2", "label": "X" } } atau { "type": "denah_rute_sd", "params": { "target": "sekolah", "label": "X" } }
+            - Poster / Pengumuman SD: { "type": "poster_pengumuman_sd", "params": { "target": "ajakan", "label": "X" } }
+            - Tabel Jadwal Piket SD: { "type": "jadwal_piket_sd", "params": { "targetHari": "Rabu", "label": "X" } }
+            - Rambu Lalu Lintas / Keselamatan Sekolah: { "type": "rambu_lalu_lintas", "params": { "kategori": "larangan", "label": "X" } } atau { "type": "rambu_sekolah_sd", "params": { "target": "evakuasi", "label": "X" } }
           * Prioritas: Rambu lalu lintas, denah/peta arah, iklan, poster, atau fasilitas umum.
           * "gambar_keyword": Nama objek/rambu/iklan (contoh: "Rambu Lalu Lintas", "Denah Lokasi", "Iklan Layanan Masyarakat").
-          * "gambar_prompt_en": "clear photograph of [object/sign/poster], isolated on clean white background, educational textbook style"`;
+          * "gambar_prompt_en": "clear photograph of [object/sign/poster], isolated on clean white background, educational textbook style"`);
     }
     if (m.includes('koding') || m.includes('kecerdasan') || m.includes('ai') || m.includes('informatika')) {
-        return `PANDUAN VISUAL MAPEL KODING & AI:
-          * Prioritas: Perangkat keras komputer (CPU processor, Motherboard, Mouse, Keyboard, RAM memory, Monitor), robotika, ikon Scratch visual blocks.
+        return withTopK(`PANDUAN VISUAL MAPEL KODING & AI:
+          * Stimulus SVG Koding SD yang tersedia pada "visual_stimulus":
+            - Koding Unplugged Peta Panah (Fase A-B): { "type": "koding_panah_sd", "params": { "label": "X" } }
+            - Dekomposisi Langkah Harian (Fase B-C): { "type": "dekomposisi_koding_sd", "params": { "target": "step3", "label": "X" } }
+            - Labirin Robot Grid Maze: { "type": "grid_maze_koding", "params": { "label": "X" } }
+            - Flowchart Sederhana: { "type": "flowchart", "params": { "pointer": "kondisi", "label": "X" } }
+            - Blok Scratch Percabangan / Perulangan / Variabel: koding_blok_percabangan, koding_blok_perulangan, koding_variabel_operator
+          * Prioritas Foto/Ikon: Perangkat keras komputer (CPU processor, Motherboard, Mouse, Keyboard, RAM memory, Monitor), robotika, ikon Scratch visual blocks.
           * "gambar_keyword": Nama perangkat/konsep IT (contoh: "Computer CPU processor", "Computer RAM memory", "Educational robot", "Scratch visual blocks").
-          * "gambar_prompt_en": "clean 2D tech icon vector illustration of [hardware component/robot], modern flat design, white background"`;
+          * "gambar_prompt_en": "clean 2D tech icon vector illustration of [hardware component/robot], modern flat design, white background"`);
     }
     if (m.includes('tatanen') || m.includes('tdba') || m.includes('akpk')) {
-        return `PANDUAN VISUAL MAPEL TDBA / LINGKUNGAN HIDUP:
+        return withTopK(`PANDUAN VISUAL MAPEL TDBA / LINGKUNGAN HIDUP:
           * Prioritas: Tanaman pangan (padi, jagung, bayam), sistem hidroponik pipa, pembuatan pupuk kompos, bibit tanaman, kebun sekolah organik.
           * "gambar_keyword": Nama tanaman/metode pertanian (contoh: "Tanaman Bayam", "Hidroponik pipa", "Pupuk Kompos organik", "Kebun Sekolah").
-          * "gambar_prompt_en": "clean botanical photograph of [plant/organic farming method], isolated on white background, sharp agricultural education photo"`;
+          * "gambar_prompt_en": "clean botanical photograph of [plant/organic farming method], isolated on white background, sharp agricultural education photo"`);
     }
-    return `PANDUAN VISUAL MAPEL SAINS / IPAS:
+    return withTopK(`PANDUAN VISUAL MAPEL SAINS / IPAS:
       * SANGAT PENTING: DILARANG KERAS menggunakan jenis gambar/diagram yang sama pada lebih dari 1 butir soal dalam satu paket ujian! Gunakan visual_stimulus diagram berlabel huruf X HANYA pada butir soal yang memang dialokasikan untuk diagram SVG (maksimal 1 butir). Butir-butir soal lainnya WAJIB menggunakan "visual_stimulus": null dan DILARANG menyebutkan "huruf X"!
       * Untuk diagram berlabel tanda huruf [X], gunakan "visual_stimulus":
+        - Bagian Tubuh Tumbuhan Makro SD: { "type": "bagian_tumbuhan_sd", "params": { "pointer": "daun" (atau akar/batang/bunga/buah), "label": "X" } }
+        - Proses Fotosintesis SD: { "type": "fotosintesis_sd", "params": { "pointer": "oksigen" (atau cahaya/co2/air/glukosa), "label": "X" } }
+        - Jenis Tulang Daun SD: { "type": "tulang_daun_akar", "params": { "target": "menjari" (atau menyirip/melengkung/sejajar), "label": "X" } }
+        - Kelompok Hewan (Herbivora/Karnivora/Omnivora): { "type": "herbivora_karnivora_omnivora", "params": { "target": "karnivora", "label": "X" } }
+        - Daur Hidup Tanpa Metamorfosis: { "type": "daur_hidup_tanpa_metamorfosis", "params": { "hewan": "ayam", "pointer": "tahap2", "label": "X" } }
         - Sistem Pencernaan Makro: { "type": "organ_pencernaan", "params": { "pointer": "lambung" (atau mulut/kerongkongan/usus halus/usus besar/hati/anus), "label": "X" } }
-        - Vili Usus Halus (Mikroskopis Penyerapan): { "type": "vili_usus", "params": { "pointer": "vili" (atau kapiler/lakteal/epitel), "label": "X" } }
         - Macam-Macam Gigi Manusia & Fungsinya: { "type": "struktur_gigi", "params": { "pointer": "seri" (atau taring/geraham), "label": "X" } }
-        - Detail Lambung & Enzim: { "type": "lambung_detail", "params": { "pointer": "rugae" (atau kardia/pilorus), "label": "X" } }
         - Sistem Pernapasan: { "type": "organ_pernapasan", "params": { "pointer": "trakea" (atau hidung/bronkus/paru-paru/diafragma), "label": "X" } }
-        - Alveolus & Pertukaran Gas: { "type": "alveolus", "params": { "pointer": "alveolus" (atau kapiler/bronkiolus), "label": "X" } }
+        - Sifat Benda Padat/Cair/Gas: { "type": "sifat_benda_wujud", "params": { "target": "cair", "label": "X" } }
+        - Pemilahan Sampah 3 Warna: { "type": "pilah_sampah_sd", "params": { "target": "anorganik", "label": "X" } }
+        - Prakiraan Cuaca SD: { "type": "prakiraan_cuaca_sd", "params": { "targetHari": "Rabu", "label": "X" } }
+        - Klasifikasi SDA SD: { "type": "bagan_sda_sd", "params": { "target": "tidak_diperbarui", "label": "X" } }
+        - Rotasi Bumi Siang-Malam SD: { "type": "rotasi_bumi_sd", "params": { "pointer": "malam", "label": "X" } }
         - Siklus Air: { "type": "siklus_air", "params": { "pointer": "evaporasi" (atau kondensasi/presipitasi/infiltrasi), "label": "X" } }
         - Metamorfosis: { "type": "metamorfosis", "params": { "pointer": "kepompong" (atau telur/ulat/kupu-kupu), "label": "X" } }
         - Bagian Bunga: { "type": "bagian_bunga", "params": { "pointer": "putik" (atau benang sari/mahkota/kelopak/bakal biji), "label": "X" } }
@@ -696,7 +727,7 @@ export const getSubjectImagePromptGuideline = (mapel: string): string => {
         - Kutub & Gaya Magnet: { "type": "magnet", "params": { "interaksi": "tarik" (atau tolak), "pointer": "kanan2" (atau kiri1), "label": "X" } }
         - Sifat Cahaya: { "type": "sifat_cahaya", "params": { "peristiwa": "pembiasan" (atau pemantulan), "pointer": "X", "label": "X" } }
         - Perisai Pancasila: { "type": "perisai_pancasila", "params": { "sila": 1 (atau 2/3/4/5), "label": "X" } }
-      * Untuk flora, fauna, atau objek nyata: kosongkan "visual_stimulus" (set null), dan isi "gambar_keyword" dengan nama entitas Indonesia resmi (contoh: "Kelinci", "Bunga Rafflesia", "Kucing Anggora").`;
+      * Untuk flora, fauna, atau objek nyata: kosongkan "visual_stimulus" (set null), dan isi "gambar_keyword" dengan nama entitas Indonesia resmi (contoh: "Kelinci", "Bunga Rafflesia", "Kucing Anggora").`);
 };
 
 // Helper: bangun signature komprehensif dari konfigurasi visual stimulus
@@ -858,9 +889,43 @@ export const resolveQuestionVisualStimulus = async (
         }
     }
 
-    // 2b. REKONSILIASI ANGKA: parameter visual dari AI tidak boleh bertentangan dengan teks soal.
+    // 2b. REKONSILIASI ANGKA & UPGRADE SPESIFIK: parameter visual dari AI tidak boleh bertentangan dengan teks soal.
     if (!forcePhotoOnly && visualCfg && visualCfg.type) {
         visualCfg = reconcileStimulusWithSoalText(visualCfg, String(q.soal || ''), mataPelajaran) || visualCfg;
+    }
+
+    // 2c. DIVERSIFIKASI REPRESENTASI PECAHAN: jika pecahan_lingkaran sudah dipakai pada nomor sebelumnya,
+    // alihkan ke representasi pecahan lain yang ekuivalen (pecahan_persegi / garis_bilangan_pecahan / operasi_pecahan_visual)
+    // tanpa pernah menghapus/mensupresi gambar, agar paket soal Pecahan tampil variatif & kaya.
+    if (!forcePhotoOnly && visualCfg && visualCfg.type === 'pecahan_lingkaran' && usedStimulusSignatures && usedStimulusSignatures.size > 0) {
+        const usedTypes = new Set(Array.from(usedStimulusSignatures).map((s) => s.split(':')[0]));
+        const soalLow = String(q.soal || '').toLowerCase();
+        const mustBeCircle = /(lingkaran|pizza|kue bundar|martabak|pie|roda)/i.test(soalLow);
+        const pembagi = Number(visualCfg.params?.pembagi || 4);
+        const diarsir = Number(visualCfg.params?.diarsir || 3);
+        const utuh = Number(visualCfg.params?.utuh || 0);
+
+        if (usedTypes.has('pecahan_lingkaran')) {
+            // Kasus khusus: soal menyebut "ditambahkan lagi X bagian" -> lebih akurat pakai operasi_pecahan_visual!
+            const addMatch = soalLow.match(/(?:ditambahkan|ditambah)\s+(?:lagi\s+)?(\d+)\s+bagian/);
+            if (addMatch && !usedTypes.has('operasi_pecahan_visual')) {
+                const addNum = parseInt(addMatch[1], 10);
+                if (addNum >= 1 && pembagi >= 2 && pembagi <= 12) {
+                    visualCfg = {
+                        type: 'operasi_pecahan_visual',
+                        params: { pembilang1: Math.min(diarsir, pembagi), penyebut1: pembagi, pembilang2: Math.min(addNum, pembagi), penyebut2: pembagi, operasi: '+', label: 'X' }
+                    };
+                }
+            } else if (!mustBeCircle && utuh === 0) {
+                if (!usedTypes.has('pecahan_persegi') && pembagi >= 2 && pembagi <= 12) {
+                    visualCfg = { type: 'pecahan_persegi', params: { totalKotak: pembagi, diarsir } };
+                } else if (!usedTypes.has('garis_bilangan_pecahan') && pembagi >= 2 && pembagi <= 10) {
+                    visualCfg = { type: 'garis_bilangan_pecahan', params: { penyebut: pembagi, target: Math.min(diarsir, pembagi - 1) } };
+                } else if (!usedTypes.has('pita_pecahan')) {
+                    visualCfg = { type: 'pita_pecahan', params: { label: 'X' } };
+                }
+            }
+        }
     }
 
     // SVGs may be shared by different questions. Never alter the diagram's
@@ -1264,9 +1329,11 @@ export const buildAssessmentPrompt = (params: {
             if (isMath) {
                 gambarRule = `\n                7. ATURAN GAMBAR MATEMATIKA (KUNCI TEPAT ${exactImages} BUTIR SOAL BERGAMBAR - 100% DIAGRAM SVG PARAMETRIK PRESISI): Fitur ilustrasi gambar AKTIF (${adaptiveQuota.categoryLabel}). Khusus mata pelajaran Matematika, seluruh ${exactImages} butir soal bergambar WAJIB 100% menggunakan DIAGRAM SVG PRESISI ("visual_stimulus").
             - DILARANG KERAS MENGGUNAKAN FOTO GENERATOR AI: Atribut JSON "gambar_keyword" dan "gambar_prompt_en" WAJIB diisi string kosong/null. Generator AI tidak memahami sudut dan skala geometri sehingga DILARANG.
-            - PERENCANAAN VISUAL: SVG dengan tipe dan parameter yang sama BOLEH dipakai pada beberapa butir, selama pertanyaan berbeda dan diagram sesuai dengan setiap soal. Jangan mengubah angka, bentuk, atau label hanya untuk membedakan gambar.
+            - VARIASI VISUAL WAJIB (TIDAK BOLEH MONOTON): Setiap butir soal bergambar dalam satu paket ujian WAJIB menggunakan TIPE SVG yang BERBEDA-BEDA agar tampilan soal kaya dan menarik!
+              * DILARANG KERAS mengulang tipe dan gambar yang sama (misalnya memasang "pecahan_lingkaran" 3/4 pada lebih dari satu nomor!).
+              * Contoh variasi untuk topik Pecahan (pilih tipe berbeda tiap nomor): gunakan "perbandingan_pecahan" (2 batang/lingkaran sejajar) untuk soal membandingkan 2 pecahan, "operasi_pecahan_visual" untuk penjumlahan/pengurangan, "pecahan_persegi" (grid kotak) untuk arsiran kotak, "garis_bilangan_pecahan" untuk letak pecahan, "pita_pecahan" untuk pecahan senilai, "grid_matriks_100" atau "pecahan_desimal_persen_senilai" untuk desimal/persen, dan "pecahan_lingkaran" hanya maksimal 1 nomor!
             - PADA ${exactImages} BUTIR SOAL BERGAMBAR TERSEBUT:
-              * ${getSubjectImagePromptGuideline(mataPelajaran)}
+              * ${getSubjectImagePromptGuideline(mataPelajaran, jenjangKelas, topik)}
             - SISA ${count - exactImages} BUTIR SOAL LAINNYA WAJIB TEKS MURNI: atribut "visual_stimulus": null, "gambar_keyword": "", "gambar_prompt_en": "".
               * DILARANG KERAS menyertakan frasa "Perhatikan gambar...", "Perhatikan diagram...", atau sejenisnya di dalam teks naskah soal pada butir-butir teks murni tersebut!
               * DILARANG KERAS menanyakan tanda huruf seperti "huruf X", "bagian X", atau "panah X" pada butir-butir teks murni!
@@ -1282,7 +1349,7 @@ export const buildAssessmentPrompt = (params: {
                 - Butir Diagram SVG (${svgSlots} butir): atribut JSON "visual_stimulus": { "type": "siklus_air", "params": { "pointer": "kondensasi", "label": "X" } }
                 - Butir Foto Generator AI (${photoSlots} butir): atribut JSON "gambar_keyword": "Embun di daun", "gambar_prompt_en": "close up of fresh water morning dew drops on green plant leaves, educational photo"
             - PADA ${exactImages} BUTIR SOAL BERGAMBAR TERSEBUT:
-              * ${getSubjectImagePromptGuideline(mataPelajaran)}
+              * ${getSubjectImagePromptGuideline(mataPelajaran, jenjangKelas, topik)}
             - LARANGAN MUTLAK PADA SISA ${count - exactImages} BUTIR SOAL LAINNYA (WAJIB TEKS MURNI TANPA GAMBAR):
               * Sisa ${count - exactImages} butir soal lainnya WAJIB BERUPA TEKS MURNI: atribut "visual_stimulus": null, "gambar_keyword": "", "gambar_prompt_en": "".
               * DILARANG KERAS menyertakan frasa "Perhatikan gambar...", "Perhatikan diagram...", atau sejenisnya di dalam teks naskah soal pada butir-butir teks murni tersebut!

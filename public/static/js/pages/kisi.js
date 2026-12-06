@@ -319,6 +319,7 @@ export async function renderKisi() {
           </div>
 
           <div class="flex gap-2 sm:gap-2.5 flex-wrap justify-end">
+            <button id="btn-toggle-bw-mode" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5" title="Aktifkan mode cetak hitam-putih kontras tinggi agar diagram tetap tajam saat difotokopi"><i class="fas fa-adjust text-slate-400"></i>Fotokopi B&W: <span id="bw-mode-status" class="font-bold text-slate-500 dark:text-slate-400">Off</span></button>
             <button id="btn-toggle-edit-mode" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5" title="Klik untuk mengaktifkan mode edit butir soal"><i class="fas fa-pencil-alt text-slate-400"></i>Edit: <span id="edit-mode-status" class="font-bold text-slate-500 dark:text-slate-400">Nonaktif</span></button>
             <button id="btn-kisi-history" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-cyan-500/20 bg-cyan-50/50 dark:bg-cyan-950/30 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-100 transition-colors cursor-pointer"><i class="fas fa-folder-open mr-1 text-amber-500"></i>Riwayat</button>
             <button id="btn-download-doc" class="px-4 py-2 rounded-full text-xs font-bold border border-[#10b981]/20 bg-[#f8f9fa] text-[#10b981] hover:bg-[#10b981] hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"><i class="fas fa-download"></i>Unduh .docx</button>
@@ -1029,6 +1030,7 @@ let _lastGeneratedData = {};
 let _currentActiveTab = 'soal';
 let _selectedBatchItems = new Map();
 let _editModeActive = false; // Default: mode edit non-aktif pada canvas
+let _bwPrintMode = false; // Mode Fotokopi B&W kontras tinggi (canvas, cetak & DOCX)
 let _kisiBeforePrintBound = false;
 
 const assessmentPackageSync = createAssessmentPackageSync({
@@ -1272,7 +1274,7 @@ async function createAssessmentDocx(data, formData, { active = data === _lastGen
   const kopSuratUrl = state.user?.kop_surat_url || `${window.location.origin}/static/kop_surat.png`;
   let preparedImages = null;
   try {
-    preparedImages = await prepareAssessmentExportImages(snapshot);
+    preparedImages = await prepareAssessmentExportImages(snapshot, { bwMode: _bwPrintMode });
   } catch (err) {
     console.warn('Gagal menyiapkan gambar untuk ekspor DOCX:', err);
   }
@@ -1280,6 +1282,7 @@ async function createAssessmentDocx(data, formData, { active = data === _lastGen
   const blob = await generateAsesmenDocx(snapshot, formData, kopSuratUrl, {
     preparedImages,
     allowMissingImages: true,
+    bwMode: _bwPrintMode,
   });
   if (active && !exportStampUnchanged(stamp)) throw new Error('Soal, akun, atau halaman berubah saat file disiapkan. Berkas tidak diunduh.');
   return blob;
@@ -2250,6 +2253,29 @@ export function initKisi() {
     btn.addEventListener('click', () => {
       applyTabSelection(btn.dataset.tab);
     });
+  });
+
+  // Toggle Mode Cetak Fotokopi B&W (Kontras Tinggi untuk Preview, Cetak & DOCX)
+  document.getElementById('btn-toggle-bw-mode')?.addEventListener('click', () => {
+    _bwPrintMode = !_bwPrintMode;
+    const canvasEl = document.getElementById('asesmen-canvas');
+    const btn = document.getElementById('btn-toggle-bw-mode');
+    const badge = document.getElementById('bw-mode-status');
+    if (canvasEl) canvasEl.classList.toggle('asesmen-bw-mode', _bwPrintMode);
+    if (btn && badge) {
+      if (_bwPrintMode) {
+        btn.className = 'px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-900 bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm';
+        badge.className = 'font-bold text-amber-300';
+        badge.textContent = 'Aktif';
+      } else {
+        btn.className = 'px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5';
+        badge.className = 'font-bold text-slate-500 dark:text-slate-400';
+        badge.textContent = 'Off';
+      }
+    }
+    showToast(_bwPrintMode
+      ? 'Mode Fotokopi B&W Aktif: Diagram SVG ditampilkan & diekspor ke DOCX dalam hitam-putih kontras tinggi.'
+      : 'Mode Warna Normal dikembalikan.', 'info');
   });
 
   // Toggle Edit Mode in Result View
@@ -3465,11 +3491,12 @@ function openChangeImageModal(type, qIdx, data, formData) {
       <!-- Option 3: Diagram SVG Vektor -->
       <div style="margin-bottom:14px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:10px;">
         <label style="font-size:11.5px; font-weight:700; color:#0369a1; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-          <i class="fas fa-bezier-curve text-sky-600"></i> Pilih dari 41 Diagram Vektor SVG (Visual Engine)
+          <i class="fas fa-bezier-curve text-sky-600"></i> Pilih dari 200 Diagram Vektor SVG Khusus SD
         </label>
+        <input type="text" id="modal-svg-search" placeholder="Cari cepat diagram SD (misal: fotosintesis, kubus satuan, pecahan, kalender)..." class="w-full text-xs bg-white border border-sky-200 rounded-lg px-2.5 py-1.5 mb-2" style="margin-bottom:6px;">
         <div style="display:flex; gap:6px;">
           <select id="modal-svg-select" class="flex-1 text-xs bg-white border border-sky-300 rounded-lg p-2 cursor-pointer" style="margin-bottom:0;">
-            <option value="">-- Memuat Katalog 41 Diagram SVG... --</option>
+            <option value="">-- Memuat Katalog 200 Diagram SVG SD... --</option>
           </select>
           <button type="button" id="modal-btn-apply-svg" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap inline-flex items-center gap-1 shadow-sm">
             <i class="fas fa-magic"></i> Pasang
@@ -3520,8 +3547,11 @@ function openChangeImageModal(type, qIdx, data, formData) {
   const fileInput = overlay.querySelector('#modal-file-input');
   const urlInput = overlay.querySelector('#modal-url-input');
   const svgSelect = overlay.querySelector('#modal-svg-select');
+  const svgSearch = overlay.querySelector('#modal-svg-search');
   const paramPanel = overlay.querySelector('#modal-svg-param-panel');
   const paramFields = overlay.querySelector('#modal-svg-param-fields');
+  let modalCatalogItems = [];
+  const modalCatalogById = new Map();
 
   let currentActiveSvgType = '';
   let currentActiveParams = {};
@@ -3663,11 +3693,32 @@ function openChangeImageModal(type, qIdx, data, formData) {
     ]
   };
 
-  // Fungsi render form kontrol parameter on-the-fly
+  // Auto-generate form parameter dinamis dari sampleParams katalog untuk 171+ SVG lainnya
+  const deriveAutoParamDefs = (type) => {
+    const item = modalCatalogById.get(type);
+    const sample = item?.sampleParams;
+    if (!sample || typeof sample !== 'object') return [];
+    const autoDefs = [];
+    for (const [key, val] of Object.entries(sample)) {
+      const prettyLabel = key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+      if (typeof val === 'number') {
+        autoDefs.push({ key, label: prettyLabel, type: 'number', def: val });
+      } else if (typeof val === 'boolean') {
+        autoDefs.push({ key, label: prettyLabel, type: 'boolean', def: val });
+      } else if (typeof val === 'string') {
+        autoDefs.push({ key, label: prettyLabel, type: 'text', def: val });
+      } else if (Array.isArray(val) && val.length > 0 && (typeof val[0] === 'number' || typeof val[0] === 'string')) {
+        autoDefs.push({ key, label: `${prettyLabel} (koma)`, type: typeof val[0] === 'number' ? 'num_array' : 'str_array', def: val.join(', ') });
+      }
+    }
+    return autoDefs;
+  };
+
+  // Fungsi render form kontrol parameter on-the-fly (mendukung seluruh 200 SVG SD)
   const renderParamControls = (type, existingParams = {}) => {
     invalidatePreview();
     currentActiveSvgType = type;
-    const defs = paramDefs[type];
+    const defs = paramDefs[type] || deriveAutoParamDefs(type);
     if (!defs || defs.length === 0) {
       paramPanel.style.display = 'none';
       paramFields.innerHTML = '';
@@ -3678,22 +3729,42 @@ function openChangeImageModal(type, qIdx, data, formData) {
     currentActiveParams = { ...existingParams };
     let html = '';
     defs.forEach(d => {
-      const val = currentActiveParams[d.key] != null ? currentActiveParams[d.key] : d.def;
-      currentActiveParams[d.key] = val;
+      let val = currentActiveParams[d.key] != null ? currentActiveParams[d.key] : d.def;
+      if ((d.type === 'num_array' || d.type === 'str_array') && Array.isArray(val)) {
+        val = val.join(', ');
+      }
+      if (d.type === 'num_array' && typeof val === 'string') {
+        currentActiveParams[d.key] = val.split(',').map(s => parseFloat(s.trim())).filter(n => Number.isFinite(n));
+      } else if (d.type === 'str_array' && typeof val === 'string') {
+        currentActiveParams[d.key] = val.split(',').map(s => s.trim()).filter(Boolean);
+      } else {
+        currentActiveParams[d.key] = val;
+      }
       if (d.type === 'select') {
         html += `
           <div>
-            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${d.label}:</label>
-            <select data-param-key="${d.key}" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
-              ${d.opts.map(opt => `<option value="${opt}" ${opt === val ? 'selected' : ''}>${opt}</option>`).join('')}
+            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${escapeHtml(d.label)}:</label>
+            <select data-param-key="${escapeHtml(d.key)}" data-param-kind="select" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
+              ${d.opts.map(opt => `<option value="${escapeHtml(opt)}" ${String(opt) === String(val) ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
+            </select>
+          </div>
+        `;
+      } else if (d.type === 'boolean') {
+        html += `
+          <div>
+            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${escapeHtml(d.label)}:</label>
+            <select data-param-key="${escapeHtml(d.key)}" data-param-kind="boolean" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
+              <option value="true" ${val ? 'selected' : ''}>Aktif / Ya</option>
+              <option value="false" ${!val ? 'selected' : ''}>Nonaktif / Tidak</option>
             </select>
           </div>
         `;
       } else {
+        const inputType = d.type === 'number' ? 'number' : 'text';
         html += `
           <div>
-            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${d.label}:</label>
-            <input type="${d.type || 'text'}" data-param-key="${d.key}" value="${escapeHtml(val)}" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
+            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${escapeHtml(d.label)}:</label>
+            <input type="${inputType}" ${inputType === 'number' ? 'step="any"' : ''} data-param-key="${escapeHtml(d.key)}" data-param-kind="${escapeHtml(d.type || 'text')}" value="${escapeHtml(val)}" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
           </div>
         `;
       }
@@ -3712,9 +3783,16 @@ function openChangeImageModal(type, qIdx, data, formData) {
   const triggerLiveParamUpdate = () => {
     paramFields.querySelectorAll('.svg-param-input').forEach(input => {
       const k = input.dataset.paramKey;
+      const kind = input.dataset.paramKind || input.type;
       if (!k) return;
-      if (input.type === 'number') {
+      if (kind === 'number' || input.type === 'number') {
         currentActiveParams[k] = parseFloat(input.value) || 0;
+      } else if (kind === 'boolean') {
+        currentActiveParams[k] = input.value === 'true';
+      } else if (kind === 'num_array') {
+        currentActiveParams[k] = String(input.value).split(',').map(s => parseFloat(s.trim())).filter(n => Number.isFinite(n));
+      } else if (kind === 'str_array') {
+        currentActiveParams[k] = String(input.value).split(',').map(s => s.trim()).filter(Boolean);
       } else {
         currentActiveParams[k] = input.value;
       }
@@ -3727,25 +3805,47 @@ function openChangeImageModal(type, qIdx, data, formData) {
     }, 180);
   };
 
+  const populateSvgSelectOptions = (filterText = '') => {
+    const qLower = filterText.toLowerCase().trim();
+    const filtered = qLower
+      ? modalCatalogItems.filter(it =>
+          (it.name || '').toLowerCase().includes(qLower) ||
+          (it.id || '').toLowerCase().includes(qLower) ||
+          (it.description || '').toLowerCase().includes(qLower) ||
+          (it.category || '').toLowerCase().includes(qLower)
+        )
+      : modalCatalogItems;
+    const prevVal = svgSelect.value;
+    const categories = {};
+    filtered.forEach(item => {
+      if (!categories[item.category]) categories[item.category] = [];
+      categories[item.category].push(item);
+    });
+    let html = `<option value="">-- Pilih Template Diagram SVG SD (${filtered.length} Pilihan) --</option>`;
+    for (const [cat, items] of Object.entries(categories)) {
+      html += `<optgroup label="${escapeHtml(cat)}">`;
+      items.forEach(it => {
+        const faseTxt = Array.isArray(it.fase) ? `[Fase ${it.fase.join('/')}] ` : '';
+        html += `<option value="${escapeHtml(it.id)}">${escapeHtml(faseTxt + it.name)} - ${escapeHtml(it.description)}</option>`;
+      });
+      html += `</optgroup>`;
+    }
+    svgSelect.innerHTML = html;
+    if (prevVal && filtered.some(it => it.id === prevVal)) svgSelect.value = prevVal;
+  };
+
+  svgSearch?.addEventListener('input', (e) => {
+    populateSvgSelectOptions(e.target.value);
+  });
+
   // Load SVG catalog from API
   const catalogVersion = previewVersion;
   api('/kisi/visual-catalog').then(res => {
     if (!overlay.isConnected) return;
     if (res?.data && Array.isArray(res.data)) {
-      const categories = {};
-      res.data.forEach(item => {
-        if (!categories[item.category]) categories[item.category] = [];
-        categories[item.category].push(item);
-      });
-      let html = `<option value="">-- Pilih Template Diagram SVG (${res.data.length} Pilihan) --</option>`;
-      for (const [cat, items] of Object.entries(categories)) {
-        html += `<optgroup label="${cat}">`;
-        items.forEach(it => {
-          html += `<option value="${it.id}">${escapeHtml(it.name)} - ${escapeHtml(it.description)}</option>`;
-        });
-        html += `</optgroup>`;
-      }
-      svgSelect.innerHTML = html;
+      modalCatalogItems = res.data;
+      res.data.forEach(it => modalCatalogById.set(it.id, it));
+      populateSvgSelectOptions('');
 
       // Jika soal sudah memiliki SVG / tipe stimulus sebelumnya, aktifkan panel kontrol
       if (previewVersion === catalogVersion && !imageSelectionChanged && q.visual_stimulus?.type) {
@@ -5609,6 +5709,58 @@ function openBankSoalRatingModal(soalId, existingReview) {
    ========================================================================= */
 
 let _cachedVisualCatalog = null;
+const _visualThumbCache = new Map();
+const _visualThumbQueue = [];
+let _visualThumbInFlight = 0;
+
+function drainVisualThumbQueue() {
+  while (_visualThumbInFlight < 4 && _visualThumbQueue.length > 0) {
+    const job = _visualThumbQueue.shift();
+    if (!job || !job.el.isConnected) continue;
+    const cached = _visualThumbCache.get(job.item.id);
+    if (cached) {
+      job.onReady(cached);
+      continue;
+    }
+    _visualThumbInFlight++;
+    api('/kisi/visual-render', {
+      method: 'POST',
+      body: { type: job.item.id, params: job.item.sampleParams || {}, caption: job.item.name }
+    }).then(res => {
+      if (res?.data?.dataUri) {
+        _visualThumbCache.set(job.item.id, res.data.dataUri);
+        if (job.el.isConnected) job.onReady(res.data.dataUri);
+      }
+    }).catch(() => {}).finally(() => {
+      _visualThumbInFlight = Math.max(0, _visualThumbInFlight - 1);
+      drainVisualThumbQueue();
+    });
+  }
+}
+
+function vcFormKelasToFase(kelasStr) {
+  const m = String(kelasStr || '').match(/\b([1-6])\b/);
+  if (!m) return null;
+  const k = parseInt(m[1], 10);
+  if (k <= 2) return 'A';
+  if (k <= 4) return 'B';
+  return 'C';
+}
+
+function vcNormalizeMapelBucket(mapelStr) {
+  const m = String(mapelStr || '').toLowerCase();
+  if (!m) return '';
+  if (m.includes('matematika')) return 'matematika';
+  if (m.includes('ipas') || m.includes('ipa') || m.includes('sains') || m.includes('ips')) return 'ipas';
+  if (m.includes('pancasila') || m.includes('pkn') || m.includes('ppkn')) return 'pancasila';
+  if (m.includes('inggris') || m.includes('english')) return 'bahasa inggris';
+  if (m.includes('bahasa indonesia')) return 'bahasa indonesia';
+  if (m.includes('koding') || m.includes('kecerdasan') || m.includes('informatika')) return 'koding dan ka';
+  if (m.includes('pjok') || m.includes('jasmani') || m.includes('olahraga')) return 'pjok';
+  if (m.includes('seni') || m.includes('sbdp') || m.includes('budaya') || m.includes('sunda')) return 'seni budaya';
+  if (m.includes('tdba') || m.includes('tatanen')) return 'tdba';
+  return m.trim();
+}
 
 const VC_CATEGORIES = [
   { id: 'all', name: 'Semua', icon: 'fa-layer-group' },
@@ -5651,6 +5803,11 @@ export async function openVisualCatalogModal() {
   const existing = document.getElementById('visual-catalog-modal-root');
   if (existing) { closeUiDialog(existing); existing.remove(); }
 
+  const formKelas = document.querySelector('#asesmen-form select[name="jenjangKelas"]')?.value || '';
+  const formMapel = document.querySelector('#asesmen-form select[name="mataPelajaran"]')?.value || '';
+  const formFase = vcFormKelasToFase(formKelas);
+  const formMapelBucket = vcNormalizeMapelBucket(formMapel);
+
   const root = document.createElement('div');
   root.id = 'visual-catalog-modal-root';
   root.className = 'fixed inset-0 z-[9998] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-hidden animate-fade-in';
@@ -5665,11 +5822,11 @@ export async function openVisualCatalogModal() {
             <i class="fas fa-shapes text-lg"></i>
           </div>
           <div>
-            <div class="flex items-center gap-2">
-              <h2 id="vc-modal-title" class="font-bold text-base sm:text-lg text-white font-display">Katalog Visual Asesmen</h2>
-              <span class="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">200 SVG DINAMIS</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="vc-modal-title" class="font-bold text-base sm:text-lg text-white font-display">Katalog Visual Asesmen SD</h2>
+              <span class="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">200 SVG KHUSUS SD</span>
             </div>
-            <p class="text-xs text-emerald-200/80" id="vc-header-subtitle">Pustaka stimulus visual cerdas untuk Matematika, Sains/IPAS, Seni, Bahasa, dan Komputasi</p>
+            <p class="text-xs text-emerald-200/80" id="vc-header-subtitle">100% Kurikulum Merdeka SD (Fase A, B, C) — Matematika, IPAS, PPKn, Bahasa, SBdP, PJOK & Koding Unplugged</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -5682,24 +5839,33 @@ export async function openVisualCatalogModal() {
         </div>
       </div>
 
-      <!-- Search & Category Toolbar -->
-      <div class="p-4 sm:px-6 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-3 shrink-0">
+      <!-- Search, Fase & Category Toolbar -->
+      <div class="p-4 sm:px-6 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5 shrink-0">
         <!-- Row 1: Search & Counter -->
         <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
           <div class="relative flex-1">
             <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-            <input type="text" id="vc-search-input" placeholder="Cari template visual (misal: fotosintesis, jaring kubus, pecahan, rantai makanan, jangka sorong, aksara)..." class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all">
+            <input type="text" id="vc-search-input" placeholder="Cari template SD (misal: fotosintesis, kubus satuan, bingkai sepuluh, kalender, pecahan, koding panah)..." class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all">
             <button id="vc-clear-search" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
               <i class="fas fa-times"></i>
             </button>
           </div>
           <div class="flex items-center gap-2 justify-between sm:justify-end text-xs text-slate-500 dark:text-slate-400">
-            <span>Menampilkan <strong id="vc-count-visible" class="text-emerald-600 dark:text-emerald-400 font-bold">0</strong> dari <strong id="vc-count-total">200</strong> template</span>
+            <span>Menampilkan <strong id="vc-count-visible" class="text-emerald-600 dark:text-emerald-400 font-bold">0</strong> dari <strong id="vc-count-total">200</strong> template SD</span>
           </div>
         </div>
 
-        <!-- Row 2: Category Filter Pills -->
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-none text-xs" id="vc-category-pills">
+        <!-- Row 2: Fase SD Pills + Auto-Sync Form Mapel -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs" id="vc-fase-pills">
+          <button type="button" class="vc-fase-btn px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer" data-fase="all">Semua Fase SD</button>
+          <button type="button" class="vc-fase-btn px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer" data-fase="A">Fase A (Kls 1–2)</button>
+          <button type="button" class="vc-fase-btn px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer" data-fase="B">Fase B (Kls 3–4)</button>
+          <button type="button" class="vc-fase-btn px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer" data-fase="C">Fase C (Kls 5–6)</button>
+          ${formMapelBucket ? `<button type="button" id="vc-match-mapel-btn" class="ml-auto px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border flex items-center gap-1.5" title="Saring hanya template yang cocok dengan mata pelajaran di form"><i class="fas fa-filter text-[10px]"></i><span>Sesuai Mapel: ${escBs(formMapel)}</span></button>` : ''}
+        </div>
+
+        <!-- Row 3: Category Filter Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs" id="vc-category-pills">
           <!-- Injected dynamically -->
         </div>
       </div>
@@ -5708,7 +5874,7 @@ export async function openVisualCatalogModal() {
       <div id="vc-grid-container" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/40 dark:bg-slate-900/40">
         <div id="vc-grid-loading" class="py-20 text-center text-slate-400">
           <i class="fas fa-circle-notch fa-spin text-3xl text-emerald-500 mb-3"></i>
-          <p class="text-sm font-medium">Memuat pustaka 200 template visual SVG...</p>
+          <p class="text-sm font-medium">Memuat pustaka 200 template visual SVG khusus SD...</p>
         </div>
         <div id="vc-items-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           <!-- Injected cards -->
@@ -5718,9 +5884,9 @@ export async function openVisualCatalogModal() {
             <i class="fas fa-search text-2xl"></i>
           </div>
           <h4 class="font-bold text-slate-700 dark:text-slate-300 text-sm mb-1">Tidak Ada Template yang Cocok</h4>
-          <p class="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mb-4">Coba ubah kata kunci pencarian atau pilih kategori lain.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mb-4">Coba ubah kata kunci pencarian, fase SD, atau tampilkan semua 200 template.</p>
           <button id="vc-reset-filters-btn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer">
-            <i class="fas fa-rotate-left mr-1.5"></i>Reset Filter
+            <i class="fas fa-rotate-left mr-1.5"></i>Tampilkan Semua 200
           </button>
         </div>
       </div>
@@ -5741,13 +5907,46 @@ export async function openVisualCatalogModal() {
   document.body.appendChild(root);
 
   let activeCategory = 'all';
+  let activeFase = formMapelBucket && formFase ? formFase : 'all';
+  let matchFormMapel = Boolean(formMapelBucket);
   let searchQuery = '';
+  let thumbObserver = null;
 
-  const closeModal = () => closeUiDialog(root);
-  openUiDialog(root, { labelledBy: 'vc-modal-title', initialFocus: '#vc-search-input', onClose: () => root.remove() });
+  const disconnectThumbObserver = () => {
+    if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null; }
+  };
+
+  const closeModal = () => { disconnectThumbObserver(); closeUiDialog(root); };
+  openUiDialog(root, { labelledBy: 'vc-modal-title', initialFocus: '#vc-search-input', onClose: () => { disconnectThumbObserver(); root.remove(); } });
   document.getElementById('vc-modal-close')?.addEventListener('click', closeModal);
   document.getElementById('vc-modal-close-bottom')?.addEventListener('click', closeModal);
   document.getElementById('vc-modal-backdrop')?.addEventListener('click', closeModal);
+
+  function renderFasePills() {
+    root.querySelectorAll('.vc-fase-btn').forEach(btn => {
+      const isAct = btn.dataset.fase === activeFase;
+      btn.className = `vc-fase-btn px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border ${isAct ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-slate-700'}`;
+    });
+    const mapelBtn = document.getElementById('vc-match-mapel-btn');
+    if (mapelBtn) {
+      mapelBtn.className = `ml-auto px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${matchFormMapel ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-emerald-50'}`;
+    }
+  }
+
+  root.querySelectorAll('.vc-fase-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFase = btn.dataset.fase || 'all';
+      renderFasePills();
+      filterAndRenderGrid();
+    });
+  });
+
+  document.getElementById('vc-match-mapel-btn')?.addEventListener('click', () => {
+    matchFormMapel = !matchFormMapel;
+    renderFasePills();
+    filterAndRenderGrid();
+  });
+  renderFasePills();
 
   // Load catalog data
   async function loadCatalog(forceRefresh = false) {
@@ -5839,16 +6038,28 @@ export async function openVisualCatalogModal() {
     const filtered = _cachedVisualCatalog.filter(item => {
       const matchCat = (activeCategory === 'all' || item.category === activeCategory);
       if (!matchCat) return false;
+      if (activeFase !== 'all') {
+        const fases = Array.isArray(item.fase) ? item.fase : ['A', 'B', 'C'];
+        if (!fases.includes(activeFase)) return false;
+      }
+      if (matchFormMapel && formMapelBucket) {
+        const itemMapels = (Array.isArray(item.mapel) ? item.mapel : []).map(vcNormalizeMapelBucket);
+        if (!itemMapels.some(im => im === formMapelBucket || im.includes(formMapelBucket) || formMapelBucket.includes(im))) {
+          return false;
+        }
+      }
       if (!q) return true;
       const inName = (item.name || '').toLowerCase().includes(q);
       const inId = (item.id || '').toLowerCase().includes(q);
       const inDesc = (item.description || '').toLowerCase().includes(q);
       const inCat = (item.category || '').toLowerCase().includes(q);
-      return inName || inId || inDesc || inCat;
+      const inMapel = (Array.isArray(item.mapel) ? item.mapel.join(' ') : '').toLowerCase().includes(q);
+      return inName || inId || inDesc || inCat || inMapel;
     });
 
     if (countVisibleEl) countVisibleEl.textContent = filtered.length;
 
+    disconnectThumbObserver();
     if (filtered.length === 0) {
       if (gridEl) gridEl.classList.add('hidden');
       if (emptyEl) emptyEl.classList.remove('hidden');
@@ -5860,6 +6071,9 @@ export async function openVisualCatalogModal() {
       gridEl.classList.remove('hidden');
       gridEl.innerHTML = filtered.map(item => {
         const badgeClass = getVcCategoryBadge(item.category);
+        const fases = Array.isArray(item.fase) && item.fase.length > 0 ? item.fase : ['B', 'C'];
+        const faseBadges = fases.map(f => `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">Fase ${escBs(f)}</span>`).join('');
+        const cachedThumb = _visualThumbCache.get(item.id);
         const sampleChips = Object.entries(item.sampleParams || {})
           .slice(0, 3)
           .map(([k, v]) => {
@@ -5870,27 +6084,30 @@ export async function openVisualCatalogModal() {
           .join(' ');
 
         return `
-          <div class="bg-white dark:bg-slate-800/90 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/60 shadow-xs hover:shadow-lg hover:border-emerald-500/40 transition-all flex flex-col justify-between group">
+          <div class="bg-white dark:bg-slate-800/90 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-700/60 shadow-xs hover:shadow-lg hover:border-emerald-500/40 transition-all flex flex-col justify-between group">
             <div>
               <div class="flex items-center justify-between gap-1.5 mb-2">
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass} truncate max-w-[140px]">
                   ${escBs(item.category)}
                 </span>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700/80 text-slate-500 dark:text-slate-400 font-medium truncate max-w-[120px]" title="${escBs(item.id)}">
-                  ${escBs(item.id)}
-                </span>
+                <div class="flex items-center gap-1 shrink-0">${faseBadges}</div>
+              </div>
+              <div class="vc-thumb-slot w-full h-28 mb-2.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer" data-thumb-id="${escBs(item.id)}" title="Klik untuk pratinjau penuh">
+                ${cachedThumb
+                  ? `<img src="${cachedThumb}" alt="${escBs(item.name)}" class="max-w-full max-h-full object-contain"/>`
+                  : `<span class="text-[10px] text-slate-400 flex items-center gap-1.5"><i class="fas fa-shapes text-emerald-400"></i> Memuat pratinjau...</span>`}
               </div>
               <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug">
                 ${escBs(item.name)}
               </h4>
-              <p class="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 mt-1 mb-2.5 leading-relaxed" title="${escBs(item.description)}">
+              <p class="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 mt-1 mb-2 leading-relaxed" title="${escBs(item.description)}">
                 ${escBs(item.description)}
               </p>
-              <div class="flex flex-wrap gap-1 mb-3">
+              <div class="flex flex-wrap gap-1 mb-2.5">
                 ${sampleChips || '<span class="text-[10px] text-slate-400 italic">Parameter otomatis</span>'}
               </div>
             </div>
-            <div class="pt-3 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between gap-1.5">
+            <div class="pt-2.5 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between gap-1.5">
               <button type="button" class="btn-vc-preview flex-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700/70 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer" data-id="${escBs(item.id)}">
                 <i class="fas fa-eye text-[11px] text-emerald-500"></i> Pratinjau
               </button>
@@ -5904,6 +6121,50 @@ export async function openVisualCatalogModal() {
           </div>
         `;
       }).join('');
+
+      // Lazy-render visible SVG thumbnails using IntersectionObserver
+      const itemMap = new Map(filtered.map(x => [x.id, x]));
+      const scheduleThumb = (slot) => {
+        const id = slot.dataset.thumbId;
+        if (!id || slot.dataset.thumbLoaded) return;
+        const item = itemMap.get(id);
+        if (!item) return;
+        slot.dataset.thumbLoaded = '1';
+        _visualThumbQueue.push({
+          item,
+          el: slot,
+          onReady: (uri) => {
+            slot.innerHTML = `<img src="${uri}" alt="${escBs(item.name)}" class="max-w-full max-h-full object-contain"/>`;
+          }
+        });
+        drainVisualThumbQueue();
+      };
+
+      if (typeof IntersectionObserver !== 'undefined') {
+        const scrollRoot = document.getElementById('vc-grid-container');
+        thumbObserver = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              scheduleThumb(entry.target);
+              thumbObserver?.unobserve(entry.target);
+            }
+          });
+        }, { root: scrollRoot, rootMargin: '140px' });
+
+        gridEl.querySelectorAll('.vc-thumb-slot').forEach(slot => {
+          if (!_visualThumbCache.has(slot.dataset.thumbId)) {
+            thumbObserver.observe(slot);
+          }
+          slot.addEventListener('click', () => {
+            const item = itemMap.get(slot.dataset.thumbId);
+            if (item) openVisualPreviewModal(item);
+          });
+        });
+      } else {
+        gridEl.querySelectorAll('.vc-thumb-slot').forEach((slot, idx) => {
+          if (idx < 12) scheduleThumb(slot);
+        });
+      }
 
       // Card action event handlers
       gridEl.querySelectorAll('.btn-vc-preview').forEach(btn => {
@@ -5962,9 +6223,12 @@ export async function openVisualCatalogModal() {
 
   document.getElementById('vc-reset-filters-btn')?.addEventListener('click', () => {
     activeCategory = 'all';
+    activeFase = 'all';
+    matchFormMapel = false;
     searchQuery = '';
     if (searchInput) searchInput.value = '';
     if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
+    renderFasePills();
     renderCategoryPills();
     filterAndRenderGrid();
   });

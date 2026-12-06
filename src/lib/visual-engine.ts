@@ -238,6 +238,59 @@ import {
   renderPerangkatKomputerSvg
 } from './visuals/literacy-social';
 
+import {
+  renderTenFrameSvg,
+  renderNumberBondSvg,
+  renderBandingBendaSvg,
+  renderOperasiBersusunSvg,
+  renderKelompokPerkalianSvg,
+  renderPolaBerulangSdSvg,
+  renderUkurTidakBakuSvg,
+  renderTimbanganTidakBakuSvg,
+  renderKalenderBulanSvg,
+  renderSelisihWaktuJamSvg
+} from './visuals/sd-fase-a';
+
+import {
+  renderKubusSatuanSvg,
+  renderProyeksiKubusSdSvg,
+  renderLuasPetakSatuanSvg,
+  renderPembagianPorogapitSvg,
+  renderPerkalianBersusunSvg,
+  renderSkalaPeluangSdSvg,
+  renderPitaRasioSvg,
+  renderSegitigaJkwVdwSvg,
+  renderDenahRuteSdSvg,
+  renderDaftarHargaKantinSvg,
+  renderJenisSudutSdSvg,
+  renderOperasiPecahanVisualSvg,
+  renderPerbandinganPecahanSvg
+} from './visuals/sd-math-anbk';
+
+import {
+  renderBagianTumbuhanSdSvg,
+  renderFotosintesisSdSvg,
+  renderTulangDaunAkarSvg,
+  renderHerbivoraKarnivoraOmnivoraSvg,
+  renderDaurHidupTanpaMetamorfosisSvg,
+  renderPilahSampahSdSvg,
+  renderPrakiraanCuacaSdSvg,
+  renderBaganSdaSdSvg,
+  renderRotasiBumiSdSvg,
+  renderSifatBendaWujudSvg
+} from './visuals/sd-ipas-tematik';
+
+import {
+  renderDenahKelasSdSvg,
+  renderRambuSekolahSdSvg,
+  renderStrukturKelasDesaSvg,
+  renderPosterPengumumanSdSvg,
+  renderKodingPanahSdSvg,
+  renderDekomposisiKodingSdSvg,
+  renderJadwalPiketSdSvg,
+  renderDenahRumahEnglishSvg
+} from './visuals/sd-literasi-koding';
+
 // Export all submodules to ensure 100% backward compatibility
 export * from './visuals';
 
@@ -900,6 +953,64 @@ export const VISUAL_RENDERER_REGISTRY: Record<string, VisualRendererRegistration
   // skala_peta_batang
   'skala_peta_batang': { render: renderSkalaPetaBatangSvg, defaultTitle: 'Skala Garis / Batang pada Peta' },
   'skala_grafis': { render: renderSkalaPetaBatangSvg, defaultTitle: 'Skala Garis / Batang pada Peta' },
+
+  // =========================================================================
+  // KURIKULUM MERDEKA SD EXCLUSIVES (40 NEW RENDERERS — FASE A, B, C)
+  // =========================================================================
+  // Fase A (Kelas 1-2)
+  'ten_frame': { render: renderTenFrameSvg, defaultTitle: 'Bingkai Sepuluh (Ten-Frame)' },
+  'bingkai_sepuluh': { render: renderTenFrameSvg, defaultTitle: 'Bingkai Sepuluh (Ten-Frame)' },
+  'number_bond': { render: renderNumberBondSvg, defaultTitle: 'Diagram Ikatan Bilangan' },
+  'ikatan_bilangan': { render: renderNumberBondSvg, defaultTitle: 'Diagram Ikatan Bilangan' },
+  'banding_benda': { render: renderBandingBendaSvg, defaultTitle: 'Perbandingan Banyak Benda' },
+  'operasi_bersusun': { render: renderOperasiBersusunSvg, defaultTitle: 'Penjumlahan & Pengurangan Bersusun' },
+  'penjumlahan_bersusun': { render: renderOperasiBersusunSvg, defaultTitle: 'Penjumlahan & Pengurangan Bersusun' },
+  'kelompok_perkalian': { render: renderKelompokPerkalianSvg, defaultTitle: 'Perkalian sebagai Penjumlahan Berulang' },
+  'pola_berulang_sd': { render: renderPolaBerulangSdSvg, defaultTitle: 'Pola Bangun Berulang SD' },
+  'ukur_tidak_baku': { render: renderUkurTidakBakuSvg, defaultTitle: 'Pengukuran Panjang Satuan Tidak Baku' },
+  'timbangan_tidak_baku': { render: renderTimbanganTidakBakuSvg, defaultTitle: 'Perbandingan Berat Satuan Tidak Baku' },
+  'kalender_bulan': { render: renderKalenderBulanSvg, defaultTitle: 'Kalender Bulanan SD' },
+  'selisih_waktu_jam': { render: renderSelisihWaktuJamSvg, defaultTitle: 'Durasi Waktu Dua Jam Analog' },
+
+  // Matematika Fase B-C & ANBK Numerasi
+  'kubus_satuan': { render: renderKubusSatuanSvg, defaultTitle: 'Susunan Kubus Satuan 3D' },
+  'proyeksi_kubus_sd': { render: renderProyeksiKubusSdSvg, defaultTitle: 'Visualisasi Spasial Bangun Kubus' },
+  'luas_petak_satuan': { render: renderLuasPetakSatuanSvg, defaultTitle: 'Luas & Keliling pada Petak Satuan' },
+  'pembagian_porogapit': { render: renderPembagianPorogapitSvg, defaultTitle: 'Pembagian Bersusun (Porogapit)' },
+  'porogapit': { render: renderPembagianPorogapitSvg, defaultTitle: 'Pembagian Bersusun (Porogapit)' },
+  'perkalian_bersusun': { render: renderPerkalianBersusunSvg, defaultTitle: 'Perkalian Bersusun' },
+  'skala_peluang_sd': { render: renderSkalaPeluangSdSvg, defaultTitle: 'Skala Peluang Kualitatif SD' },
+  'pita_rasio': { render: renderPitaRasioSvg, defaultTitle: 'Diagram Pita Rasio (Perbandingan)' },
+  'segitiga_jkw_vdw': { render: renderSegitigaJkwVdwSvg, defaultTitle: 'Segitiga Rumus Kecepatan / Debit' },
+  'denah_rute_sd': { render: renderDenahRuteSdSvg, defaultTitle: 'Denah Rute Lingkungan Sekolah' },
+  'daftar_harga_kantin': { render: renderDaftarHargaKantinSvg, defaultTitle: 'Daftar Harga Koperasi / Kantin Sekolah' },
+  'jenis_sudut_sd': { render: renderJenisSudutSdSvg, defaultTitle: 'Empat Jenis Sudut Dasar SD' },
+  'operasi_pecahan_visual': { render: renderOperasiPecahanVisualSvg, defaultTitle: 'Operasi Penjumlahan & Pengurangan Pecahan Visual' },
+  'perbandingan_pecahan': { render: renderPerbandinganPecahanSvg, defaultTitle: 'Perbandingan Dua Pecahan' },
+  'banding_pecahan': { render: renderPerbandinganPecahanSvg, defaultTitle: 'Perbandingan Dua Pecahan' },
+
+  // IPAS SD (Fase B-C)
+  'bagian_tumbuhan_sd': { render: renderBagianTumbuhanSdSvg, defaultTitle: 'Bagian Tubuh Tumbuhan Makro SD' },
+  'fotosintesis_sd': { render: renderFotosintesisSdSvg, defaultTitle: 'Proses Fotosintesis Tumbuhan SD' },
+  'fotosintesis': { render: renderFotosintesisSdSvg, defaultTitle: 'Proses Fotosintesis Tumbuhan SD' },
+  'tulang_daun_akar': { render: renderTulangDaunAkarSvg, defaultTitle: 'Jenis Tulang Daun & Akar Tumbuhan' },
+  'herbivora_karnivora_omnivora': { render: renderHerbivoraKarnivoraOmnivoraSvg, defaultTitle: 'Kelompok Hewan Berdasarkan Makanannya' },
+  'daur_hidup_tanpa_metamorfosis': { render: renderDaurHidupTanpaMetamorfosisSvg, defaultTitle: 'Daur Hidup Hewan Tanpa Metamorfosis' },
+  'pilah_sampah_sd': { render: renderPilahSampahSdSvg, defaultTitle: 'Pemilahan Sampah Sekolah (3 Warna)' },
+  'prakiraan_cuaca_sd': { render: renderPrakiraanCuacaSdSvg, defaultTitle: 'Simbol & Tabel Prakiraan Cuaca Mingguan' },
+  'bagan_sda_sd': { render: renderBaganSdaSdSvg, defaultTitle: 'Klasifikasi Sumber Daya Alam SD' },
+  'rotasi_bumi_sd': { render: renderRotasiBumiSdSvg, defaultTitle: 'Rotasi Bumi: Terjadinya Siang dan Malam' },
+  'sifat_benda_wujud': { render: renderSifatBendaWujudSvg, defaultTitle: 'Perbandingan Sifat Benda Padat, Cair, dan Gas' },
+
+  // Literasi, PPKn, Keselamatan Sekolah, Bahasa Inggris & Koding Unplugged SD
+  'denah_kelas_sd': { render: renderDenahKelasSdSvg, defaultTitle: 'Denah Tempat Duduk Kelas SD' },
+  'rambu_sekolah_sd': { render: renderRambuSekolahSdSvg, defaultTitle: 'Rambu Keselamatan Sekolah Ramah Anak' },
+  'struktur_kelas_desa': { render: renderStrukturKelasDesaSvg, defaultTitle: 'Struktur Organisasi Kelas / Pemerintahan Desa' },
+  'poster_pengumuman_sd': { render: renderPosterPengumumanSdSvg, defaultTitle: 'Komponen Poster & Pengumuman Sekolah' },
+  'koding_panah_sd': { render: renderKodingPanahSdSvg, defaultTitle: 'Koding Unplugged: Peta Panah Algoritma' },
+  'dekomposisi_koding_sd': { render: renderDekomposisiKodingSdSvg, defaultTitle: 'Berpikir Komputasional: Dekomposisi Langkah' },
+  'jadwal_piket_sd': { render: renderJadwalPiketSdSvg, defaultTitle: 'Tabel Jadwal Piket Kelas SD' },
+  'denah_rumah_english': { render: renderDenahRumahEnglishSvg, defaultTitle: 'Rooms in a House (Denah Rumah)' },
 };
 
 /**

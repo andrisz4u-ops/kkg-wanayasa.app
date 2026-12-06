@@ -784,7 +784,7 @@ function fitRasterSize(sourceWidth, sourceHeight, maxWidth = 480, maxHeight = 34
   };
 }
 
-function imageToPngDataUrl(source, sourceType, signal, maxBytes) {
+function imageToPngDataUrl(source, sourceType, signal, maxBytes, bwMode = false) {
   if (signal.aborted) return Promise.reject(new Error('image-operation-aborted'));
   const blob = new Blob([source], { type: sourceType });
   const objectUrl = URL.createObjectURL(blob);
@@ -819,7 +819,13 @@ function imageToPngDataUrl(source, sourceType, signal, maxBytes) {
         if (!context) throw new Error('canvas-unavailable');
         context.fillStyle = '#ffffff';
         context.fillRect(0, 0, width, height);
+        if (bwMode) {
+          try { context.filter = 'grayscale(100%) contrast(1.25)'; } catch (_) {}
+        }
         context.drawImage(image, 0, 0, width, height);
+        if (bwMode) {
+          try { context.filter = 'none'; } catch (_) {}
+        }
         const dataUrl = canvas.toDataURL('image/png');
         const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
         if (!dataUrl.startsWith('data:image/png;base64,') || Math.ceil(base64.length / 4) * 3 > maxBytes + 3) {
@@ -834,9 +840,9 @@ function imageToPngDataUrl(source, sourceType, signal, maxBytes) {
   });
 }
 
-async function svgToPngBuffer(svg, signal, maxBytes) {
+async function svgToPngBuffer(svg, signal, maxBytes, bwMode = false) {
   const sanitized = sanitizeAssessmentSvg(svg, maxBytes);
-  const dataUrl = await imageToPngDataUrl(sanitized, 'image/svg+xml;charset=utf-8', signal, maxBytes);
+  const dataUrl = await imageToPngDataUrl(sanitized, 'image/svg+xml;charset=utf-8', signal, maxBytes, bwMode);
   return dataUrlToImageBuffer(dataUrl, maxBytes);
 }
 
@@ -958,7 +964,7 @@ function hasWebpSignature(buffer) {
   return declaredLength <= bytes.length && declaredLength >= 16 && ['VP8 ', 'VP8L', 'VP8X'].includes(chunk);
 }
 
-async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes }) {
+async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes, bwMode = false }) {
   const url = image.url;
   let inlineSvg = typeof image.svg === 'string' && image.svg.trim().startsWith('<svg')
     ? image.svg
@@ -988,7 +994,7 @@ async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes 
     }
   }
   if (inlineSvg !== undefined) {
-    const png = await withRasterDeadline(innerSignal => svgToPngBuffer(inlineSvg, innerSignal, maxImageBytes), signal);
+    const png = await withRasterDeadline(innerSignal => svgToPngBuffer(inlineSvg, innerSignal, maxImageBytes, bwMode), signal);
     return { buffer: png, type: 'png' };
   }
   if (!buffer || buffer.byteLength === 0 || buffer.byteLength > maxImageBytes) throw new Error('invalid-image-size');
@@ -1006,9 +1012,9 @@ async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes 
  * @param {import('./assessment-image-preflight.js').AssessmentData | null | undefined} data
  * @returns {Promise<import('./assessment-image-preflight.js').AssessmentImagePreflightResult>}
  */
-export function prepareAssessmentExportImages(data) {
+export function prepareAssessmentExportImages(data, { bwMode = false } = {}) {
   return preflightAssessmentImages(data, {
-    loadImage: loadAssessmentImage,
+    loadImage: (image, expectation, ctx) => loadAssessmentImage(image, expectation, { ...ctx, bwMode }),
   });
 }
 
@@ -1018,10 +1024,11 @@ export function prepareAssessmentExportImages(data) {
 export async function generateAsesmenDocx(data, formData, kopSuratUrl, options = {}) {
   if (!window.docx) throw new Error('Library docx belum dimuat. Silakan refresh halaman.');
   const allowMissingImages = Boolean(options.allowMissingImages);
+  const bwMode = Boolean(options.bwMode);
   let preparedImages = options.preparedImages;
   if (!preparedImages) {
     try {
-      preparedImages = await prepareAssessmentExportImages(data);
+      preparedImages = await prepareAssessmentExportImages(data, { bwMode });
     } catch (e) {
       if (!allowMissingImages) throw e;
       preparedImages = { ready: false, images: new Map(), failures: [] };

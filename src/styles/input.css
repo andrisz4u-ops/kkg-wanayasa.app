@@ -16,6 +16,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Mode Fotokopi B&W kontras tinggi untuk stimulus visual asesmen SD (layar & cetak) */
+#asesmen-canvas.asesmen-bw-mode img,
+#asesmen-canvas.asesmen-bw-mode svg {
+  filter: grayscale(100%) contrast(1.25);
+}
+
 .feature-workspace[data-feature-page="slide"] .slide-classroom-studio > .ss-header { max-width: 1400px; margin-inline: auto; }
 .feature-workspace[data-feature-page="slide"] .ss-brief { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.9fr); gap: 20px; align-items: start; max-width: 1400px; width: 100%; margin-inline: auto; }
 @media (max-width: 768px) {

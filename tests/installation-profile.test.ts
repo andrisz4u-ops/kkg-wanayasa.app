@@ -162,11 +162,16 @@ describe('Independent installation profiles', () => {
         expect(config.vars.CORS_ORIGINS).toBe('https://kkg-gugus-baru.pages.dev');
     });
 
-    it('does not apply Purwakarta-specific generators to custom regions', async () => {
+    it('does not apply Purwakarta-specific Kaldik/Prota generators to custom regions while allowing adaptive Program Sekolah', async () => {
         const { db } = fixture('KKG Luar Daerah');
-        const response = await app.request('/api/program-sekolah/templates', {}, { DB: db as any, REGION_PROFILE: 'custom' });
-        expect(response.status).toBe(409);
-        expect(await response.json()).toMatchObject({ error: { code: 'REGIONAL_CONTENT_UNAVAILABLE' } });
+        const kaldikResponse = await app.request('/api/program-sekolah/kaldik-excel', { method: 'POST' }, { DB: db as any, REGION_PROFILE: 'custom' });
+        expect(kaldikResponse.status).toBe(409);
+        expect(await kaldikResponse.json()).toMatchObject({ error: { code: 'REGIONAL_CONTENT_UNAVAILABLE' } });
+        const protaResponse = await app.request('/api/analisis-cp/docx/prota', { method: 'POST' }, { DB: db as any, REGION_PROFILE: 'custom' });
+        expect(protaResponse.status).toBe(409);
+        // General Program Sekolah endpoints are unlocked for custom regions (guarded by normal auth instead of 409)
+        const programResponse = await app.request('/api/program-sekolah/archive', {}, { DB: db as any, REGION_PROFILE: 'custom' });
+        expect(programResponse.status).toBe(401);
         const publicResponse = await app.request('/api/settings/public', {}, { DB: db as any, REGION_PROFILE: 'custom' });
         expect(publicResponse.status).toBe(200);
     });

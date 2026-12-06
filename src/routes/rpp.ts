@@ -15,8 +15,46 @@ import { attachCurriculumProvenance, recordCurriculumSnapshot } from '../lib/cur
 import { getDynamicCPWithSource, getFaseFromKelas } from '../lib/cp-data';
 import type { CurriculumOrigin } from '../lib/curriculum-provenance';
 import { copyBytesToArrayBuffer } from '../lib/binary';
+import { formatTopKVisualPromptBlock, generateVisualStimulus, detectStimulusFromSoalText } from '../lib/visual-engine';
 
 const rpp = new Hono<{ Bindings: AppBindings }>();
+
+export function enrichRppLkpdVisuals(result: any, mataPelajaran?: string, topik?: string): number {
+  if (!result || !Array.isArray(result.pertemuan)) return 0;
+  let count = 0;
+  for (const p of result.pertemuan) {
+    if (!p?.lkpd || typeof p.lkpd !== 'object') continue;
+    let spec: { type: string; params?: Record<string, any>; caption?: string } | null = null;
+    if (p.lkpd.visual_stimulus && typeof p.lkpd.visual_stimulus === 'object' && p.lkpd.visual_stimulus.type) {
+      spec = {
+        type: String(p.lkpd.visual_stimulus.type),
+        params: p.lkpd.visual_stimulus.params && typeof p.lkpd.visual_stimulus.params === 'object' ? p.lkpd.visual_stimulus.params : {},
+        caption: p.lkpd.visual_stimulus.caption ? String(p.lkpd.visual_stimulus.caption) : undefined
+      };
+    }
+    let rendered = spec ? generateVisualStimulus(spec) : null;
+    if (!rendered) {
+      const detected = detectStimulusFromSoalText(`${p.lkpd.masalah || ''} ${p.lkpd.aktivitas || ''} ${topik || ''}`, mataPelajaran);
+      if (detected) {
+        spec = detected;
+        rendered = generateVisualStimulus(detected);
+      }
+    }
+    if (rendered && spec) {
+      p.lkpd.gambar = {
+        type: spec.type,
+        params: spec.params || {},
+        svg: rendered.svg,
+        dataUri: rendered.dataUri,
+        title: rendered.title,
+        width: rendered.width,
+        height: rendered.height
+      };
+      count++;
+    }
+  }
+  return count;
+}
 
 // Helper kalkulasi distribusi waktu RPP Deep Learning
 export function calculateTimeDistribution(alokasiWaktu?: string) {
@@ -190,8 +228,9 @@ export function buildRppPrompt(body: any, baseCP: string | null, timeDist: any, 
               "tujuan_siswa": "Tujuan dengan bahasa sederhana...",
               "masalah": "Kasus/masalah untuk didiskusikan...",
               "aktivitas": "Instruksi kerja murid...",
-              "hasil_kerja": "Format pengisian jawaban...",
-              "penilaian": "Minimal 5 soal latihan (Tuliskan secara naratif berurutan 1-5, jangan menggunakan format JSON di dalam field ini. Berikan pilihan A,B,C,D untuk PG atau soal terbuka untuk Esai)."
+                "hasil_kerja": "Format pengisian jawaban...",
+              "penilaian": "Minimal 5 soal latihan (Tuliskan secara naratif berurutan 1-5, jangan menggunakan format JSON di dalam field ini. Berikan pilihan A,B,C,D untuk PG atau soal terbuka untuk Esai).",
+              "visual_stimulus": { "type": "id_template_svg_sd", "params": {}, "caption": "Keterangan gambar stimulus LKPD" }
             }` : ''}
           }
         ],
@@ -208,6 +247,7 @@ export function buildRppPrompt(body: any, baseCP: string | null, timeDist: any, 
       - aktivitas: Berikan langkah 1, 2, 3 untuk dikerjakan murid.
       - hasil_kerja: Berikan panduan apa yang harus ditulis di lembar jawaban.
       - penilaian: Wajib berikan minimal 5 soal (pilihan ganda atau esai).
+      ${lampirkanLKPD === 'Ya' ? `- visual_stimulus: Pilih 1 ID diagram paling relevan dari daftar Katalog Visual Engine SD berikut untuk memperjelas kasus/aktivitas LKPD (kosongkan atau abaikan jika materi murni naratif tanpa diagram):\n${formatTopKVisualPromptBlock(mataPelajaran, jenjangKelas, topik, 8)}` : ''}
 
       ATURAN TERMINOLOGI:
       - DILARANG MENGGUNAKAN KATA 'Peserta Didik' / 'peserta didik'. Selalu gunakan kata 'Murid' / 'murid'.
@@ -247,6 +287,8 @@ rpp.post('/generate', requireSession, requireAIAdmission, async (c) => {
 
     if (lampirkanLKPD !== 'Ya' && result?.pertemuan) {
       result.pertemuan.forEach((p: any) => delete p.lkpd);
+    } else if (lampirkanLKPD === 'Ya') {
+      enrichRppLkpdVisuals(result, mataPelajaran, topik);
     }
 
     try {
@@ -363,6 +405,8 @@ rpp.post('/generate-stream', async (c) => {
 
         if (lampirkanLKPD !== 'Ya' && result?.pertemuan) {
           result.pertemuan.forEach((p: any) => delete p.lkpd);
+        } else if (lampirkanLKPD === 'Ya') {
+          enrichRppLkpdVisuals(result, mataPelajaran, topik);
         }
 
         try {

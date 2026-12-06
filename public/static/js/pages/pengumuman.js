@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { renderLoadFailure } from '../ui-load-state.js';
 import { state } from '../state.js';
 import { formatDateTime, escapeHtml, nl2br, showToast } from '../utils.js';
+import { formatPengumumanWhatsApp, copyBroadcastToClipboard } from '../lib/wa-broadcast.js';
 
 let currentPengumumanList = [];
 let lastFocusedElementBeforeModal = null;
@@ -145,9 +146,15 @@ export async function renderPengumuman() {
             <h2 class="font-display font-black text-teal-950 text-2xl md:text-3xl mb-5 leading-tight group-hover:text-teal-600 transition-colors uppercase tracking-tight">${escapeHtml(p.judul)}</h2>
             <div class="text-slate-600 leading-relaxed whitespace-pre-wrap mb-8 text-lg">${nl2br(escapeHtml(p.isi))}</div>
             
-            <div class="flex flex-wrap items-center gap-y-4 gap-x-8 pt-8 border-t border-teal-500/10 text-sm text-slate-500 font-medium">
-              <span class="flex items-center"><i class="fas fa-user-circle mr-2.5 text-teal-500 text-xl"></i>${escapeHtml(p.author_name || 'Admin')}</span>
-              <span class="flex items-center"><i class="far fa-calendar-alt mr-2.5 text-teal-500 text-lg"></i>${formatDateTime(p.created_at)}</span>
+            <div class="flex flex-wrap items-center justify-between gap-y-4 gap-x-8 pt-8 border-t border-teal-500/10 text-sm text-slate-500 font-medium">
+              <div class="flex flex-wrap items-center gap-y-3 gap-x-8">
+                <span class="flex items-center"><i class="fas fa-user-circle mr-2.5 text-teal-500 text-xl"></i>${escapeHtml(p.author_name || 'Admin')}</span>
+                <span class="flex items-center"><i class="far fa-calendar-alt mr-2.5 text-teal-500 text-lg"></i>${formatDateTime(p.created_at)}</span>
+              </div>
+              <button type="button" onclick="copyPengumumanWA(${p.id})" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-500 text-xs font-bold transition-all shadow-sm" title="Salin teks siaran untuk Grup WhatsApp KKG">
+                <i class="fab fa-whatsapp text-sm"></i>
+                <span>Salin Broadcast WA</span>
+              </button>
             </div>
           </div>
           <!-- Accent Light -->
@@ -242,6 +249,17 @@ function renderModalContent(title, btnText, data = {}) {
 }
 
 // Global functions
+window.copyPengumumanWA = async function (id) {
+  const item = (window.currentPengumumanList || []).find(p => Number(p.id) === Number(id));
+  if (!item) return showToast('Data pengumuman tidak ditemukan.', 'error');
+  const text = formatPengumumanWhatsApp(item, {
+    namaKkg: state.settings?.nama_kkg || 'KKG',
+    origin: window.location.origin
+  });
+  const ok = await copyBroadcastToClipboard(text);
+  showToast(ok ? 'Teks Broadcast WhatsApp berhasil disalin! Siap ditempel di Grup WA.' : 'Gagal menyalin teks ke clipboard.', ok ? 'success' : 'error');
+};
+
 window.showAddPengumuman = function () {
   openPengumumanModal(renderModalContent('Buat Pengumuman Baru', 'Posting Pengumuman'));
 }

@@ -822,6 +822,7 @@ export const resolveQuestionVisualStimulus = async (
         return;
     }
     // 1. Cek visual stimulus eksplisit dari AI
+    const hadExplicitSpec = Boolean(!forcePhotoOnly && q.visual_stimulus && q.visual_stimulus.type);
     let visualCfg = forcePhotoOnly ? null : q.visual_stimulus;
 
     // 1b. Jika visualCfg belum ada atau tidak punya type, coba ekstrak dari visual_stimulus {...} yang tertulis di teks soal
@@ -894,10 +895,9 @@ export const resolveQuestionVisualStimulus = async (
         visualCfg = reconcileStimulusWithSoalText(visualCfg, String(q.soal || ''), mataPelajaran) || visualCfg;
     }
 
-    // 2c. DIVERSIFIKASI REPRESENTASI PECAHAN: jika pecahan_lingkaran sudah dipakai pada nomor sebelumnya,
-    // alihkan ke representasi pecahan lain yang ekuivalen (pecahan_persegi / garis_bilangan_pecahan / operasi_pecahan_visual)
-    // tanpa pernah menghapus/mensupresi gambar, agar paket soal Pecahan tampil variatif & kaya.
-    if (!forcePhotoOnly && visualCfg && visualCfg.type === 'pecahan_lingkaran' && usedStimulusSignatures && usedStimulusSignatures.size > 0) {
+    // 2c. DIVERSIFIKASI REPRESENTASI PECAHAN OTOMATIS (untuk slot fallback auto-detect tanpa menimpa stimulus bersama eksplisit):
+    // jika pecahan_lingkaran sudah dipakai pada nomor sebelumnya, alihkan auto-detect ke pecahan_persegi / garis_bilangan_pecahan / pita_pecahan.
+    if (!forcePhotoOnly && !hadExplicitSpec && visualCfg && visualCfg.type === 'pecahan_lingkaran' && usedStimulusSignatures && usedStimulusSignatures.size > 0) {
         const usedTypes = new Set(Array.from(usedStimulusSignatures).map((s) => s.split(':')[0]));
         const soalLow = String(q.soal || '').toLowerCase();
         const mustBeCircle = /(lingkaran|pizza|kue bundar|martabak|pie|roda)/i.test(soalLow);
@@ -905,25 +905,13 @@ export const resolveQuestionVisualStimulus = async (
         const diarsir = Number(visualCfg.params?.diarsir || 3);
         const utuh = Number(visualCfg.params?.utuh || 0);
 
-        if (usedTypes.has('pecahan_lingkaran')) {
-            // Kasus khusus: soal menyebut "ditambahkan lagi X bagian" -> lebih akurat pakai operasi_pecahan_visual!
-            const addMatch = soalLow.match(/(?:ditambahkan|ditambah)\s+(?:lagi\s+)?(\d+)\s+bagian/);
-            if (addMatch && !usedTypes.has('operasi_pecahan_visual')) {
-                const addNum = parseInt(addMatch[1], 10);
-                if (addNum >= 1 && pembagi >= 2 && pembagi <= 12) {
-                    visualCfg = {
-                        type: 'operasi_pecahan_visual',
-                        params: { pembilang1: Math.min(diarsir, pembagi), penyebut1: pembagi, pembilang2: Math.min(addNum, pembagi), penyebut2: pembagi, operasi: '+', label: 'X' }
-                    };
-                }
-            } else if (!mustBeCircle && utuh === 0) {
-                if (!usedTypes.has('pecahan_persegi') && pembagi >= 2 && pembagi <= 12) {
-                    visualCfg = { type: 'pecahan_persegi', params: { totalKotak: pembagi, diarsir } };
-                } else if (!usedTypes.has('garis_bilangan_pecahan') && pembagi >= 2 && pembagi <= 10) {
-                    visualCfg = { type: 'garis_bilangan_pecahan', params: { penyebut: pembagi, target: Math.min(diarsir, pembagi - 1) } };
-                } else if (!usedTypes.has('pita_pecahan')) {
-                    visualCfg = { type: 'pita_pecahan', params: { label: 'X' } };
-                }
+        if (usedTypes.has('pecahan_lingkaran') && !mustBeCircle && utuh === 0) {
+            if (!usedTypes.has('pecahan_persegi') && pembagi >= 2 && pembagi <= 12) {
+                visualCfg = { type: 'pecahan_persegi', params: { totalKotak: pembagi, diarsir } };
+            } else if (!usedTypes.has('garis_bilangan_pecahan') && pembagi >= 2 && pembagi <= 10) {
+                visualCfg = { type: 'garis_bilangan_pecahan', params: { penyebut: pembagi, target: Math.min(diarsir, pembagi - 1) } };
+            } else if (!usedTypes.has('pita_pecahan')) {
+                visualCfg = { type: 'pita_pecahan', params: { label: 'X' } };
             }
         }
     }

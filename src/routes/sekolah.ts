@@ -14,11 +14,20 @@ function hasSchoolManageAccess(user: any) {
     return !!user && (user.role === 'admin' || user.role === 'operator');
 }
 
-// Get all schools (Public - for registration dropdown)
+// Get all schools (Public gets safe registration fields only; authenticated users get full master data incl. kop_surat_url & NIP)
 sekolah.get('/', async (c) => {
     try {
+        const authHeader = c.req.header('Authorization');
+        const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
+        const sessionId = getCookie(c.req.header('Cookie'), 'session') || bearerToken;
+        const user = await getCurrentUser(c.env.DB, sessionId);
+
+        const columns = user
+            ? '*'
+            : 'id, nama, npsn, tipe, is_sekretariat, is_sekolah_penggerak';
+
         const results = await c.env.DB.prepare(`
-      SELECT * FROM sekolah 
+      SELECT ${columns} FROM sekolah 
       ORDER BY is_sekretariat DESC, tipe ASC, nama ASC
     `).all();
 

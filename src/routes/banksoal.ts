@@ -45,37 +45,52 @@ function packageInputError(c: any, error: any) {
 const banksoal = new Hono<{ Bindings: Bindings }>();
 
 // ============================================
-// Self-healing: ensure tables exist
+// Self-healing: ensure tables exist (cached per D1Database instance)
 // ============================================
+const ensuredBankSoalDbs = new WeakSet<object>();
+const pendingBankSoalEnsures = new WeakMap<object, Promise<void>>();
+
 export async function ensureBankSoalTables(db: D1Database): Promise<void> {
-    await ensureBankSoalModerationSchema(db);
-    const columns = await db.prepare('PRAGMA table_info(bank_soal)').all();
-    const existing = new Set((columns.results || []).map((col: any) => col.name));
-    for (const [name, declaration] of [['revision', 'INTEGER NOT NULL DEFAULT 1'], ['content_hash', 'TEXT'], ['client_document_id', 'TEXT'], ['content_write_token', 'TEXT'], ['copy_source_id', 'INTEGER'], ['copy_source_revision', 'INTEGER'], ['copy_source_hash', 'TEXT']] as const) {
-        if (!existing.has(name)) await db.prepare(`ALTER TABLE bank_soal ADD COLUMN ${name} ${declaration}`).run();
-    }
-    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_bank_soal_owner_client_document ON bank_soal(user_id, client_document_id) WHERE client_document_id IS NOT NULL').run();
-    await db.prepare(`CREATE TABLE IF NOT EXISTS bank_soal_assets (bank_soal_id INTEGER NOT NULL, asset_id TEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(bank_soal_id,asset_id), FOREIGN KEY(bank_soal_id) REFERENCES bank_soal(id) ON DELETE CASCADE, FOREIGN KEY(asset_id) REFERENCES assessment_image_assets(id) ON DELETE CASCADE)`).run();
-    await db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_assets_asset ON bank_soal_assets(asset_id)').run();
-    await db.prepare(`CREATE TABLE IF NOT EXISTS bank_soal_write_tokens (token TEXT PRIMARY KEY, bank_soal_id INTEGER NOT NULL, revision INTEGER NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(bank_soal_id) REFERENCES bank_soal(id) ON DELETE CASCADE)`).run();
-    await db.prepare(`CREATE TABLE IF NOT EXISTS bank_soal_reviews (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                bank_soal_id INTEGER NOT NULL,
-                user_id INTEGER NOT NULL,
-                rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
-                komentar TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (bank_soal_id) REFERENCES bank_soal(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                UNIQUE(bank_soal_id, user_id)
-            )`).run();
-    await db.batch([
-        db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_user ON bank_soal(user_id)'),
-        db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_mapel ON bank_soal(mata_pelajaran)'),
-        db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_kelas ON bank_soal(jenjang_kelas)'),
-        db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_created ON bank_soal(created_at DESC)'),
-        db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_reviews_bs ON bank_soal_reviews(bank_soal_id)'),
-    ]);
+    if (ensuredBankSoalDbs.has(db as unknown as object)) return;
+    const inflight = pendingBankSoalEnsures.get(db as unknown as object);
+    if (inflight) return inflight;
+
+    const task = (async () => {
+        await ensureBankSoalModerationSchema(db);
+        const columns = await db.prepare('PRAGMA table_info(bank_soal)').all();
+        const existing = new Set((columns.results || []).map((col: any) => col.name));
+        for (const [name, declaration] of [['revision', 'INTEGER NOT NULL DEFAULT 1'], ['content_hash', 'TEXT'], ['client_document_id', 'TEXT'], ['content_write_token', 'TEXT'], ['copy_source_id', 'INTEGER'], ['copy_source_revision', 'INTEGER'], ['copy_source_hash', 'TEXT']] as const) {
+            if (!existing.has(name)) await db.prepare(`ALTER TABLE bank_soal ADD COLUMN ${name} ${declaration}`).run();
+        }
+        await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_bank_soal_owner_client_document ON bank_soal(user_id, client_document_id) WHERE client_document_id IS NOT NULL').run();
+        await db.prepare(`CREATE TABLE IF NOT EXISTS bank_soal_assets (bank_soal_id INTEGER NOT NULL, asset_id TEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(bank_soal_id,asset_id), FOREIGN KEY(bank_soal_id) REFERENCES bank_soal(id) ON DELETE CASCADE, FOREIGN KEY(asset_id) REFERENCES assessment_image_assets(id) ON DELETE CASCADE)`).run();
+        await db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_assets_asset ON bank_soal_assets(asset_id)').run();
+        await db.prepare(`CREATE TABLE IF NOT EXISTS bank_soal_write_tokens (token TEXT PRIMARY KEY, bank_soal_id INTEGER NOT NULL, revision INTEGER NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(bank_soal_id) REFERENCES bank_soal(id) ON DELETE CASCADE)`).run();
+        await db.prepare(`CREATE TABLE IF NOT EXISTS bank_soal_reviews (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bank_soal_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
+                    komentar TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (bank_soal_id) REFERENCES bank_soal(id) ON DELETE CASCADE,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    UNIQUE(bank_soal_id, user_id)
+                )`).run();
+        await db.batch([
+            db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_user ON bank_soal(user_id)'),
+            db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_mapel ON bank_soal(mata_pelajaran)'),
+            db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_kelas ON bank_soal(jenjang_kelas)'),
+            db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_created ON bank_soal(created_at DESC)'),
+            db.prepare('CREATE INDEX IF NOT EXISTS idx_bank_soal_reviews_bs ON bank_soal_reviews(bank_soal_id)'),
+        ]);
+        ensuredBankSoalDbs.add(db as unknown as object);
+    })().finally(() => {
+        pendingBankSoalEnsures.delete(db as unknown as object);
+    });
+
+    pendingBankSoalEnsures.set(db as unknown as object, task);
+    return task;
 }
 
 // ============================================

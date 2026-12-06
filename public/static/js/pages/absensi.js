@@ -2,11 +2,13 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { formatDate, formatDateTime, escapeHtml, showToast } from '../utils.js';
 import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
+import { formatAgendaWhatsApp, copyBroadcastToClipboard } from '../lib/wa-broadcast.js';
 
 export async function renderAbsensi() {
   let kegiatan = [];
   let loadFailed = false;
   try { const res = await api('/absensi/kegiatan'); kegiatan = res.data || []; } catch (e) { loadFailed = true; }
+  window.currentKegiatanList = kegiatan;
 
   const isSigner = ['admin', 'pengawas', 'operator', 'super_admin'].includes(state.user?.role || '');
 
@@ -91,6 +93,7 @@ export async function renderAbsensi() {
               ${state.user ? `<button onclick="openModalRefleksi(${k.id}, '${escapeHtml(k.nama_kegiatan)}')" class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5 shadow-sm"><i class="fas fa-certificate"></i><span>Sertifikat</span></button>` : ''}
               ${isSigner ? `<button onclick="openModalSignKegiatan(${k.id}, '${escapeHtml(k.nama_kegiatan)}')" class="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition flex items-center gap-1.5"><i class="fas fa-stamp"></i><span>Pengesahan</span></button>` : ''}
               <button onclick="viewAbsensi(${k.id}, '${escapeHtml(k.nama_kegiatan)}')" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg text-sm font-medium dark:text-gray-200 transition"><i class="fas fa-list mr-1"></i>Daftar Hadir</button>
+              <button type="button" onclick="copyKegiatanWA(${k.id})" class="px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800 rounded-lg text-sm font-semibold transition flex items-center gap-1.5" title="Salin Undangan Kegiatan ke Grup WhatsApp"><i class="fab fa-whatsapp"></i><span>Salin WA</span></button>
             </div>
           </div>
         </div>
@@ -119,6 +122,18 @@ export async function renderAbsensi() {
 // -------------------------------------------------------------
 // Tambah Kegiatan Baru (Admin)
 // -------------------------------------------------------------
+window.copyKegiatanWA = async function (kegiatanId) {
+  const item = (window.currentKegiatanList || []).find(k => Number(k.id) === Number(kegiatanId));
+  if (!item) return showToast('Data kegiatan tidak ditemukan.', 'error');
+  const text = formatAgendaWhatsApp(item, {
+    namaKkg: state.settings?.nama_kkg || 'KKG',
+    origin: window.location.origin,
+    pagePath: '/absensi'
+  });
+  const ok = await copyBroadcastToClipboard(text);
+  showToast(ok ? 'Undangan Kegiatan WhatsApp berhasil disalin!' : 'Gagal menyalin undangan.', ok ? 'success' : 'error');
+};
+
 window.showAddKegiatan = function () {
   const container = document.getElementById('add-kegiatan-modal');
   container.classList.remove('hidden');

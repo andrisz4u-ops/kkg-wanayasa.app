@@ -28,7 +28,9 @@ export function normalizeSlide(raw = {}, index = 0) {
     flipcards: (Array.isArray(raw.flipcards) ? raw.flipcards : []).map(row => ({ front: text(row?.front || row?.term), back: text(row?.back || row?.definition || row?.answer) })),
     cards,
     instruction: text(raw.instruction), time: text(raw.time), groupSize: text(raw.groupSize), materials: text(raw.materials), quote: text(raw.quote), author: text(raw.author),
-    speakerNotes: text(raw.speakerNotes), visual: normalizeVisual(raw.visual), image: raw.image && /^(?:https?:\/\/|data:image\/)/.test(raw.image.url) ? raw.image : undefined,
+    speakerNotes: text(raw.speakerNotes), visual: normalizeVisual(raw.visual),
+    svgStimulus: raw.svgStimulus && typeof raw.svgStimulus === 'object' && raw.svgStimulus.type ? { type: text(raw.svgStimulus.type), params: raw.svgStimulus.params && typeof raw.svgStimulus.params === 'object' ? raw.svgStimulus.params : {}, caption: text(raw.svgStimulus.caption) } : undefined,
+    image: raw.image && /^(?:https?:\/\/|data:image\/)/.test(raw.image.url) ? { ...raw.image, svgSpec: raw.image.svgSpec && typeof raw.image.svgSpec === 'object' ? raw.image.svgSpec : undefined } : undefined,
     imageQuery: text(raw.imageQuery || raw.image_query), imagePrompt: text(raw.imagePrompt || raw.image_prompt),
   };
 }

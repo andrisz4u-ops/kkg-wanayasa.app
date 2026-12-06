@@ -4,6 +4,7 @@ import { state } from '../state.js';
 import { escapeHtml, showToast } from '../utils.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
 import { renderLoadFailure, renderLoadingLines } from '../ui-load-state.js';
+import { formatAgendaWhatsApp, copyBroadcastToClipboard } from '../lib/wa-broadcast.js';
 
 let currentDate = new Date();
 let currentView = 'month';
@@ -125,7 +126,10 @@ export async function renderKalender() {
               </div>
               <input type="hidden" id="event-color" value="#3B82F6">
             </div>
-            <div class="flex gap-3 pt-4">
+            <div class="flex flex-wrap gap-2 pt-4">
+              <button type="button" onclick="copyCurrentModalEventWA()" class="px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl font-semibold text-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition flex items-center justify-center gap-1.5" title="Salin undangan ke Grup WhatsApp">
+                <i class="fab fa-whatsapp"></i><span>Salin WA</span>
+              </button>
               <button type="button" onclick="closeEventModal()" class="flex-1 px-4 py-3 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium hover:bg-gray-200 dark:hover:bg-gray-600">
                 Batal
               </button>
@@ -307,9 +311,14 @@ function renderListView() {
                     </div>
                     ${e.description ? `<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">${escapeHtml(e.description)}</p>` : ''}
                 </div>
-                <span class="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-600 text-gray-600 dark:text-gray-300">
-                    ${getEventTypeLabel(e.event_type)}
-                </span>
+                <div class="flex flex-col items-end gap-2">
+                  <span class="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-600 text-gray-600 dark:text-gray-300">
+                      ${getEventTypeLabel(e.event_type)}
+                  </span>
+                  <button type="button" onclick="event.stopPropagation(); copyAgendaWA(${e.id})" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800 text-xs font-semibold transition" title="Salin Undangan ke Grup WhatsApp">
+                      <i class="fab fa-whatsapp"></i><span>Salin WA</span>
+                  </button>
+                </div>
             </div>
         `;
     });
@@ -475,3 +484,36 @@ setTimeout(() => {
         initKalender();
     }
 }, 100);
+
+window.copyAgendaWA = async function (eventId) {
+    const item = events.find(ev => Number(ev.id) === Number(eventId));
+    if (!item) return showToast('Agenda tidak ditemukan.', 'error');
+    const text = formatAgendaWhatsApp(item, {
+        namaKkg: state.settings?.nama_kkg || 'KKG',
+        origin: window.location.origin,
+        pagePath: '/kalender'
+    });
+    const ok = await copyBroadcastToClipboard(text);
+    showToast(ok ? 'Undangan WhatsApp berhasil disalin!' : 'Gagal menyalin undangan.', ok ? 'success' : 'error');
+};
+
+window.copyCurrentModalEventWA = async function () {
+    const title = document.getElementById('event-title')?.value?.trim();
+    if (!title) return showToast('Isi judul kegiatan terlebih dahulu.', 'info');
+    const item = {
+        title,
+        start_date: document.getElementById('event-start-date')?.value || '',
+        end_date: document.getElementById('event-end-date')?.value || '',
+        start_time: document.getElementById('event-start-time')?.value || '',
+        end_time: document.getElementById('event-end-time')?.value || '',
+        location: document.getElementById('event-location')?.value || '',
+        description: document.getElementById('event-description')?.value || ''
+    };
+    const text = formatAgendaWhatsApp(item, {
+        namaKkg: state.settings?.nama_kkg || 'KKG',
+        origin: window.location.origin,
+        pagePath: '/kalender'
+    });
+    const ok = await copyBroadcastToClipboard(text);
+    showToast(ok ? 'Undangan WhatsApp berhasil disalin!' : 'Gagal menyalin undangan.', ok ? 'success' : 'error');
+};

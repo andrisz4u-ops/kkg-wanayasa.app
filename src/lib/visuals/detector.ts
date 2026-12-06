@@ -1843,7 +1843,7 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
         };
       }
 
-      // 2. Operasi penjumlahan / pengurangan dua pecahan (mis. "2/3 + 3/4", "ditambahkan")
+      // 2. Operasi penjumlahan / pengurangan dua pecahan (mis. "2/3 + 3/4", atau cerita "dibagi menjadi 4 bagian... tiga bagian diarsir... ditambahkan lagi 2 bagian")
       const hasPlus = /\+|ditambah|jumlah/.test(s);
       const hasMinus = /\s[-−]\s|dikurang|selisih|sisa/.test(s);
       if ((hasPlus || hasMinus) && allFracs.length >= 2) {
@@ -1853,6 +1853,25 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
           type: 'operasi_pecahan_visual',
           params: { pembilang1: p1, penyebut1: q1, pembilang2: p2, penyebut2: q2, operasi: hasMinus && !hasPlus ? '-' : '+', label: 'X' }
         };
+      }
+      const wordDenMatch = s.match(/dibagi\s+(?:menjadi\s+)?(\d+)\s+bagian/);
+      const wordAddMatch = s.match(/(?:ditambahkan|ditambah)\s+(?:lagi\s+)?(\d+)\s+bagian/);
+      if (wordDenMatch && wordAddMatch) {
+        const den = parseInt(wordDenMatch[1], 10);
+        const addParts = parseInt(wordAddMatch[1], 10);
+        const wordNumMap: Record<string, number> = { satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9 };
+        let initParts = 1;
+        for (const [w, v] of Object.entries(wordNumMap)) {
+          if (new RegExp(`\\b${w}\\s+bagian\\s+diarsir`).test(s)) { initParts = v; break; }
+        }
+        const digitShaded = s.match(/(\d+)\s+bagian\s+diarsir/);
+        if (digitShaded) initParts = parseInt(digitShaded[1], 10);
+        if (den >= 2 && den <= 12) {
+          return {
+            type: 'operasi_pecahan_visual',
+            params: { pembilang1: Math.min(initParts, den), penyebut1: den, pembilang2: Math.min(addParts, den), penyebut2: den, operasi: '+', label: 'X' }
+          };
+        }
       }
 
       // Biarkan grid_matriks_100 (Rule 188) menangani petak 10x10 / 100 kotak desimal-persen

@@ -850,12 +850,23 @@ export function initRpp() {
     showToast('Menyiapkan dokumen DOCX...', 'info');
 
     try {
+      const contentForDocx = JSON.parse(JSON.stringify(currentRppContent));
+      if (Array.isArray(contentForDocx.pertemuan)) {
+        for (const p of contentForDocx.pertemuan) {
+          if (p?.lkpd?.gambar?.dataUri && !p.lkpd.gambar.pngBase64) {
+            try {
+              const pngDataUrl = await rasterizeSvgDataUriForDocx(p.lkpd.gambar.dataUri, p.lkpd.gambar.width || 480, p.lkpd.gambar.height || 300);
+              if (pngDataUrl) p.lkpd.gambar.pngBase64 = pngDataUrl;
+            } catch (_) {}
+          }
+        }
+      }
       const response = await apiFetch('/api/rpp/docx', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           inputData: currentRppFormData,
-          content: currentRppContent,
+          content: contentForDocx,
           lampiran: currentLampiran || null,
           kopSuratUrl: state.user?.kop_surat_url || null
         })
@@ -1044,7 +1055,7 @@ function renderResult(data, formData) {
   h += `<div class="section-title">C. SKENARIO PEMBELAJARAN</div>`;
 
   const pertemuan = data.pertemuan || [];
-  pertemuan.forEach(p => {
+  pertemuan.forEach((p, pIdx) => {
     h += `<h4 style="text-decoration:underline; margin-top:16px">PERTEMUAN ${p.nomor}</h4>`;
 
     // Tujuan Pertemuan
@@ -1105,9 +1116,23 @@ function renderResult(data, formData) {
       h += formatText(p.lkpd.tujuan_siswa);
       h += `</div>`;
 
-      h += `<h4 style="margin:15px 0 5px 0;">B. Masalah / Kasus</h4>`;
+      h += `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:15px 0 5px 0;">
+              <h4 style="margin:0;">B. Masalah / Kasus</h4>
+              <div class="no-print" style="display:flex; gap:6px;">
+                <button type="button" onclick="window.openLkpdSvgPicker(${pIdx})" style="font-size:11px; padding:4px 10px; border-radius:6px; border:1px solid #2563eb; background:#eff6ff; color:#1d4ed8; font-weight:600; cursor:pointer;">
+                  📐 ${p.lkpd.gambar?.dataUri ? 'Ganti Diagram SVG SD' : 'Pasang Diagram SVG SD (200 Pilihan)'}
+                </button>
+                ${p.lkpd.gambar?.dataUri ? `<button type="button" onclick="window.removeLkpdSvg(${pIdx})" style="font-size:11px; padding:4px 8px; border-radius:6px; border:1px solid #fca5a5; background:#fef2f2; color:#dc2626; cursor:pointer;">Hapus</button>` : ''}
+              </div>
+            </div>`;
       h += `<div style="padding-left:15px; margin-bottom:15px; background-color:#f8f9fa; border:1px solid #ccc; padding:10px;">`;
       h += formatText(p.lkpd.masalah);
+      if (p.lkpd.gambar?.dataUri) {
+        h += `<div style="margin-top:12px; text-align:center; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px;">
+                <img src="${p.lkpd.gambar.dataUri}" alt="${escapeHtml(p.lkpd.gambar.title || 'Diagram Stimulus LKM')}" style="max-width:380px; width:100%; height:auto; display:inline-block;" />
+                ${p.lkpd.gambar.title ? `<div style="font-size:10pt; font-style:italic; color:#475569; margin-top:4px;">Gambar Stimulus: ${escapeHtml(p.lkpd.gambar.title)}</div>` : ''}
+              </div>`;
+      }
       h += `</div>`;
 
       h += `<h4 style="margin:15px 0 5px 0;">C. Aktivitas Murid</h4>`;
@@ -1324,3 +1349,148 @@ function initLampiranBtn() {
     }
   });
 }
+
+let _rppVisualCatalogCache = null;
+
+async function rasterizeSvgDataUriForDocx(dataUri, width = 480, height = 300) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const scale = 2;
+        canvas.width = Math.max(400, Math.round((img.naturalWidth || width) * scale));
+        canvas.height = Math.max(240, Math.round((img.naturalHeight || height) * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(null);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUri;
+  });
+}
+
+window.removeLkpdSvg = function (pertemuanIdx) {
+  const p = currentRppContent?.pertemuan?.[pertemuanIdx];
+  if (!p?.lkpd) return;
+  delete p.lkpd.gambar;
+  delete p.lkpd.visual_stimulus;
+  renderRppPreview(currentRppFormData, currentRppContent);
+  showToast('Diagram LKM dihapus.', 'info');
+};
+
+window.openLkpdSvgPicker = async function (pertemuanIdx) {
+  const p = currentRppContent?.pertemuan?.[pertemuanIdx];
+  if (!p?.lkpd) return;
+  if (!_rppVisualCatalogCache) {
+    try {
+      const res = await api('/kisi/visual-catalog');
+      _rppVisualCatalogCache = Array.isArray(res?.data) ? res.data : [];
+    } catch (e) {
+      showToast('Gagal memuat katalog diagram SVG SD.', 'error');
+      return;
+    }
+  }
+  document.getElementById('rpp-lkpd-svg-modal')?.remove();
+  const curType = p.lkpd.gambar?.type || _rppVisualCatalogCache[0]?.id || '';
+  const curParams = p.lkpd.gambar?.params || {};
+
+  const modal = document.createElement('div');
+  modal.id = 'rpp-lkpd-svg-modal';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:16px;max-width:560px;width:100%;padding:20px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:16px;font-weight:700;color:#0f172a;">📐 Pilih Diagram SVG SD untuk LKM Pertemuan ${p.nomor || pertemuanIdx + 1}</h3>
+        <button type="button" id="rpp-svg-close" style="border:none;background:transparent;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+      </div>
+      <input id="rpp-svg-search" type="search" placeholder="Cari dari 200 diagram SD (pecahan, jam, siklus, kubus, tabel)..." style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;margin-bottom:8px;" />
+      <select id="rpp-svg-select" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;margin-bottom:10px;"></select>
+      <div id="rpp-svg-params" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;"></div>
+      <div id="rpp-svg-preview" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;text-align:center;min-height:140px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
+        <span style="font-size:12px;color:#64748b;">Memuat pratinjau...</span>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" id="rpp-svg-cancel" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer;">Batal</button>
+        <button type="button" id="rpp-svg-apply" style="padding:8px 16px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:600;font-size:13px;cursor:pointer;">Pasang ke LKM</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  let latestRendered = null;
+  const readParams = () => {
+    const out = {};
+    modal.querySelectorAll('[data-lkpd-param]').forEach(inp => {
+      const k = inp.dataset.lkpdParam;
+      const kind = inp.dataset.lkpdKind;
+      if (kind === 'number') out[k] = Number(inp.value);
+      else if (kind === 'boolean') out[k] = inp.value === 'true' || inp.value === '1';
+      else if (kind === 'array') out[k] = inp.value.split(',').map(s => s.trim()).filter(Boolean).map(s => Number.isFinite(Number(s)) ? Number(s) : s);
+      else out[k] = inp.value;
+    });
+    return out;
+  };
+  const updatePreview = async () => {
+    const type = modal.querySelector('#rpp-svg-select').value;
+    const prev = modal.querySelector('#rpp-svg-preview');
+    if (!type) return;
+    try {
+      const res = await api('/kisi/visual-render', { method: 'POST', body: { type, params: readParams() } });
+      if (res?.data?.dataUri) {
+        latestRendered = { type, params: readParams(), ...res.data };
+        prev.innerHTML = `<img src="${res.data.dataUri}" alt="${escapeHtml(res.data.title)}" style="max-height:200px;max-width:100%;height:auto;" />`;
+      }
+    } catch {
+      prev.innerHTML = '<span style="font-size:12px;color:#dc2626;">Gagal memuat pratinjau diagram.</span>';
+    }
+  };
+  const renderParams = (type, initP = {}) => {
+    const item = _rppVisualCatalogCache.find(c => c.id === type);
+    const defs = item?.defaultParams && typeof item.defaultParams === 'object' ? item.defaultParams : {};
+    const entries = Object.entries(defs).filter(([, v]) => ['number', 'string', 'boolean'].includes(typeof v) || Array.isArray(v)).slice(0, 6);
+    const box = modal.querySelector('#rpp-svg-params');
+    box.innerHTML = entries.map(([k, defV]) => {
+      const cur = initP[k] !== undefined ? initP[k] : defV;
+      const valStr = Array.isArray(cur) ? cur.map(x => typeof x === 'object' ? JSON.stringify(x) : x).join(', ') : String(cur ?? '');
+      return `<label style="font-size:11px;color:#334155;font-weight:600;">${escapeHtml(k)}<input data-lkpd-param="${escapeHtml(k)}" data-lkpd-kind="${Array.isArray(defV) ? 'array' : typeof defV}" type="${typeof defV === 'number' ? 'number' : 'text'}" value="${escapeHtml(valStr)}" style="width:100%;margin-top:2px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>`;
+    }).join('');
+    box.querySelectorAll('input').forEach(inp => inp.addEventListener('change', updatePreview));
+    updatePreview();
+  };
+  const populateSelect = (q = '') => {
+    const sel = modal.querySelector('#rpp-svg-select');
+    const query = q.trim().toLowerCase();
+    const list = _rppVisualCatalogCache.filter(c => !query || `${c.id} ${c.label} ${c.category} ${(c.keywords || []).join(' ')}`.toLowerCase().includes(query));
+    const target = list.some(c => c.id === curType) ? curType : list[0]?.id || '';
+    sel.innerHTML = list.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === target ? 'selected' : ''}>[${escapeHtml(c.category)}] ${escapeHtml(c.label)}</option>`).join('');
+    renderParams(sel.value, sel.value === p.lkpd.gambar?.type ? curParams : {});
+  };
+  populateSelect('');
+  modal.querySelector('#rpp-svg-search').addEventListener('input', e => populateSelect(e.target.value));
+  modal.querySelector('#rpp-svg-select').addEventListener('change', e => renderParams(e.target.value, {}));
+  modal.querySelector('#rpp-svg-close').onclick = () => modal.remove();
+  modal.querySelector('#rpp-svg-cancel').onclick = () => modal.remove();
+  modal.querySelector('#rpp-svg-apply').onclick = async () => {
+    if (!latestRendered) await updatePreview();
+    if (!latestRendered) return;
+    p.lkpd.gambar = {
+      type: latestRendered.type,
+      params: latestRendered.params,
+      svg: latestRendered.svg,
+      dataUri: latestRendered.dataUri,
+      title: latestRendered.title,
+      width: latestRendered.width,
+      height: latestRendered.height
+    };
+    modal.remove();
+    renderRppPreview(currentRppFormData, currentRppContent);
+    showToast(`Diagram "${latestRendered.title}" dipasang ke LKM!`, 'success');
+  };
+};

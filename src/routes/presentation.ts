@@ -12,6 +12,7 @@ import { requireAIAdmission } from '../lib/ai-admission';
 import { normalizeGeneratedDeck, normalizeSlide, normalizeVisual, deckIssues, slideIssues, isLearningObjectivesSlide, LAYOUTS } from '../../public/static/js/slides/lesson-model.js';
 import { buildScene } from '../../public/static/js/slides/scene.js';
 import { getTemplate } from '../../public/static/js/slides/templates.js';
+import { formatTopKVisualPromptBlock, generateVisualStimulus, detectStimulusFromSoalText } from '../lib/visual-engine';
 
 const presentation = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 presentation.use('*', requireSession);
@@ -45,17 +46,19 @@ Sistem Visual & Fleksibilitas Gambar:
    - {type:"fraction",numerator:3,denominator:4,label:"Tiga perempat"} (penyebut 2-12, pembilang <= penyebut);
    - {type:"numberLine",min:0,max:10,value:3,label:"Posisi bilangan"};
    - atau {type:"process"|"cycle"|"concept",nodes:[{label:"...",detail:"..."}]} sebanyak 2-5 label.
+5. Diagram Katalog Visual Engine SD (200 SVG Kurikulum Merdeka): Untuk konsep Matematika, IPAS, Koding, atau Tematik SD yang cocok dengan daftar ID katalog di bawah, sertakan svgStimulus: {type:"<id_katalog>", params:{...}, caption:"..."} pada 1-3 slide materi/kuis (tanpa perlu menulis URL gambar buatan).
 Jangan membuat URL gambar buatan di JSON. Semua jawaban kuis berada pada field quizAnswer/speakerNotes, jangan menuliskan kunci di teks siswa. Berikan JSON saja.`;
 export function presentationPrompt(input: any) {
     const outline = input.customOutline?.filter((slide: any) => !isLearningObjectivesSlide(slide));
     const isMath = /matematika|pecahan|bilangan|sudut|bangun|luas|keliling|angka/i.test(`${input.mataPelajaran} ${input.topik}`);
     const isCycle = /siklus|daur|metamorfosis|rantai makanan|proses air/i.test(`${input.mataPelajaran} ${input.topik}`);
     const visualRequirement = isMath
-        ? 'PERHATIAN KHUSUS MATEMATIKA: Anda WAJIB menyertakan diagram terstruktur {visual: {type: "fraction", numerator: 1, denominator: 2, label: "Setengah bagian"}} atau {type: "numberLine", min: 0, max: 10, value: 3, label: "Garis bilangan"}} pada minimal 1 slide konsep materi!'
+        ? 'PERHATIAN KHUSUS MATEMATIKA: Anda WAJIB menyertakan diagram katalog svgStimulus (mis. pecahan_lingkaran, perbandingan_pecahan, garis_bilangan, jam_analog, jaring_kubus) ATAU {visual: {type: "fraction", numerator: 1, denominator: 2, label: "Setengah bagian"}} pada minimal 1 slide konsep materi!'
         : isCycle
-        ? 'PERHATIAN KHUSUS IPA/SAINS: Anda WAJIB menyertakan diagram {visual: {type: "cycle", nodes: [{label: "Tahap 1"}, {label: "Tahap 2"}, ...]}} pada minimal 1 slide konsep materi!'
+        ? 'PERHATIAN KHUSUS IPA/SAINS: Anda WAJIB menyertakan diagram katalog svgStimulus (mis. siklus_air, metamorfosis, rantai_makanan) ATAU {visual: {type: "cycle", nodes: [{label: "Tahap 1"}, {label: "Tahap 2"}, ...]}} pada minimal 1 slide konsep materi!'
         : '';
-    return `${rules}\nBrief guru: ${brief(input)}\nTema: ${getTemplate(input.template).name}.\nMata Pelajaran: ${input.mataPelajaran}, Jenjang: ${input.jenjangKelas}.\n${visualRequirement}\n${input.usePhotos ? 'Pemberian visual adaptif: Evaluasi secara cerdas kebutuhan visual materi. Sertakan imageQuery (2-4 kata kunci Inggris konkret) dan imagePrompt pada 1-3 slide materi penting yang membutuhkan stimulus visual konkret. Pada slide konsep murni, definisi, perbandingan, atau refleksi, utamakan kedalaman materi dan tata letak yang lapang tanpa memaksakan gambar.' : 'Utamakan penjelasan mendalam dan diagram terstruktur; tidak perlu pencarian gambar.'}\n${outline?.length ? `Ikuti kerangka yang disetujui guru: ${JSON.stringify(outline)}.` : ''}\nBuat tepat ${input.slideCount} slide. Respons {title,subtitle,slides:[...]} dengan semua slide terisi, mendalam, dan bermakna.`;
+    const topKCatalogBlock = formatTopKVisualPromptBlock(input.mataPelajaran, input.jenjangKelas, input.topik, 8);
+    return `${rules}\n${topKCatalogBlock}\nBrief guru: ${brief(input)}\nTema: ${getTemplate(input.template).name}.\nMata Pelajaran: ${input.mataPelajaran}, Jenjang: ${input.jenjangKelas}.\n${visualRequirement}\n${input.usePhotos ? 'Pemberian visual adaptif: Evaluasi secara cerdas kebutuhan visual materi. Sertakan svgStimulus (untuk diagram akurat Kurikulum SD) atau imageQuery (2-4 kata kunci Inggris konkret) dan imagePrompt pada 1-3 slide materi penting yang membutuhkan stimulus visual konkret. Pada slide konsep murni, definisi, perbandingan, atau refleksi, utamakan kedalaman materi dan tata letak yang lapang tanpa memaksakan gambar.' : 'Utamakan penjelasan mendalam dan diagram terstruktur/svgStimulus; tidak perlu pencarian foto.'}\n${outline?.length ? `Ikuti kerangka yang disetujui guru: ${JSON.stringify(outline)}.` : ''}\nBuat tepat ${input.slideCount} slide. Respons {title,subtitle,slides:[...]} dengan semua slide terisi, mendalam, dan bermakna.`;
 }
 const OUTLINE_TEXT_KEYS = ['text', 'title', 'content', 'value'] as const;
 /** Extract plain text only from recognized AI wrapper shapes; leave unknown values untouched for Zod to reject. */
@@ -90,15 +93,37 @@ function generationError(c: any, error: any) {
 }
 async function service(c: any) { const ai = new AIService(c.env); await ai.loadProviders(c.env.DB); ai.setAbortSignal(c.req.raw.signal); return ai; }
 const usableMaterialCount = (deck: any) => deck.slides.filter((slide: any) => !['title', 'thankyou'].includes(slide.layout) && slideIssues(slide).length === 0).length;
+export function hydrateSlideCatalogSvgs(deck: any, input: any): number {
+    let attached = 0;
+    for (const slide of deck.slides || []) {
+        const spec = slide.svgStimulus || slide.image?.svgSpec;
+        if (spec && typeof spec === 'object' && spec.type) {
+            const rendered = generateVisualStimulus({ type: String(spec.type), params: spec.params || {}, caption: spec.caption });
+            if (rendered) {
+                slide.image = {
+                    url: rendered.dataUri,
+                    alt: rendered.title || slide.title,
+                    creditName: 'Examplate Visual Engine (SVG SD)',
+                    source: 'Examplate Visual Engine',
+                    svgSpec: { type: String(spec.type), params: spec.params || {}, caption: spec.caption || '' }
+                };
+                delete slide.visual;
+                attached++;
+            }
+        }
+    }
+    return attached;
+}
 async function generate(ai: AIService, input: any, step: (index: number, message: string) => Promise<void>, token?: (text: string) => void, reset?: () => Promise<void>) {
     const started = Date.now();
     await step(1, 'Menyiapkan topik, kelas dan kerangka materi.');
     await step(2, 'Menyusun konsep, contoh dan kegiatan kelas.');
     let raw = token ? await ai.generateJSONStream(presentationPrompt(input), resolveProviderSlug(input.aiProvider), token) : await ai.generateJSON(presentationPrompt(input), resolveProviderSlug(input.aiProvider));
     let deck = normalizeGeneratedDeck(raw, input.topik);
+    hydrateSlideCatalogSvgs(deck, input);
     deck.slides.forEach((slide: any) => {
         if (slide.image && !slide.image.source) delete slide.image;
-        if (slide.layout === 'imageText' && !slide.visual && !slide.imageQuery) {
+        if (slide.layout === 'imageText' && !slide.visual && !slide.image && !slide.imageQuery) {
             slide.imageQuery = `${slide.title} ${input.topik}`.slice(0, 80);
         }
     });
@@ -110,9 +135,10 @@ async function generate(ai: AIService, input: any, step: (index: number, message
         try {
             const repairedRaw = token ? await ai.generateJSONStream(repair, resolveProviderSlug(input.aiProvider), token) : await ai.generateJSON(repair, resolveProviderSlug(input.aiProvider));
             const repaired = normalizeGeneratedDeck(repairedRaw, input.topik);
+            hydrateSlideCatalogSvgs(repaired, input);
             repaired.slides.forEach((slide: any) => {
                 if (slide.image && !slide.image.source) delete slide.image;
-                if (slide.layout === 'imageText' && !slide.visual && !slide.imageQuery) {
+                if (slide.layout === 'imageText' && !slide.visual && !slide.image && !slide.imageQuery) {
                     slide.imageQuery = `${slide.title} ${input.topik}`.slice(0, 80);
                 }
             });
@@ -130,17 +156,25 @@ async function generate(ai: AIService, input: any, step: (index: number, message
         error.code = 'AI_OUTPUT_INVALID'; error.details = issues;
         throw error;
     }
-    const hasVisual = deck.slides.some((s: any) => s.visual);
+    const hasVisual = deck.slides.some((s: any) => s.visual || s.image?.svgSpec);
     if (!hasVisual) {
-        const isFraction = /pecahan|fraction/i.test(`${input.topik} ${input.mataPelajaran}`);
-        if (isFraction) {
-            const targetSlide = deck.slides.find((s: any) => !['title', 'thankyou', 'summary'].includes(s.layout));
-            if (targetSlide) {
+        const targetSlide = deck.slides.find((s: any, idx: number) => !['title', 'thankyou', 'summary', 'comparison', 'twoColumn', 'timeline', 'stats', 'flipcard', 'gridCards', 'activity', 'quote'].includes(s.layout) && !s.image);
+        if (targetSlide) {
+            const detected = detectStimulusFromSoalText(`${targetSlide.title} ${(targetSlide.content || []).join(' ')} ${input.topik}`, input.mataPelajaran);
+            const rendered = detected ? generateVisualStimulus(detected) : null;
+            if (rendered && detected) {
+                const candidate = { ...targetSlide, image: { url: rendered.dataUri, alt: rendered.title, creditName: 'Examplate Visual Engine (SVG SD)', source: 'Examplate Visual Engine', svgSpec: detected } };
+                if (buildScene(candidate, input.template, { aspectRatio: input.aspectRatio }).warnings.length === 0) {
+                    targetSlide.image = candidate.image;
+                }
+            }
+            if (!targetSlide.image && /pecahan|fraction/i.test(`${input.topik} ${input.mataPelajaran}`)) {
                 targetSlide.visual = normalizeVisual({ type: 'fraction', numerator: 1, denominator: 2, label: 'Satu perdua (1/2)' });
             }
         }
     }
-    deck.meta = { ...deck.meta, version: 2, slideCount: deck.slides.length, requestedSlideCount: input.slideCount, durationMs: Date.now() - started, attachedImages: 0, imagePolicy: 'diagram_terstruktur', provider: raw?._aiMeta?.provider };
+    const svgAttachedCount = deck.slides.filter((s: any) => !!s.image?.svgSpec).length;
+    deck.meta = { ...deck.meta, version: 2, slideCount: deck.slides.length, requestedSlideCount: input.slideCount, durationMs: Date.now() - started, attachedImages: svgAttachedCount, imagePolicy: 'diagram_terstruktur', provider: raw?._aiMeta?.provider };
     updateLayoutReview(deck, input);
     await step(4, deck.meta.quality?.partial ? 'Materi yang sudah tersedia disimpan sebagai draf sebagian. Lengkapi slide yang ditandai di editor.' : deck.meta.quality?.layoutWarnings?.length ? 'Draf materi tersedia. Beberapa bidang teks perlu dirapikan di editor sebelum diekspor.' : 'Menyiapkan slide dan catatan untuk ditinjau guru.');
     return deck;
@@ -198,12 +232,25 @@ presentation.post('/generate-stream', requireAIAdmission, async c => {
 async function attachPhotos(c: any, deck: any, input: any) {
     if (!input.usePhotos) return;
     const unsplash = new UnsplashService(c.env);
-    let candidates = deck.slides.filter((s: any) => (s.imageQuery || s.layout === 'imageText') && !s.visual).slice(0, 3);
+    let candidates = deck.slides.filter((s: any) => (s.imageQuery || s.layout === 'imageText') && !s.visual && !s.image?.svgSpec).slice(0, 3);
     if (!candidates.length) {
-        candidates = deck.slides.filter((s: any) => !['title', 'thankyou', 'summary'].includes(s.layout) && !s.visual).slice(0, 2);
+        candidates = deck.slides.filter((s: any) => !['title', 'thankyou', 'summary'].includes(s.layout) && !s.visual && !s.image?.svgSpec).slice(0, 2);
     }
     for (let i = 0; i < candidates.length; i += 2) {
         await Promise.all(candidates.slice(i, i + 2).map(async (slide: any) => {
+            const slideText = `${slide.title} ${(slide.content || []).join(' ')} ${slide.question || ''}`;
+            const detectedSvg = detectStimulusFromSoalText(slideText, input.mataPelajaran);
+            if (detectedSvg) {
+                const rendered = generateVisualStimulus(detectedSvg);
+                if (rendered) {
+                    const candidate = { ...slide, image: { url: rendered.dataUri, alt: rendered.title, creditName: 'Examplate Visual Engine (SVG SD)', source: 'Examplate Visual Engine', svgSpec: detectedSvg } };
+                    if (slide.layout === 'imageText' || buildScene(candidate, input.template, { aspectRatio: input.aspectRatio }).warnings.length === 0) {
+                        slide.image = candidate.image;
+                        deck.meta.attachedImages++;
+                        return;
+                    }
+                }
+            }
             const query = slide.imageQuery || slide.title || input.topik;
             const prompt = slide.imagePrompt || `${query}, educational textbook illustration for elementary school ${input.jenjangKelas || 'grade 5'}`;
             try {
@@ -242,7 +289,9 @@ presentation.post('/patch-slide', requireAIAdmission, async c => {
         if (!parsed.success) return Errors.validation(c, 'Instruksi revisi belum lengkap.', parsed.errors);
         const input = parsed.data, ai = await service(c);
         const raw = await ai.generateJSON(`${rules}\nKonteks: ${JSON.stringify({ topik: input.topik, kelas: input.jenjangKelas, mapel: input.mataPelajaran })}\nSlide: ${JSON.stringify(input.currentSlide)}\nInstruksi guru: ${input.instruction}\nKembalikan satu objek slide lengkap.`, resolveProviderSlug(input.aiProvider));
-        const slide = normalizeSlide(raw?.slide || raw?.data || raw), issues = slideIssues(slide);
+        const slide = normalizeSlide(raw?.slide || raw?.data || raw);
+        hydrateSlideCatalogSvgs({ slides: [slide] }, input);
+        const issues = slideIssues(slide);
         if (issues.length) return Errors.validation(c, 'Revisi perlu diperbaiki sebelum digunakan.', issues);
         return successResponse(c, slide);
     } catch (error: any) { return errorResponse(c, ErrorCodes.AI_ERROR, error.message, 500); }

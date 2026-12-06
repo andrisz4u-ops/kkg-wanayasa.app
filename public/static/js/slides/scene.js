@@ -130,7 +130,15 @@ export function buildScene(input, templateId, { aspectRatio = '16:9', index = 0,
     const hasMedia = s.visual || s.image;
     const cols = hasMedia ? 1 : 2, visualW = bodyW * .43, startX = hasMedia ? margin + visualW + 28 : margin, ww = hasMedia ? bodyW - visualW - 28 : (bodyW - 20) / cols;
     if (s.visual) visual(s.visual, margin, top + 106, visualW, 260);
-    else if (s.image) nodes.push({ kind: 'image', x: margin, y: top + 106, w: visualW, h: 260, url: s.image.url, alt: s.image.alt || s.question });
+    else if (s.image) {
+      const isDiagram = s.image.url?.startsWith('data:image/svg+xml') || !!s.image.svgSpec || String(s.image.source || '').includes('Visual Engine');
+      if (isDiagram) {
+        box(margin, top + 106, visualW, 260, '#ffffff', 18, c.soft);
+        nodes.push({ kind: 'image', x: margin + 10, y: top + 116, w: visualW - 20, h: 240, url: s.image.url, alt: s.image.alt || s.question, fit: 'contain' });
+      } else {
+        nodes.push({ kind: 'image', x: margin, y: top + 106, w: visualW, h: 260, url: s.image.url, alt: s.image.alt || s.question });
+      }
+    }
     s.quizOptions.forEach((option, i) => {
       const xx = startX + (i % cols) * (ww + 20), yy = top + 110 + Math.floor(i / cols) * (hasMedia ? 65 : 116);
       box(xx, yy, ww, hasMedia ? 55 : 98, reveal && i === answerIndex(s) ? c.soft : c.paper, 16, c.primary);
@@ -184,7 +192,15 @@ export function buildScene(input, templateId, { aspectRatio = '16:9', index = 0,
   } else if (s.visual || s.image) {
     const ww = bodyW * .47; bulletList(s.content, margin, top, bodyW - ww - 40, bodyH);
     if (s.visual) visual(s.visual, right - ww, top, ww, bodyH);
-    else nodes.push({ kind: 'image', x: right - ww, y: top, w: ww, h: bodyH, url: s.image.url, alt: s.image.alt || s.title });
+    else {
+      const isDiagram = s.image.url?.startsWith('data:image/svg+xml') || !!s.image.svgSpec || String(s.image.source || '').includes('Visual Engine');
+      if (isDiagram) {
+        box(right - ww, top, ww, bodyH, '#ffffff', 22, c.soft);
+        nodes.push({ kind: 'image', x: right - ww + 14, y: top + 14, w: ww - 28, h: bodyH - 28, url: s.image.url, alt: s.image.alt || s.title, fit: 'contain' });
+      } else {
+        nodes.push({ kind: 'image', x: right - ww, y: top, w: ww, h: bodyH, url: s.image.url, alt: s.image.alt || s.title });
+      }
+    }
   } else bulletList(s.content, margin, top, bodyW, bodyH);
   return { width, height, nodes, warnings, notes: teacherNotes(s) };
 }
@@ -193,7 +209,7 @@ export function sceneSvg(scene, label = 'Slide pembelajaran') {
     if (node.kind === 'rect') return `<rect x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" rx="${node.radius || 0}" fill="${node.fill}"${node.stroke ? ` stroke="${node.stroke}" stroke-width="2"` : ''}/>`;
     if (node.kind === 'ellipse') return `<ellipse cx="${node.x + node.w / 2}" cy="${node.y + node.h / 2}" rx="${node.w / 2}" ry="${node.h / 2}" fill="${node.fill}"${node.stroke ? ` stroke="${node.stroke}"` : ''}/>`;
     if (node.kind === 'line') return `<line x1="${node.x}" y1="${node.y}" x2="${node.x2}" y2="${node.y2}" stroke="${node.color}" stroke-width="${node.thickness}"/>`;
-    if (node.kind === 'image') return `<image href="${escapeXml(node.url)}" x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" preserveAspectRatio="xMidYMid slice"><title>${escapeXml(node.alt)}</title></image>`;
+    if (node.kind === 'image') return `<image href="${escapeXml(node.url)}" x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" preserveAspectRatio="${node.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'}"><title>${escapeXml(node.alt)}</title></image>`;
     if (node.kind === 'triangle') return `<polygon points="${node.x + node.w / 2},${node.y} ${node.x + node.w},${node.y + node.h} ${node.x},${node.y + node.h}" fill="${node.fill}" transform="rotate(${node.rotation} ${node.x + node.w / 2} ${node.y + node.h / 2})"/>`;
     const xx = node.align === 'center' ? node.x + node.w / 2 : node.align === 'right' ? node.x + node.w : node.x;
     const lineSpacing = node.size <= 22 ? 1.18 : 1.23;

@@ -123,6 +123,21 @@ export interface RppContentData {
             aktivitas?: string;
             hasil_kerja?: string;
             penilaian?: string;
+            visual_stimulus?: {
+                type?: string;
+                params?: Record<string, any>;
+                caption?: string;
+            };
+            gambar?: {
+                type?: string;
+                params?: Record<string, any>;
+                svg?: string;
+                dataUri?: string;
+                pngBase64?: string;
+                title?: string;
+                width?: number;
+                height?: number;
+            };
         };
     }>;
     asesmen?: { formatif?: string; sumatif?: string };

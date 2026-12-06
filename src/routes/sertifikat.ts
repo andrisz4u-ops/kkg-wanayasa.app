@@ -5,6 +5,7 @@ import { requireSession } from '../lib/session-middleware';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { hasCompleteReflections, isValidCertificateDate, issueCertificate, issueForActivity, READY_CERTIFICATE_SQL } from '../lib/certificate-issuance';
 import { getOrganizationSettings } from '../lib/organization';
+import { generateQRCodeSVG } from '../lib/qrcode';
 
 type Bindings = { DB: D1Database };
 
@@ -379,14 +380,21 @@ sertifikat.get('/detail/:token', async (c) => {
       ];
     }
 
-    const host = new URL(c.req.url).host;
-    const proto = c.req.header('x-forwarded-proto') || 'https';
+    const reqUrl = new URL(c.req.url);
+    const host = reqUrl.host;
+    const proto = c.req.header('x-forwarded-proto') || reqUrl.protocol.replace(':', '') || 'https';
     const verifyUrl = `${proto}://${host}/verifikasi?token=${encodeURIComponent(row.token_hash)}`;
+    let qrSvgDataUri = '';
+    try {
+      const qrSvg = await generateQRCodeSVG(verifyUrl);
+      qrSvgDataUri = `data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`;
+    } catch (_) {}
 
     return successResponse(c, {
       ...row,
       materi_list: parsedMateri,
       verify_url: verifyUrl,
+      qr_svg_data_uri: qrSvgDataUri,
       is_valid: Boolean(row.status === 'terbit' && row.ttd_ketua_at && row.ttd_pengawas_at &&
         row.nomor_sertifikat && !row.nomor_sertifikat.startsWith('DRAFT-') && hasCompleteReflections(row) &&
         (await c.env.DB.prepare(`SELECT 1 FROM absensi WHERE kegiatan_id = (SELECT kegiatan_id FROM sertifikat_presensi WHERE token_hash = ?) AND user_id = (SELECT user_id FROM sertifikat_presensi WHERE token_hash = ?) AND status = 'hadir'`).bind(token, token).first()))
@@ -402,7 +410,7 @@ sertifikat.get('/detail/:token', async (c) => {
 // -------------------------------------------------------------
 sertifikat.get('/verify/:token', async (c) => {
   try {
-    const token = c.req.param('token');
+    const token = decodeURIComponent(c.req.param('token') || '').trim();
 
     const row: any = await c.env.DB.prepare(`
        SELECT s.nomor_sertifikat, s.token_hash, s.created_at, s.status,
@@ -414,10 +422,10 @@ sertifikat.get('/verify/:token', async (c) => {
       FROM sertifikat_presensi s
       JOIN users u ON s.user_id = u.id
       JOIN kegiatan k ON s.kegiatan_id = k.id
-      WHERE s.token_hash = ?
-    `).bind(token).first();
+      WHERE s.token_hash = ? OR s.nomor_sertifikat = ?
+    `).bind(token, token).first();
 
-    const attended: any = row ? await c.env.DB.prepare(`SELECT 1 FROM absensi a JOIN sertifikat_presensi s ON s.kegiatan_id = a.kegiatan_id AND s.user_id = a.user_id WHERE s.token_hash = ? AND a.status = 'hadir'`).bind(token).first() : null;
+    const attended: any = row ? await c.env.DB.prepare(`SELECT 1 FROM absensi a JOIN sertifikat_presensi s ON s.kegiatan_id = a.kegiatan_id AND s.user_id = a.user_id WHERE s.token_hash = ? AND a.status = 'hadir'`).bind(row.token_hash).first() : null;
     if (!row || row.status !== 'terbit' || !row.nomor_sertifikat || row.nomor_sertifikat.startsWith('DRAFT-') ||
         !hasCompleteReflections(row) || !row.ttd_ketua_at || !row.ttd_pengawas_at || !attended) {
       return successResponse(c, {

@@ -729,6 +729,41 @@ export async function generateRppDocx(
             skenarioSection.push(...parseRppText(lkpd.tujuan_siswa || '-'));
             skenarioSection.push(new Paragraph({ spacing: { after: 80 } }));
             skenarioSection.push(sectionTitle('B. Masalah / Kasus'));
+            const masalahChildren: Paragraph[] = [...parseRppText(lkpd.masalah || '-')];
+            if (lkpd.gambar?.pngBase64) {
+                try {
+                    const cleanB64 = lkpd.gambar.pngBase64.replace(/^data:image\/png;base64,/, '');
+                    const imgBytes = base64ToBytes(cleanB64);
+                    const rawW = Number(lkpd.gambar.width) || 480;
+                    const rawH = Number(lkpd.gambar.height) || 300;
+                    const targetW = 340;
+                    const targetH = Math.max(120, Math.min(280, Math.round(targetW * rawH / rawW)));
+                    masalahChildren.push(new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 120, after: 60 },
+                        children: [
+                            new ImageRun({
+                                data: imgBytes,
+                                transformation: { width: targetW, height: targetH },
+                                type: 'png',
+                            })
+                        ]
+                    }));
+                    if (lkpd.gambar.title) {
+                        masalahChildren.push(new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            spacing: { after: 60 },
+                            children: [new TextRun({ text: 'Gambar Stimulus: ' + lkpd.gambar.title, font: FONT_FAMILY, size: FONT_SIZE_SMALL, italics: true })]
+                        }));
+                    }
+                } catch (_) { }
+            } else if (lkpd.gambar?.title) {
+                masalahChildren.push(new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    spacing: { before: 80, after: 60 },
+                    children: [new TextRun({ text: '[Diagram Stimulus Visual: ' + lkpd.gambar.title + ']', font: FONT_FAMILY, size: FONT_SIZE_SMALL, italics: true, bold: true })]
+                }));
+            }
             skenarioSection.push(new Table({
                 width: { size: 100, type: WidthType.PERCENTAGE },
                 rows: [
@@ -737,7 +772,7 @@ export async function generateRppDocx(
                             new TableCell({
                                 shading: { fill: 'F8F9FA', type: 'clear', color: 'auto' },
                                 margins: { top: convertInchesToTwip(0.1), bottom: convertInchesToTwip(0.1), left: convertInchesToTwip(0.15), right: convertInchesToTwip(0.15) },
-                                children: parseRppText(lkpd.masalah || '-'),
+                                children: masalahChildren,
                             })
                         ]
                     })

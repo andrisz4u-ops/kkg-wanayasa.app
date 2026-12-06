@@ -125,10 +125,10 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
-// These generators embed Purwakarta regulations; custom regions must configure
-// their own curriculum/calendar before enabling them. Ordinary AI tools remain available.
+// Only calendar-bound Kaldik/Prota/Promes/RPE endpoints embed Purwakarta Kaldik dates;
+// general Program Sekolah templates dynamically strip Purwakarta Perbup/TdBA via getLegalListForProgram.
 app.use('/api/*', async (c, next) => {
-  const regional = c.req.path.startsWith('/api/program-sekolah')
+  const regional = /^\/api\/program-sekolah\/kaldik-(?:events|excel)\b/.test(c.req.path)
     || /^\/api\/analisis-cp\/docx\/(prota|promes|rpe)$/.test(c.req.path);
   if (regional && (c.env.REGION_PROFILE === 'custom' || !await usesPurwakartaContent(c.env.DB))) {
     return c.json({ success: false, error: { code: 'REGIONAL_CONTENT_UNAVAILABLE', message: 'Template ini memuat regulasi Purwakarta. Profil kalender dan program daerah Anda belum tersedia.' } }, 409);

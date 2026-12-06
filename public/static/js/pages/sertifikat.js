@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { formatDate, formatDateTime, escapeHtml, showToast } from '../utils.js';
 import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
+import { generateQrSvgDataUri } from '../lib/qrcode-svg.js';
 
 /**
  * Render Halaman Sertifikat KKG Guru (Portofolio)
@@ -176,12 +177,16 @@ export async function renderVerifikasi() {
   if (!token) {
     return `
       <div class="max-w-xl mx-auto py-16 px-4 text-center">
-        <div class="w-16 h-16 bg-red-100 dark:bg-red-900/40 text-red-600 rounded-3xl mx-auto flex items-center justify-center text-2xl mb-4">
-          <i class="fas fa-exclamation-triangle"></i>
+        <div class="w-16 h-16 bg-teal-100 dark:bg-teal-900/40 text-teal-600 rounded-3xl mx-auto flex items-center justify-center text-2xl mb-4">
+          <i class="fas fa-qrcode"></i>
         </div>
-        <h1 class="text-2xl font-bold text-slate-800 dark:text-slate-100">Token Verifikasi Tidak Ditemukan</h1>
-        <p class="text-sm text-slate-500 mt-2">Silakan pindai ulang QR Code resmi yang tertera pada lembar sertifikat.</p>
-        <a href="/" class="mt-6 inline-block px-5 py-2.5 bg-teal-600 text-white rounded-xl font-semibold text-sm">Kembali ke Beranda</a>
+        <h1 class="text-2xl font-bold text-slate-800 dark:text-slate-100">Verifikasi Keaslian Sertifikat KKG</h1>
+        <p class="text-sm text-slate-500 mt-2">Pindai QR Code pada lembar sertifikat resmi, atau masukkan Nomor Registrasi / Token Keamanan di bawah ini:</p>
+        <form onsubmit="event.preventDefault(); const v = this.elements.token.value.trim(); if (v) window.location.href = '/verifikasi?token=' + encodeURIComponent(v);" class="mt-6 flex flex-col sm:flex-row gap-2 max-w-md mx-auto">
+          <input name="token" type="text" required placeholder="Nomor Sertifikat atau Token Hash..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          <button type="submit" class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-semibold text-sm transition">Periksa</button>
+        </form>
+        <a href="/" class="mt-6 inline-block text-xs font-semibold text-slate-500 hover:text-teal-600">← Kembali ke Beranda Portal</a>
       </div>
     `;
   }
@@ -398,7 +403,15 @@ window.copyVerifyLink = function (tokenHash) {
  * Generator HTML Cetak Kertas 2 Halaman
  */
 export function buildSertifikatPaperHTML(data) {
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(data.verify_url)}`;
+  const verifyTarget = data.verify_url || `${typeof window !== 'undefined' ? window.location.origin : 'https://ruangkkg.id'}/verifikasi?token=${encodeURIComponent(data.token_hash || '')}`;
+  let qrUrl = data.qr_svg_data_uri || '';
+  if (!qrUrl) {
+    try {
+      qrUrl = generateQrSvgDataUri(verifyTarget, { margin: 2, dark: '#0f172a', light: '#ffffff' });
+    } catch (_) {
+      qrUrl = '';
+    }
+  }
 
   return `
     <style>

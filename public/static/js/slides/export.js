@@ -35,6 +35,28 @@ async function embedImages(scenes) {
         try { await image.decode(); } catch { throw new Error('Foto belum dapat dibaca. Ganti foto atau gunakan diagram sebelum ekspor.'); }
         naturalWidth = image.naturalWidth;
         naturalHeight = image.naturalHeight;
+        if (node.url.startsWith('data:image/svg+xml')) {
+          if (!naturalWidth || !naturalHeight) {
+            try {
+              const rawSvg = node.url.includes(';base64,') ? atob(node.url.split(';base64,')[1]) : decodeURIComponent(node.url.slice(node.url.indexOf(',') + 1));
+              const vb = rawSvg.match(/viewBox=["']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)/i);
+              naturalWidth = vb ? Math.round(Number(vb[1])) : 800;
+              naturalHeight = vb ? Math.round(Number(vb[2])) : 500;
+            } catch {
+              naturalWidth = 800;
+              naturalHeight = 500;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.min(1600, Math.max(800, naturalWidth * 2));
+          canvas.height = Math.max(1, Math.round(canvas.width * naturalHeight / naturalWidth));
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Diagram SVG belum dapat dikonversi untuk PPTX.');
+          context.fillStyle = '#ffffff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          data = canvas.toDataURL('image/png');
+        }
       } else {
         const response = await fetch(node.url, { signal: AbortSignal.timeout(15000) });
         if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) throw new Error('Foto belum dapat disertakan. Ganti foto atau gunakan diagram sebelum ekspor.');
@@ -68,7 +90,14 @@ export function populatePptx(pptx, scenes, title, template, aspectRatio) {
       if (node.kind === 'text') slide.addText(node.lines.join('\n'), { ...common, fontFace: node.font, fontSize: node.size * scale * 72, color: node.color.replace('#', ''), bold: node.bold, align: node.align, valign: 'top', margin: 0, breakLine: false, lineSpacingMultiple: 1.23, paraSpaceAfter: 0 });
       else if (node.kind === 'image') {
         if (!node.imageWidth || !node.imageHeight) throw new Error('Ukuran foto diperlukan sebelum ekspor PPTX.');
-        slide.addImage({ ...common, w: common.h * node.imageWidth / node.imageHeight, data: node.url, altText: node.alt, sizing: { type: 'cover', w: common.w, h: common.h } });
+        if (node.fit === 'contain') {
+          const ratio = Math.min(common.w / node.imageWidth, common.h / node.imageHeight);
+          const drawW = node.imageWidth * ratio;
+          const drawH = node.imageHeight * ratio;
+          slide.addImage({ x: common.x + (common.w - drawW) / 2, y: common.y + (common.h - drawH) / 2, w: drawW, h: drawH, data: node.url, altText: node.alt });
+        } else {
+          slide.addImage({ ...common, w: common.h * node.imageWidth / node.imageHeight, data: node.url, altText: node.alt, sizing: { type: 'cover', w: common.w, h: common.h } });
+        }
       }
       else if (node.kind === 'line') slide.addShape(pptx.ShapeType?.line || 'line', { x: node.x * scale, y: node.y * scale, w: (node.x2 - node.x) * scale, h: (node.y2 - node.y) * scale, line: { color: node.color.replace('#', ''), width: node.thickness * scale * 72 } });
       else slide.addShape(pptx.ShapeType?.[node.kind === 'ellipse' ? 'ellipse' : node.kind === 'triangle' ? 'triangle' : node.radius ? 'roundRect' : 'rect'] || (node.kind === 'ellipse' ? 'ellipse' : node.kind === 'triangle' ? 'triangle' : node.radius ? 'roundRect' : 'rect'), { ...common, rotate: node.rotation || 0, radius: (node.radius || 0) * scale, fill: { color: node.fill.replace('#', '') }, line: { color: (node.stroke || node.fill).replace('#', ''), width: node.stroke ? 1 : 0 } });

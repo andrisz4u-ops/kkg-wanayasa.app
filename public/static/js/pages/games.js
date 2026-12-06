@@ -4,15 +4,30 @@
  */
 
 import { sfx } from './games/audio.js';
-import { renderTts, initTts } from './tts.js';
-import { renderMathDuel, initMathDuel } from './games/math-duel.js';
-import { renderSnakeLadder, initSnakeLadder } from './games/snake-ladder.js';
-import { renderPuzzleRace, initPuzzleRace } from './games/puzzle-race.js';
-import { renderTugOfWar, initTugOfWar } from './games/tug-of-war.js';
-import { renderWordSearch, initWordSearch } from './games/word-search.js';
-import { renderPinisiDuel, initPinisiDuel } from './games/pinisi-duel.js';
 import { state } from '../state.js';
 import { renderLockedFeature } from '../components.js';
+
+// Lazy-loaded game modules (code-split on demand: saves >370 KB of game engines & question banks on Hub load)
+const _loadedGameModules = new Map();
+const GAME_MODULE_LOADERS = {
+  tts: () => import('./tts.js').then(m => ({ render: m.renderTts, init: m.initTts })),
+  math: () => import('./games/math-duel.js').then(m => ({ render: m.renderMathDuel, init: m.initMathDuel })),
+  snake: () => import('./games/snake-ladder.js').then(m => ({ render: m.renderSnakeLadder, init: m.initSnakeLadder })),
+  puzzle: () => import('./games/puzzle-race.js').then(m => ({ render: m.renderPuzzleRace, init: m.initPuzzleRace })),
+  tug: () => import('./games/tug-of-war.js').then(m => ({ render: m.renderTugOfWar, init: m.initTugOfWar })),
+  word: () => import('./games/word-search.js').then(m => ({ render: m.renderWordSearch, init: m.initWordSearch })),
+  pinisi: () => import('./games/pinisi-duel.js').then(m => ({ render: m.renderPinisiDuel, init: m.initPinisiDuel })),
+};
+
+async function ensureGameModule(gameId) {
+  if (!gameId || gameId === 'hub') return null;
+  if (_loadedGameModules.has(gameId)) return _loadedGameModules.get(gameId);
+  const loader = GAME_MODULE_LOADERS[gameId];
+  if (!loader) return null;
+  const mod = await loader();
+  _loadedGameModules.set(gameId, mod);
+  return mod;
+}
 
 let activeGameId = 'hub'; // 'hub' | 'tts' | 'math' | 'snake' | 'puzzle' | 'tug' | 'word' | 'pinisi'
 let activeCatalogFilter = 'all'; // 'all' | 'fase-a' | 'fase-b' | 'fase-c'
@@ -321,22 +336,20 @@ function getActiveGameTitle() {
 function renderActiveGameContent() {
   if (activeGameId === 'hub') {
     return renderCatalogHub();
-  } else if (activeGameId === 'tts') {
-    return renderTts();
-  } else if (activeGameId === 'math') {
-    return renderMathDuel();
-  } else if (activeGameId === 'snake') {
-    return renderSnakeLadder();
-  } else if (activeGameId === 'puzzle') {
-    return renderPuzzleRace();
-  } else if (activeGameId === 'tug') {
-    return renderTugOfWar();
-  } else if (activeGameId === 'word') {
-    return renderWordSearch();
-  } else if (activeGameId === 'pinisi') {
-    return renderPinisiDuel();
   }
-  return renderCatalogHub();
+  const mod = _loadedGameModules.get(activeGameId);
+  if (mod && typeof mod.render === 'function') {
+    return mod.render();
+  }
+  if (!GAME_MODULE_LOADERS[activeGameId]) {
+    return renderCatalogHub();
+  }
+  return `
+    <div class="flex-1 flex flex-col items-center justify-center py-24 text-slate-300">
+      <i class="fas fa-circle-notch fa-spin text-3xl text-teal-400 mb-3"></i>
+      <p class="text-sm font-bold tracking-wide">Memuat permainan...</p>
+    </div>
+  `;
 }
 
 function renderCatalogHub() {
@@ -459,21 +472,30 @@ export function initGames() {
 
   if (activeGameId === 'hub') {
     setupHubEvents();
-  } else if (activeGameId === 'tts') {
-    initTts();
-  } else if (activeGameId === 'math') {
-    initMathDuel();
-  } else if (activeGameId === 'snake') {
-    initSnakeLadder();
-  } else if (activeGameId === 'puzzle') {
-    initPuzzleRace();
-  } else if (activeGameId === 'tug') {
-    initTugOfWar();
-  } else if (activeGameId === 'word') {
-    initWordSearch();
-  } else if (activeGameId === 'pinisi') {
-    initPinisiDuel();
+    return;
   }
+
+  const targetId = activeGameId;
+  const cached = _loadedGameModules.get(targetId);
+  if (cached && typeof cached.init === 'function') {
+    cached.init();
+    return;
+  }
+
+  ensureGameModule(targetId).then(mod => {
+    if (!mod || activeGameId !== targetId) return;
+    const bodyEl = document.getElementById('game-active-container');
+    if (bodyEl) {
+      bodyEl.innerHTML = mod.render();
+      mod.init();
+    }
+  }).catch(err => {
+    console.error('Failed to load game module:', err);
+    const bodyEl = document.getElementById('game-active-container');
+    if (bodyEl) {
+      bodyEl.innerHTML = `<div class="p-8 text-center text-rose-400 text-sm font-bold">Gagal memuat modul permainan. Silakan muat ulang halaman.</div>`;
+    }
+  });
 }
 
 function setupToolbarEvents() {
@@ -546,7 +568,7 @@ function setupHubEvents() {
   });
 }
 
-export function switchGame(gameId) {
+export async function switchGame(gameId) {
   if (!state.user) {
     if (window.navigate) window.navigate('login');
     return;
@@ -555,6 +577,13 @@ export function switchGame(gameId) {
 
   if (gameId === 'hub') {
     exitIfpFullscreen();
+  } else if (!_loadedGameModules.has(gameId)) {
+    try {
+      await ensureGameModule(gameId);
+    } catch (err) {
+      console.error('Failed loading game:', err);
+    }
+    if (activeGameId !== gameId) return;
   }
 
   const container = document.getElementById('page-content-wrapper') || document.getElementById('main-content');

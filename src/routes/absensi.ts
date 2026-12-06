@@ -12,8 +12,8 @@ absensi.use('/rekap', requireSession);
 absensi.use('/rekap/*', requireSession);
 absensi.use('/export/*', requireSession);
 
-// Get all kegiatan
-absensi.get('/kegiatan', async (c) => {
+// Get all kegiatan (authenticated members only — protects internal meeting details & signer NIPs)
+absensi.get('/kegiatan', requireSession, async (c) => {
   try {
     const results = await c.env.DB.prepare(`
       SELECT k.*, u.nama as created_by_name

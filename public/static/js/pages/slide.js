@@ -14,6 +14,8 @@ import { exportPptx, htmlPresentation, download, safeName } from '../slides/expo
 export { slideTemplates, slideLayouts };
 
 let S, timer, syncClient;
+let _slideVisualCatalog = null;
+const shouldStripRasterDataUrl = url => typeof url === 'string' && url.startsWith('data:image/') && !url.startsWith('data:image/svg+xml');
 const selected = (a, b) => a === b ? ' selected' : '';
 const slideSubjects = [
   'Pendidikan Agama dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Matematika',
@@ -81,7 +83,7 @@ function archiveDeck(deck = S.deck, config = S.config, template = S.template, ou
   if (!deck || !Array.isArray(deck.slides) || !deck.slides.length) return null;
   const cleanDeck = {
     ...deck,
-    slides: deck.slides.map(s => (s.image?.url?.startsWith('data:image/') ? { ...s, image: { ...s.image, url: '' } } : s))
+    slides: deck.slides.map(s => (shouldStripRasterDataUrl(s.image?.url) ? { ...s, image: { ...s.image, url: '' } } : s))
   };
   return saveDocArchive({
     module: 'slide',
@@ -101,7 +103,7 @@ function preserveCurrentDraft() {
       ...snap,
       deck: {
         ...snap.deck,
-        slides: snap.deck.slides.map(s => (s.image?.url?.startsWith('data:image/') ? { ...s, image: { ...s.image, url: '' } } : s))
+        slides: snap.deck.slides.map(s => (shouldStripRasterDataUrl(s.image?.url) ? { ...s, image: { ...s.image, url: '' } } : s))
       }
     };
     ok = writeDraft(trimmedSnap, currentOwner);
@@ -335,6 +337,7 @@ function editorFields(slide) {
     result += field(fieldName, fieldLabel, val, true);
   }
   result += `<details${slide.visual ? ' open' : ''}><summary>Diagram pembelajaran</summary><label>Jenis diagram<select id="sg-visual-type">${[['', 'Tanpa diagram'], ['fraction', 'Pecahan'], ['numberLine', 'Garis bilangan'], ['process', 'Urutan proses'], ['cycle', 'Siklus'], ['concept', 'Konsep terkait']].map(([id, name]) => `<option value="${id}"${selected(id, slide.visual?.type || '')}>${name}</option>`).join('')}</select></label>${field('visual-label', 'Label diagram', slide.visual?.label || '')}${slide.visual?.type === 'fraction' ? field('visual-numerator', 'Pembilang', slide.visual.numerator) + field('visual-denominator', 'Penyebut (2 sampai 12)', slide.visual.denominator) : slide.visual?.type === 'numberLine' ? field('visual-min', 'Nilai awal', slide.visual.min) + field('visual-max', 'Nilai akhir', slide.visual.max) + field('visual-value', 'Posisi nilai', slide.visual.value) : slide.visual ? field('visual-nodes', 'Label tahap (satu baris per tahap)', slide.visual.nodes.map(n => n.label).join('\n'), true) : ''}</details>`;
+  result += `<details id="sg-catalog-svg-panel"><summary>📐 Katalog 200 Diagram SVG SD${slide.image?.svgSpec?.type ? ` (${esc(slide.image.svgSpec.type)})` : ''}</summary><div style="margin-top:8px;display:grid;gap:8px"><input id="sg-catalog-svg-search" type="search" placeholder="Cari pecahan, jam, bangun ruang, siklus, rantai makanan…" style="font-size:12px;padding:6px 10px"><select id="sg-catalog-svg-select" style="font-size:12px"><option value="${esc(slide.image?.svgSpec?.type || '')}">${slide.image?.svgSpec?.type ? `Aktif: ${esc(slide.image.svgSpec.type)}` : 'Buka panel untuk memuat 200 diagram SVG SD…'}</option></select><div id="sg-catalog-svg-params" style="display:grid;gap:6px"></div><button type="button" id="sg-apply-catalog-svg" class="ss-primary" style="font-size:12px;padding:7px 12px">Pasang Diagram SVG ke Slide</button></div></details>`;
   if (slide.image) {
     result += `<details open><summary>Foto / Ilustrasi Pembelajaran</summary><div style="display:flex;gap:12px;align-items:center;margin:8px 0;background:var(--kkg-bg-subtle,#f8fafc);padding:10px;border-radius:8px;border:1px solid var(--kkg-border,#e2e8f0)"><img src="${esc(slide.image.url)}" alt="${esc(slide.image.alt || '')}" style="width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1" onerror="this.style.display='none'"><div style="flex:1;min-width:0;font-size:12px"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(slide.image.alt || slide.title)}</div><div style="color:var(--kkg-text-muted,#64748b);font-size:11px;margin-top:2px">Sumber: ${esc(slide.image.creditName || 'RuangKKG Visual')}</div><button type="button" id="sg-remove-image" class="ss-btn-subtle" style="margin-top:6px;font-size:11px;padding:3px 8px;color:#dc2626;border:1px solid #fca5a5;background:#fff;border-radius:4px;cursor:pointer">Hapus Gambar</button></div></div></details>`;
   } else {
@@ -665,7 +668,85 @@ export function initSlide() {
   document.querySelectorAll('[data-field]').forEach(input => input.addEventListener('input', event => updateField(input.dataset.field, event.target.value)));
   document.querySelector('#sg-layout-select')?.addEventListener('change', event => { S.deck.slides[S.index].layout = event.target.value; changed(); render(); });
   document.querySelector('#sg-visual-type')?.addEventListener('change', event => { const type = event.target.value; S.deck.slides[S.index].visual = type ? { type, label: '', numerator: 1, denominator: 4, min: 0, max: 10, value: 3, nodes: [{ label: '' }, { label: '' }] } : undefined; changed(); render(); });
-  on('sg-remove-image', () => { delete S.deck.slides[S.index].image; changed(); render(); });
+  on('sg-remove-image', () => { delete S.deck.slides[S.index].image; delete S.deck.slides[S.index].svgStimulus; changed(); render(); });
+  const svgPanel = document.querySelector('#sg-catalog-svg-panel');
+  if (svgPanel) {
+    const renderCatalogParams = (type, currentParams = {}) => {
+      const box = document.querySelector('#sg-catalog-svg-params');
+      if (!box || !_slideVisualCatalog) return;
+      const item = _slideVisualCatalog.find(c => c.id === type);
+      const defaults = item?.defaultParams && typeof item.defaultParams === 'object' ? item.defaultParams : {};
+      const entries = Object.entries(defaults).filter(([, v]) => ['number', 'string', 'boolean'].includes(typeof v) || Array.isArray(v)).slice(0, 6);
+      if (!entries.length) {
+        box.innerHTML = '<small style="color:#64748b;font-size:11px">Diagram siap dipasang langsung ke slide.</small>';
+        return;
+      }
+      box.innerHTML = entries.map(([k, defVal]) => {
+        const cur = currentParams[k] !== undefined ? currentParams[k] : defVal;
+        const valStr = Array.isArray(cur) ? cur.map(x => typeof x === 'object' ? JSON.stringify(x) : x).join(', ') : String(cur ?? '');
+        const isNum = typeof defVal === 'number';
+        return `<label style="font-size:11px;margin:0">${esc(k)}<input data-svg-param="${esc(k)}" data-svg-kind="${Array.isArray(defVal) ? 'array' : typeof defVal}" type="${isNum ? 'number' : 'text'}" value="${esc(valStr)}" style="font-size:12px;padding:4px 8px;margin-top:2px"></label>`;
+      }).join('');
+    };
+    const populateCatalogOptions = (query = '') => {
+      const sel = document.querySelector('#sg-catalog-svg-select');
+      if (!sel || !_slideVisualCatalog) return;
+      const activeType = sel.value || S.deck.slides[S.index]?.image?.svgSpec?.type || '';
+      const q = query.trim().toLowerCase();
+      const filtered = _slideVisualCatalog.filter(item => !q || `${item.id} ${item.label} ${item.category} ${(item.keywords || []).join(' ')}`.toLowerCase().includes(q));
+      sel.innerHTML = filtered.length
+        ? filtered.map(item => `<option value="${esc(item.id)}"${selected(item.id, activeType)}>[${esc(item.category)}] ${esc(item.label)}</option>`).join('')
+        : '<option value="">Tidak ada diagram yang cocok</option>';
+      renderCatalogParams(sel.value, S.deck.slides[S.index]?.image?.svgSpec?.type === sel.value ? (S.deck.slides[S.index]?.image?.svgSpec?.params || {}) : {});
+    };
+    svgPanel.addEventListener('toggle', async () => {
+      if (!svgPanel.open) return;
+      if (!_slideVisualCatalog) {
+        try {
+          const res = await api('/kisi/visual-catalog');
+          _slideVisualCatalog = Array.isArray(res?.data) ? res.data : [];
+        } catch {
+          showToast('Katalog diagram SVG belum dapat dimuat.', 'warning');
+          return;
+        }
+      }
+      populateCatalogOptions(document.querySelector('#sg-catalog-svg-search')?.value || '');
+    });
+    document.querySelector('#sg-catalog-svg-search')?.addEventListener('input', e => populateCatalogOptions(e.target.value));
+    document.querySelector('#sg-catalog-svg-select')?.addEventListener('change', e => renderCatalogParams(e.target.value, {}));
+    on('sg-apply-catalog-svg', async () => {
+      const type = document.querySelector('#sg-catalog-svg-select')?.value;
+      if (!type) return showToast('Pilih jenis diagram SVG terlebih dahulu.', 'info');
+      const params = {};
+      document.querySelectorAll('#sg-catalog-svg-params [data-svg-param]').forEach(inp => {
+        const key = inp.dataset.svgParam;
+        const kind = inp.dataset.svgKind;
+        if (kind === 'number') params[key] = Number(inp.value);
+        else if (kind === 'boolean') params[key] = inp.value === 'true' || inp.value === '1';
+        else if (kind === 'array') params[key] = inp.value.split(',').map(s => s.trim()).filter(Boolean).map(s => Number.isFinite(Number(s)) ? Number(s) : s);
+        else params[key] = inp.value;
+      });
+      try {
+        const res = await api('/kisi/visual-render', { method: 'POST', body: { type, params } });
+        if (!res?.data?.dataUri) throw new Error('Gagal merender diagram SVG.');
+        const curSlide = S.deck.slides[S.index];
+        curSlide.image = {
+          url: res.data.dataUri,
+          alt: res.data.title || curSlide.title,
+          creditName: 'Examplate Visual Engine (SVG SD)',
+          source: 'Examplate Visual Engine',
+          svgSpec: { type, params }
+        };
+        delete curSlide.visual;
+        if (!['imageText', 'content', 'quiz', 'summary'].includes(curSlide.layout)) curSlide.layout = 'imageText';
+        changed();
+        render();
+        showToast(`Diagram "${res.data.title}" dipasang ke slide.`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Gagal memasang diagram SVG.', 'error');
+      }
+    });
+  }
   [['sg-move-left', -1], ['sg-move-right', 1]].forEach(([id, delta]) => on(id, () => { const target = S.index + delta; [S.deck.slides[S.index], S.deck.slides[target]] = [S.deck.slides[target], S.deck.slides[S.index]]; S.index = target; changed(); render(); }));
   on('sg-add-slide', () => { S.deck.slides.splice(S.index + 1, 0, normalizeSlide({ title: 'Gagasan baru', content: [], layout: 'content' })); S.index++; changed(); render(); });
   on('sg-delete-slide', () => { S.deck.slides.splice(S.index, 1); S.index = Math.min(S.index, S.deck.slides.length - 1); changed(); render(); });

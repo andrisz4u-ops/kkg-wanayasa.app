@@ -222,11 +222,10 @@ describe('100% Kurikulum Merdeka SD Visual Catalog (Stage 1)', () => {
     await resolveQuestionVisualStimulus(q3, 'Matematika', 'Pecahan', null, usedSigs);
     expect(q3.visual_stimulus?.type).toBe('operasi_pecahan_visual');
 
-    // Case 4: another generic single-fraction question auto-diversifies to pecahan_persegi (grid)
+    // Case 4: auto-detected single-fraction fallback diversifies to pecahan_persegi (grid) when circle was already used
     const q4: any = {
       no: 12,
-      soal: 'Nyatakan nilai pecahan 5/8 berdasarkan gambar arsiran berikut!',
-      visual_stimulus: { type: 'pecahan_lingkaran', params: { pembagi: 8, diarsir: 5 } }
+      soal: 'Nyatakan nilai pecahan 5/8 berdasarkan gambar arsiran berikut!'
     };
     await resolveQuestionVisualStimulus(q4, 'Matematika', 'Pecahan', null, usedSigs);
     expect(q4.visual_stimulus?.type).toBe('pecahan_persegi');

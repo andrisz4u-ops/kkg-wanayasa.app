@@ -30,9 +30,8 @@ function sanitizeDownloadFilename(name: string, fallback: string): string {
 
 const programSekolah = new Hono<{ Bindings: AppBindings; Variables: AppVariables & { sessionId: string | undefined } }>();
 
-const ADMIN_PANEL_ROLES = ['super_admin', 'admin', 'operator'] as const;
-
-// Middleware: Khusus Administrator & Operator (Halaman Program Sekolah dibatasi)
+// Middleware: Wajib Login untuk Semua Pendidik (Guru, Operator, Admin, Super Admin)
+// Hak akses edit/hapus/lihat arsip antar-pengguna tetap dikunci per pemilik + admin/super_admin (Anti-IDOR)
 programSekolah.use('*', async (c, next) => {
   const authHeader = c.req.header('Authorization');
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
@@ -40,11 +39,7 @@ programSekolah.use('*', async (c, next) => {
   const user: any = await getCurrentUser(c.env?.DB, sessionId);
 
   if (!user) {
-    return Errors.unauthorized(c, 'Silakan login terlebih dahulu sebagai administrator atau operator');
-  }
-
-  if (!ADMIN_PANEL_ROLES.includes(user.role)) {
-    return Errors.forbidden(c, 'Fitur Program Sekolah saat ini hanya dapat diakses oleh administrator dan operator');
+    return Errors.unauthorized(c, 'Silakan login terlebih dahulu untuk mengakses Program Sekolah');
   }
 
   c.set('user', user);
@@ -167,6 +162,9 @@ export function buildProgramPrompt(params: {
     kota?: string;
     tanggalPengesahan?: string;
     opsiPengesahan?: 'internal' | 'lengkap';
+    kondisiRaporPendidikan?: string;
+    paguAnggaran?: string;
+    kopSuratUrl?: string;
   };
   spesifik: Record<string, any>;
 }): string {
@@ -184,22 +182,36 @@ export function buildProgramPrompt(params: {
       : ' yang diharmonisasikan dengan budaya positif dan kearifan lokal satuan pendidikan';
     fokusDeskripsi = `Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) sesuai SEB 3 Menteri No. 1 Tahun 2025 dan SE Sesjen Kemendikdasmen No. 14 Tahun 2025${localHarmoni}. Daftar Resmi 7 KAIH Nasional: ${OFFICIAL_7_KAIH_TEXT} (termasuk Pertemuan Pagi Ceria / Senam Anak Indonesia Hebat dan kolaborasi Catur Pusat Pendidikan). Fokus utama: ${spesifik.fokusKebiasaan || 'Pembiasaan harian terintegrasi dan Jurnal Karakter Murid'}. Catatan tambahan: ${spesifik.catatan || 'Keterlibatan aktif orang tua dan pengawasan berkala oleh wali kelas'}.`;
   } else if (template === 'hari-belajar-guru') {
-    fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Komunitas Belajar (Kombel) Guru. Frekuensi: ${spesifik.frekuensi || '1x Setiap Pekan (Jumat Siang)'}. Fokus materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran, Pemanfaatan AI Edukasi, Asesmen Autentik, dan Modul Ajar Berdiferensiasi'}. Narasumber: ${spesifik.narasumber || 'Praktisi Pendidikan, Rekan Sejawat, dan Pengawas Pembina'}.`;
+    fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Komunitas Belajar (Kombel) Guru (rutin 1 pekan sekali pada hari belajar efektif Senin–Jumat siang setelah proses belajar mengajar siswa selesai). Jadwal pelaksanaan: ${spesifik.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)'}. Fokus materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran, Pemanfaatan AI Edukasi, Asesmen Autentik, dan Modul Ajar Berdiferensiasi'}. Narasumber: ${spesifik.narasumber || 'Praktisi Pendidikan, Rekan Sejawat, dan Pengawas Pembina'}.`;
   } else if (template === 'literasi') {
-    fokusDeskripsi = `Program Gerakan Literasi Sekolah (GLS). Aktivitas Inti: 15 Menit Membaca Sebelum Pelajaran, Pojok Baca Kelas, Jurnal Membaca Murid, dan Festival Literasi Sekolah. Fokus spesifik: ${spesifik.fokus || 'Peningkatan Skor Literasi Rapor Pendidikan dan Kecintaan Buku Anak'}.`;
+    fokusDeskripsi = `Program Gerakan Literasi Sekolah (GLS). Aktivitas Inti: 15 Menit Membaca Sebelum Pelajaran, Pojok Baca Kelas, Jurnal Membaca Murid, dan Festival Literasi Sekolah. Fokus spesifik: ${spesifik.fokus || 'Peningkatan Skor Literasi Rapor Pendidikan dan Kecintaan Buku Anak'}. Target capaian membaca murid: ${spesifik.targetBuku || 'Minimal 2 buku cerita bergizi per murid setiap bulan'}.`;
   } else if (template === 'uks') {
-    fokusDeskripsi = `Program UKS dan Sekolah Sehat (Trias UKS & Gerakan Sekolah Sehat 5 Sehat). Mitra: ${spesifik.mitra || 'Puskesmas setempat'}. Fokus: ${spesifik.fokus || 'Pemeriksaan berkala, kantin sehat, dan aksi sikat gigi/cuci tangan serentak'}.`;
+    fokusDeskripsi = `Program UKS dan Sekolah Sehat (Trias UKS & Gerakan Sekolah Sehat 5 Sehat: Sehat Bergizi, Sehat Fisik, Sehat Imunisasi, Sehat Jiwa, dan Sehat Lingkungan). Mitra: ${spesifik.mitra || 'Puskesmas setempat'}. Fokus prioritas: ${spesifik.fokus || 'Pemeriksaan berkala, kantin sehat, dan aksi sikat gigi/cuci tangan serentak'}.`;
   } else if (template === 'adiwiyata') {
     const tdbaNote = isPurwakarta ? ' yang disinergikan dengan Program Tatanen di Bale Atikan (TdBA) khas Purwakarta' : '';
-    fokusDeskripsi = `Program Sekolah Adiwiyata / Lingkungan Hidup Berkelanjutan (PBLHS)${tdbaNote}. Fokus: Pengurangan Sampah Plastik Sekali Pakai, Budidaya Kebun Sekolah Organik, Konservasi Air dan Energi, serta Integrasi Pembelajaran Lingkungan Hidup Holistik.`;
+    fokusDeskripsi = `Program Sekolah Adiwiyata / Lingkungan Hidup Berkelanjutan (PBLHS)${tdbaNote}. Target kategori sertifikasi: ${spesifik.targetLevel || 'Adiwiyata Tingkat Kabupaten'}. Program aksi lingkungan unggulan: ${spesifik.aksiUtama || 'Pengurangan Sampah Plastik Sekali Pakai, Budidaya Kebun Sekolah Organik, Bank Sampah, serta Konservasi Air dan Energi'}.`;
   } else if (template === 'keagamaan') {
-    fokusDeskripsi = `Program Pembiasaan Keagamaan dan Akhlak Mulia. Fokus: Sholat Dhuha/Dzuhur Berjamaah, Tadarus Pagi / Hafalan Surat Pendek, Infaq Jumat, dan Peringatan Hari Besar Keagamaan.`;
+    const jadwalIbadahText = Array.isArray(spesifik.jadwalIbadah) ? spesifik.jadwalIbadah.join(', ') : (spesifik.jadwalIbadah || 'Tadarus 10 Menit Sebelum Belajar, Sholat Dzuhur Berjamaah Harian, Sholat Dhuha Jumat Pagi, dan Infaq Jumat');
+    fokusDeskripsi = `Program Pembiasaan Keagamaan dan Akhlak Mulia. Pembiasaan ibadah rutin terpilih: ${jadwalIbadahText}. Kebijakan inklusivitas & toleransi beragama: ${spesifik.toleransi || 'Penyediaan ruang bimbingan ibadah khusus bagi murid non-muslim dan penanaman sikap toleransi'}.`;
   } else if (template === 'kalender-sekolah') {
     const regionalNote = isPurwakarta ? ' dan Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026' : ' serta pedoman kalender pendidikan Dinas Pendidikan setempat';
     fokusDeskripsi = `Program Kalender Pendidikan Satuan Pendidikan (KPSP) mengacu pada Permendikdasmen No. 13 Tahun 2025 (Pusat)${regionalNote}. Alokasi waktu: ${spesifik.sistemHariSekolah || '5 Hari Sekolah (Senin - Jumat)'}, target minimal 36 pekan efektif KBM (18 pekan Semester 1 + 18 pekan Semester 2). Penyesuaian agenda khusus keagamaan (PHBI): ${spesifik.agendaKeagamaan || 'Maulid Nabi Muhammad SAW, Rajaban (Isra Mi’raj), Pesantren Kilat Ramadhan, Idul Fitri, dan Idul Adha'}. Agenda daerah: ${spesifik.agendaPurwakarta || (isPurwakarta ? 'Hari Jadi Purwakarta (HJP), Hari Bambu Sedunia TdBA, Hari Udara Bersih, dan Asesmen STS/SAS/ASAT/PSAJ' : 'Hari Jadi Daerah, Hari Pendidikan Nasional, dan Asesmen STS/SAS/ASAT/PSAJ')}. Kegiatan tambahan sekolah: ${spesifik.kegiatanKustomTambahan || 'Classmeeting Porseni, Gelar Karya Profil Lulusan / Pentas Seni Akhir Tahun'}.`;
   } else {
     fokusDeskripsi = `Program: "${spesifik.judulKustom || 'Program Inovasi Sekolah'}". Deskripsi singkat: ${spesifik.deskripsiKustom || 'Pengembangan mutu dan budaya positif di lingkungan sekolah'}. Tujuan utama: ${spesifik.tujuanKustom || 'Meningkatkan prestasi, karakter, dan iklim belajar murid'}.`;
   }
+
+  const pbdLines: string[] = [];
+  if (identitas.kondisiRaporPendidikan) {
+    pbdLines.push(`- Temuan / Kondisi Awal Rapor Pendidikan Sekolah (WAJIB dijadikan dasar analisis Das Sein di BAB I & target terukur BAB IV): ${identitas.kondisiRaporPendidikan}`);
+  }
+  if (identitas.paguAnggaran) {
+    pbdLines.push(`- Pagu Anggaran BOSP / ARKAS Sekolah (WAJIB dijadikan patokan batas total estimasi RAB BAB III agar realistis dan akuntabel): ${identitas.paguAnggaran}`);
+  }
+  const pbdBlock = pbdLines.length ? `\n${pbdLines.join('\n')}` : '';
+
+  const hbgActionPlanRule = template === 'hari-belajar-guru'
+    ? `\n     * KHUSUS HARI BELAJAR GURU (RUTIN 1 PEKAN SEKALI — ${spesifik.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)'}): Susun "action_plan" sebanyak 16–18 baris TOPIK PERTEMUAN KONKRET & PROGRESIF selama 1 tahun ajaran (8–9 topik Semester 1 Jul–Des dan 8–9 topik Semester 2 Jan–Jun). Setiap baris WAJIB mencantumkan properti "jadwal_pekan" berupa array kode "Bulan-Pekan" (contoh: ["Jul-3", "Jul-4"] atau ["Agu-1", "Agu-2"] dengan bulan Jul, Agu, Sep, Okt, Nov, Des, Jan, Feb, Mar, Apr, Mei, Jun dan pekan 1 s.d. 4). Pastikan setiap bulan efektif belajar (Agu, Sep, Okt, Nov, Jan, Feb, Apr, Mei) terisi PENUH 4 pertemuan mingguan (pekan 1, 2, 3, 4 = 4x HBG/bulan), sedangkan Jul (pekan 3-4), Des (pekan 1-2), Mar (pekan 3-4), dan Jun (pekan 1-2) terisi 2 pertemuan sesuai kalender pendidikan, sehingga total mencapai 36–40 pertemuan HBG dalam setahun!`
+    : '';
 
   return `Anda adalah Pakar Manajemen Pendidikan Nasional, Perencana Mutu Sekolah, dan Pengembang Kurikulum Berpengalaman dari Kemendikdasmen RI.
 Tugas Anda adalah menyusun Dokumen Program Kerja Sekolah Resmi yang komprehensif, ilmiah, operasional, dan berbobot tinggi.
@@ -213,7 +225,7 @@ IDENTITAS PROGRAM:
 - Penyusun: ${identitas.penyusun || 'Tim Pengembang Kurikulum'} (${identitas.jabatanPenyusun || 'Koordinator Program'})
 - Kepala Sekolah: ${identitas.kepalaSekolah || 'Kepala Satuan Pendidikan'}
 - Fokus & Parameter Spesifik:
-  ${fokusDeskripsi}
+  ${fokusDeskripsi}${pbdBlock}
 
 ATURAN FORMAL PENULISAN:
 1. Gaya bahasa kedinasan, objektif, padat, analitis, dan ilmiah.
@@ -247,7 +259,7 @@ ${legalList.map(l => `     * ${l}`).join('\n')}
      * sasaran: Target peserta.
      * pic: Penanggung jawab pelaksana.
    - Tim Pelaksana: Struktur tim lengkap dengan pembagian tugas pokok yang tegas.
-   - Action Plan 12 Bulan: Distribusi jadwal 12 bulan (Juli-Juni) yang membedakan kegiatan rutin bulanan dan tonggak evaluasi semester.
+   - Action Plan 12 Bulan: Distribusi jadwal 12 bulan (Juli-Juni) yang membedakan kegiatan rutin mingguan/bulanan dan tonggak evaluasi semester.${hbgActionPlanRule}
    - Dukungan Sarana & Anggaran: Uraikan sarana prasarana serta susun Tabel Rencana Anggaran Biaya (RAB) realistis dengan baris total akumulasi (total_anggaran) yang logis (Rp 1.500.000 s.d Rp 5.000.000).
 5. BAB IV MONITORING, EVALUASI, DAN TINDAK LANJUT:
    - Mekanisme Pemantauan: Monitoring harian oleh wali kelas, supervisi bulanan kepala sekolah, dan evaluasi tim kurikulum.
@@ -617,22 +629,32 @@ export function buildSectionPrompt(
     const localNote = isPurwakarta ? ' yang diharmonisasikan dengan 7 Poé Atikan Purwakarta Istimewa' : '';
     fokusDeskripsi = `Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) sesuai SEB 3 Menteri No. 1 Tahun 2025 & SE Sesjen Kemendikdasmen No. 14 Tahun 2025${localNote}. 7 KAIH Resmi: ${OFFICIAL_7_KAIH_TEXT}. Fokus: ${spesifik.fokusKebiasaan || 'Pembiasaan Harian'}. Catatan: ${spesifik.catatan || 'Keterlibatan orang tua'}.`;
   } else if (template === 'hari-belajar-guru') {
-    fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Kombel. Frekuensi: ${spesifik.frekuensi || '1x Pekan'}. Materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran'}.`;
+    fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Kombel (rutin 1 pekan sekali, Senin–Jumat siang setelah proses belajar siswa selesai). Jadwal: ${spesifik.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)'}. Materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran'}. Narasumber: ${spesifik.narasumber || 'Rekan Sejawat dan Pengawas Pembina'}.`;
   } else if (template === 'literasi') {
-    fokusDeskripsi = `Gerakan Literasi Sekolah (GLS). Fokus: ${spesifik.fokus || 'Pojok Baca & Membaca Senyap 15 Menit'}.`;
+    fokusDeskripsi = `Gerakan Literasi Sekolah (GLS). Fokus: ${spesifik.fokus || 'Pojok Baca & Membaca Senyap 15 Menit'}. Target membaca: ${spesifik.targetBuku || 'Minimal 2 buku per murid/bulan'}.`;
   } else if (template === 'uks') {
     fokusDeskripsi = `UKS dan Sekolah Sehat (Trias UKS & GSS 5 Sehat). Mitra: ${spesifik.mitra || 'Puskesmas'}. Fokus: ${spesifik.fokus || 'Skrining berkala'}.`;
   } else if (template === 'adiwiyata') {
     const tdbaTag = isPurwakarta ? ' + TdBA Purwakarta' : '';
     fokusDeskripsi = `Adiwiyata & Lingkungan Hidup (PBLHS${tdbaTag}). Target: ${spesifik.targetLevel || 'Kabupaten'}. Aksi: ${spesifik.aksiUtama || 'Bank Sampah & Kebun Sekolah'}.`;
   } else if (template === 'keagamaan') {
-    fokusDeskripsi = `Pembiasaan Keagamaan & Budi Pekerti. Jadwal: ${spesifik.jadwalIbadah || 'Sholat Berjamaah & Tadarus'}.`;
+    const jadwalIbadahText = Array.isArray(spesifik.jadwalIbadah) ? spesifik.jadwalIbadah.join(', ') : (spesifik.jadwalIbadah || 'Sholat Berjamaah & Tadarus');
+    fokusDeskripsi = `Pembiasaan Keagamaan & Budi Pekerti. Pembiasaan ibadah: ${jadwalIbadahText}. Toleransi: ${spesifik.toleransi || 'Bimbingan ibadah inklusif sesuai keyakinan masing-masing murid'}.`;
   } else if (template === 'kalender-sekolah') {
     const regionalTag = isPurwakarta ? ' dan SE Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026' : '';
     fokusDeskripsi = `Program Kalender Pendidikan Satuan Pendidikan (KPSP) berlandaskan Permendikdasmen No. 13 Tahun 2025${regionalTag}. Target: 36 Pekan Efektif (18 Smt 1 + 18 Smt 2). Agenda PHBI: ${spesifik.agendaKeagamaan || 'Maulid Nabi, Rajaban, Pesantren Kilat Ramadhan'}. Daerah: ${spesifik.agendaPurwakarta || (isPurwakarta ? 'Hari Jadi Purwakarta, TdBA' : 'Agenda Daerah Setempat')}.`;
   } else {
-    fokusDeskripsi = `Program: ${spesifik.judulKustom || 'Inovasi Sekolah'}. Deskripsi: ${spesifik.deskripsiKustom || 'Pengembangan Mutu'}.`;
+    fokusDeskripsi = `Program: ${spesifik.judulKustom || 'Inovasi Sekolah'}. Deskripsi: ${spesifik.deskripsiKustom || 'Pengembangan Mutu'}. Target utama: ${spesifik.tujuanKustom || 'Meningkatkan prestasi, karakter, dan iklim belajar murid'}.`;
   }
+
+  const sectionPbdLines: string[] = [];
+  if (identitas.kondisiRaporPendidikan) {
+    sectionPbdLines.push(`- Temuan Rapor Pendidikan Sekolah (Perencanaan Berbasis Data / PBD): ${identitas.kondisiRaporPendidikan}`);
+  }
+  if (identitas.paguAnggaran) {
+    sectionPbdLines.push(`- Pagu Anggaran BOSP / ARKAS Sekolah (patokan batas RAB BAB III): ${identitas.paguAnggaran}`);
+  }
+  const sectionPbdBlock = sectionPbdLines.length ? `\n${sectionPbdLines.join('\n')}` : '';
 
   const baseHeader = `Anda adalah Pakar Manajemen Pendidikan Nasional dan Pengembang Kurikulum Kemendikdasmen RI.
 Tugas Anda adalah menyusun salah satu bab spesifik dari Dokumen Program Kerja Sekolah Resmi secara sangat komprehensif, kaya narasi ilmiah, dan sangat operasional. Gunakan istilah baku "Murid" (bukan "Siswa" atau "Peserta Didik", kecuali pada kutipan judul peraturan resmi).
@@ -644,7 +666,7 @@ IDENTITAS PROGRAM:
 - Sasaran: ${identitas.faseKelas || 'Fase A, B, dan C (Kelas 1 - 6)'}
 - Penyusun: ${identitas.penyusun || 'Tim Pengembang Kurikulum'}
 - Kepala Sekolah: ${identitas.kepalaSekolah || 'Kepala Satuan Pendidikan'}
-- Fokus & Parameter: ${fokusDeskripsi}
+- Fokus & Parameter: ${fokusDeskripsi}${sectionPbdBlock}
 ${previousContext}`;
 
   if (section === 'bab1') {
@@ -717,13 +739,16 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown (tanpa \`\`\`
   }
 
   if (section === 'bab3') {
+    const hbgBab3Rule = template === 'hari-belajar-guru'
+      ? `\n   - WAJIB KHUSUS HARI BELAJAR GURU (RUTIN 1 PEKAN SEKALI — ${spesifik.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)'}): Karena HBG berlangsung 1 PEKAN SEKALI (4x pertemuan dalam 1 bulan efektif, total 36–40 sesi/tahun), susun "action_plan" berisi 16–18 baris TOPIK PERTEMUAN HBG YANG KONKRET DAN BERKELANJUTAN (8–9 topik Semester 1 Jul–Des dan 8–9 topik Semester 2 Jan–Jun).\n     * Setiap item pada "action_plan" WAJIB menyertakan "jadwal_pekan" berisi array kode "Bulan-Pekan" (contoh: ["Agu-1", "Agu-2"], menggunakan singkatan Jul, Agu, Sep, Okt, Nov, Des, Jan, Feb, Mar, Apr, Mei, Jun dan angka pekan 1..4) serta "bulan" berisi angka bulan akademik (1=Jul .. 12=Jun).\n     * Pastikan bulan efektif penuh (Agu, Sep, Okt, Nov, Jan, Feb, Apr, Mei) masing-masing terisi 4 pekan penuh (Pekan 1, 2, 3, dan 4 = 4x pertemuan/bulan), sedangkan bulan berlibur sebagian (Jul: 3-4, Des: 1-2, Mar: 3-4, Jun: 1-2) masing-masing terisi 2 pekan sehingga jadwal mingguan realistis dan tidak bentrok!`
+      : '';
     return `${baseHeader}
 BAGIAN YANG HARUS DISUSUN: BAB III RENCANA PROGRAM DAN STRATEGI PELAKSANAAN
 Aturan Penulisan:
 1. Rencana Kegiatan Aksi Nyata: Susun minimal 6-8 kegiatan konkret operasional. Setiap kegiatan memuat:
    - nama, deskripsi, tahapan (3 tahap: 1. Persiapan/Pra, 2. Pelaksanaan Inti, 3. Output/Artefak Fisik), tujuan, waktu, sasaran, pic.
 2. Tim Pelaksana & Uraian Tugas: Susun struktur tim (Penanggung Jawab, Ketua Pelaksana, Sekretaris, Bendahara, Seksi Acara, Seksi Sarpras, Seksi Dokumentasi) beserta tugas pokok fungsinya.
-3. Matriks Action Plan 12 Bulan (Juli-Juni) yang membedakan kegiatan mingguan/bulanan dan evaluasi semester.
+3. Matriks Action Plan 12 Bulan (Juli-Juni) yang membedakan kegiatan mingguan/bulanan dan evaluasi semester.${hbgBab3Rule}
 4. Dukungan Sarana & Rencana Anggaran Biaya (RAB):
    - Uraikan sarana prasarana penunjang.
    - Susun tabel rincian_biaya realistis (5-7 pos pengeluaran BOS) dengan kolom total_anggaran terakumulasi logis (Rp 1.500.000 s.d Rp 5.000.000).
@@ -754,7 +779,7 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown (tanpa \`\`\`
       ]
     },
     "action_plan": [
-      { "no": 1, "kegiatan": "Sosialisasi & Pembentukan Tim", "bulan": [1, 2], "pic": "Tim Pengembang" }
+      { "no": 1, "kegiatan": "Sosialisasi & Pembentukan Tim", "bulan": [1, 2], "jadwal_pekan": ["Jul-3", "Jul-4"], "pic": "Tim Pengembang" }
     ],
     "sarana_anggaran": ["Sarana 1...", "Sarana 2..."],
     "tabel_anggaran": [
@@ -843,6 +868,9 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
     kota: input.identitas?.kota || parsed.metadata?.kota || 'Purwakarta',
     tanggal_pengesahan: input.identitas?.tanggalPengesahan || parsed.metadata?.tanggal_pengesahan || `Juli ${tahunMulaiVal}`,
     opsi_pengesahan: input.identitas?.opsiPengesahan || input.opsi_pengesahan || parsed.metadata?.opsi_pengesahan || 'lengkap',
+    kondisi_rapor_pendidikan: input.identitas?.kondisiRaporPendidikan || parsed.metadata?.kondisi_rapor_pendidikan || '',
+    pagu_anggaran: input.identitas?.paguAnggaran || parsed.metadata?.pagu_anggaran || '',
+    kop_surat_url: input.identitas?.kopSuratUrl || parsed.metadata?.kop_surat_url || '',
     spesifik_input: input.spesifik && Object.keys(input.spesifik).length > 0
       ? input.spesifik
       : (parsed.metadata?.spesifik_input || {}),
@@ -1390,6 +1418,7 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
   ];
 
   const isKokurikuler = templateId === 'kokurikuler-p5' || templateId === 'kokurikuler-profil-lulusan';
+  const isPurwakarta = isPurwakartaRegion(metadata.kota);
 
   const defaultGeneralKegiatan = [
     {
@@ -1401,7 +1430,7 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
         'Output: Tersosialisasikannya jadwal program dan tersalurkannya jurnal siswa 100%.',
       ],
       tujuan: 'Membangun kesepahaman visi antara sekolah dan keluarga.',
-      waktu: 'Minggu ke-3 Juli 2025',
+      waktu: `Minggu ke-3 Juli ${(metadata.tahun_ajaran || '2026/2027').split('/')[0] || '2026'}`,
       sasaran: 'Seluruh orang tua dan guru',
       pic: 'Ketua Tim Program',
     },
@@ -1432,15 +1461,17 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
       pic: 'Koordinator Literasi',
     },
     {
-      nama: 'Sabtu Bersih dan Aksi Sayang Lingkungan (Adiwiyata & TdBA)',
+      nama: isPurwakarta ? 'Jumat Bersih dan Aksi Sayang Lingkungan (Adiwiyata & TdBA)' : 'Jumat Bersih dan Aksi Sayang Lingkungan (Adiwiyata)',
       deskripsi: 'Gotong royong membersihkan kelas, memilah sampah organik/anorganik, dan merawat tanaman kebun sekolah.',
       tahapan: [
         'Pra-Kegiatan: Menyiapkan alat kebersihan dan kantong pemilahan sampah terpilah.',
-        'Pelaksanaan: Kerja bakti serentak, pembuatan pupuk kompos, dan penyiraman kebun TdBA.',
+        isPurwakarta
+          ? 'Pelaksanaan: Kerja bakti serentak, pembuatan pupuk kompos, dan penyiraman kebun TdBA.'
+          : 'Pelaksanaan: Kerja bakti serentak, pembuatan pupuk kompos, dan perawatan kebun sekolah.',
         'Output: Lingkungan sekolah yang asri, bersih, dan bebas sampah plastik.',
       ],
       tujuan: 'Menumbuhkan kepedulian ekologis dan semangat gotong royong.',
-      waktu: 'Setiap Hari Sabtu Pekan ke-2 dan ke-4',
+      waktu: 'Setiap Hari Jumat Pekan ke-2 dan ke-4',
       sasaran: 'Seluruh warga sekolah',
       pic: 'Koordinator Lingkungan Hidup',
     },
@@ -1492,6 +1523,29 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
     },
   ];
 
+  const defaultHbgActionPlan = [
+    // Semester 1 (Juli – Desember: 20 sesi mingguan)
+    { no: 1, kegiatan: 'Pembentukan Tim Kombel, Kesepakatan Jadwal HBG & Bedah Rapor Pendidikan', bulan: [1], jadwal_pekan: ['Jul-3', 'Jul-4'], pic: 'Kepala Sekolah & Ketua Kombel' },
+    { no: 2, kegiatan: 'Analisis CP, Penyusunan TP/ATP & Pemetaan Kesiapan Belajar Murid', bulan: [2], jadwal_pekan: ['Agu-1', 'Agu-2'], pic: 'Tim Guru Fase A–C' },
+    { no: 3, kegiatan: 'Perancangan Modul Ajar Berdiferensiasi & Strategi Pembelajaran Mendalam', bulan: [2], jadwal_pekan: ['Agu-3', 'Agu-4'], pic: 'Guru Penggerak Internal' },
+    { no: 4, kegiatan: 'Pengembangan Asesmen Diagnostik, Formatif & Rubrik KKTP Autentik', bulan: [3], jadwal_pekan: ['Sep-1', 'Sep-2'], pic: 'Koordinator Kurikulum' },
+    { no: 5, kegiatan: 'Bedah Hasil STS Ganjil, Diagnosis Kesulitan Belajar & Rencana Tindak Lanjut', bulan: [3], jadwal_pekan: ['Sep-3', 'Sep-4'], pic: 'Seluruh Wali Kelas' },
+    { no: 6, kegiatan: 'Workshop Pemanfaatan AI Edukasi untuk Perencanaan Ajar & Soal HOTS', bulan: [4], jadwal_pekan: ['Okt-1', 'Okt-2'], pic: 'Fasilitator TIK / Rekan Sejawat' },
+    { no: 7, kegiatan: 'Pembuatan Media Visual, Slide Interaktif & LKPD Kontekstual Berbasis Kelas', bulan: [4], jadwal_pekan: ['Okt-3', 'Okt-4'], pic: 'Guru Penggerak & Seksi Acara' },
+    { no: 8, kegiatan: 'Open Class, Microteaching & Observasi Pembelajaran Antar Rekan Sejawat', bulan: [5], jadwal_pekan: ['Nov-1', 'Nov-2'], pic: 'Seluruh Guru Bergantian' },
+    { no: 9, kegiatan: 'Review Kisi-Kisi SAS Ganjil, Moderasi Penilaian & Persiapan Rapor Murid', bulan: [5], jadwal_pekan: ['Nov-3', 'Nov-4'], pic: 'Tim Asesmen & Wali Kelas' },
+    { no: 10, kegiatan: 'Diseminasi Praktik Baik, Refleksi & Evaluasi Program HBG Semester Ganjil', bulan: [6], jadwal_pekan: ['Des-1', 'Des-2'], pic: 'Ketua Kombel & Pengawas' },
+    // Semester 2 (Januari – Juni: 18 sesi mingguan)
+    { no: 11, kegiatan: 'Refleksi Awal Semester Genap & Penyelarasan Fokus Materi Rapor Pendidikan', bulan: [7], jadwal_pekan: ['Jan-1', 'Jan-2'], pic: 'Kepala Sekolah & Ketua Kombel' },
+    { no: 12, kegiatan: 'Penguatan Strategi Literasi Membaca Pemahaman & Numerasi Kontekstual', bulan: [7], jadwal_pekan: ['Jan-3', 'Jan-4'], pic: 'Koordinator Literasi & Guru' },
+    { no: 13, kegiatan: 'Integrasi 8 Dimensi Profil Lulusan & Pembiasaan 7 KAIH dalam Pembelajaran', bulan: [8], jadwal_pekan: ['Feb-1', 'Feb-2'], pic: 'Tim Kurikulum & Wali Kelas' },
+    { no: 14, kegiatan: 'Rancangan Pembelajaran Bermakna Ramadhan & Penguatan Karakter Murid', bulan: [8], jadwal_pekan: ['Feb-3', 'Feb-4'], pic: 'Guru PAI & Seluruh Pendidik' },
+    { no: 15, kegiatan: 'Evaluasi STS Genap, Coaching Klinik & Pendampingan Pengawas Pembina', bulan: [9], jadwal_pekan: ['Mar-3', 'Mar-4'], pic: 'Pengawas Pembina & Ketua Tim' },
+    { no: 16, kegiatan: 'Inovasi Game Edukasi, Ice Breaking & Manajemen Kelas Ramah Anak', bulan: [10], jadwal_pekan: ['Apr-1', 'Apr-2'], pic: 'Rekan Sejawat Bergantian' },
+    { no: 17, kegiatan: 'Peer Observation Putaran II, Umpan Balik Konstruktif & Pengayaan Kelas 6', bulan: [10], jadwal_pekan: ['Apr-3', 'Apr-4'], pic: 'Guru Kelas & Fasilitator' },
+    { no: 18, kegiatan: 'Moderasi Soal PSAJ/ASAT, Penyusunan Portofolio Praktik Baik & Refleksi Akhir', bulan: [11, 12], jadwal_pekan: ['Mei-1', 'Mei-2', 'Mei-3', 'Mei-4', 'Jun-1', 'Jun-2'], pic: 'Seluruh Tim Kombel & KS' },
+  ];
+
   const defaultGeneralActionPlan = [
     { no: 1, kegiatan: 'Sosialisasi Program dan Pembagian Jurnal', bulan: [1, 2], pic: 'Ketua Tim' },
     { no: 2, kegiatan: 'Pelaksanaan Pembiasaan Rutin Harian', bulan: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], pic: 'Wali Kelas' },
@@ -1514,9 +1568,14 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
           no: a.no || idx + 1,
           kegiatan: a.kegiatan || a.nama || `Kegiatan ${idx + 1}`,
           bulan: parseAcademicMonths(a.bulan ?? a.bulan_ke, idx),
+          ...(Array.isArray(a.jadwal_pekan) && a.jadwal_pekan.length > 0 ? { jadwal_pekan: a.jadwal_pekan.map(String) } : {}),
           pic: a.pic || 'Tim Program',
         }))
-      : (templateId === 'kalender-sekolah' ? defaultKalenderActionPlan : (isKokurikuler ? defaultKokurikulerActionPlan : defaultGeneralActionPlan)),
+      : (templateId === 'kalender-sekolah'
+        ? defaultKalenderActionPlan
+        : (isKokurikuler
+          ? defaultKokurikulerActionPlan
+          : (templateId === 'hari-belajar-guru' ? defaultHbgActionPlan : defaultGeneralActionPlan))),
     sarana_anggaran: parsed.bab_3_rencana_program?.sarana_anggaran || [
       'Dukungan sarana meliputi pengadaan buku jurnal pembiasaan siswa, banner dan poster edukasi karakter di setiap sudut kelas, perlengkapan sanitasi dan tempat sampah terpilah, serta koleksi buku bacaan bermutu.',
       'Anggaran pembiayaan bersumber dari dana Bantuan Operasional Satuan Pendidikan (BOSP) komponen pengembangan karakter dan kegiatan kokurikuler, serta dukungan swadaya komite sekolah sesuai ketentuan perundang-undangan.',
@@ -1627,6 +1686,8 @@ export async function ensureProgramSekolahTables(db: D1Database): Promise<void> 
 // ============================================
 const PROGRAM_FULL_RATE_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 15, keyPrefix: 'ai-program-full' };
 const PROGRAM_SECTION_RATE_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 40, keyPrefix: 'ai-program-section' };
+const PROGRAM_EXPORT_RATE_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 40, keyPrefix: 'program-export' };
+const MAX_PROGRAM_ARCHIVE_BYTES = 1_500_000; // 1.5 MB batas aman penyimpanan JSON arsip per dokumen
 
 programSekolah.use('/generate-stream', requireSession, requireAIAdmission, rateLimitMiddleware(PROGRAM_FULL_RATE_LIMIT));
 programSekolah.post('/generate-stream', async (c) => {
@@ -1924,6 +1985,7 @@ const generateSection = async (c: Context<any>) => {
         no: j.no || i + 1,
         kegiatan: j.kegiatan || j.nama || `Kegiatan ${i + 1}`,
         bulan: parseAcademicMonths(j.bulan ?? j.bulan_ke, i),
+        ...(Array.isArray(j.jadwal_pekan) && j.jadwal_pekan.length > 0 ? { jadwal_pekan: j.jadwal_pekan.map(String) } : {}),
         pic: j.pic || 'Tim Program',
       })) : [];
 
@@ -2037,6 +2099,9 @@ programSekolah.post('/generate-section-stream', generateSection);
 // ============================================
 // Endpoint 3: Download DOCX Lengkap (BAB I-V + Lampiran dlm 1 File)
 // ============================================
+programSekolah.use('/docx', rateLimitMiddleware(PROGRAM_EXPORT_RATE_LIMIT));
+programSekolah.use('/docx-lampiran', rateLimitMiddleware(PROGRAM_EXPORT_RATE_LIMIT));
+programSekolah.use('/kaldik-excel', rateLimitMiddleware(PROGRAM_EXPORT_RATE_LIMIT));
 programSekolah.post('/docx', async (c) => {
   try {
     const body = await c.req.json();
@@ -2044,6 +2109,18 @@ programSekolah.post('/docx', async (c) => {
 
     if (!data || !data.metadata) {
       return Errors.badRequest(c, 'Data dokumen program sekolah tidak valid');
+    }
+
+    // Lengkapi kop_surat_url resmi sekolah untuk Lampiran 1 (SK Kepala Sekolah) jika belum dikirim di payload
+    if (!data.metadata.kop_surat_url && data.metadata.nama_sekolah && c.env?.DB) {
+      try {
+        const sch: any = await c.env.DB.prepare(
+          'SELECT kop_surat_url FROM sekolah WHERE nama = ? LIMIT 1'
+        ).bind(data.metadata.nama_sekolah).first();
+        if (sch?.kop_surat_url && sch.kop_surat_url !== 'null') {
+          data.metadata.kop_surat_url = sch.kop_surat_url;
+        }
+      } catch (_) {}
     }
 
     const buffer = await generateProgramDocxBuffer(data);
@@ -2154,6 +2231,7 @@ programSekolah.post('/kaldik-excel', async (c) => {
         kecamatan: kec,
         instansi: instansi,
         tahun_ajaran: data.metadata?.tahun_ajaran || profile.tahun_ajaran || '2026/2027',
+        tanggal_pengesahan: data.metadata?.tanggal_pengesahan || `13 Juli ${String(data.metadata?.tahun_ajaran || profile.tahun_ajaran || '2026/2027').split('/')[0] || '2026'}`,
       }
     };
 
@@ -2192,6 +2270,9 @@ programSekolah.post('/save', async (c) => {
     }
 
     const contentJson = JSON.stringify(data);
+    if (contentJson.length > MAX_PROGRAM_ARCHIVE_BYTES) {
+      return Errors.badRequest(c, 'Ukuran dokumen melebihi batas arsip (maksimal 1,5 MB)');
+    }
     const res = await c.env.DB.prepare(`
       INSERT INTO program_sekolah_history (
         user_id, user_nama, nama_sekolah, template_id, judul_program, tahun_ajaran, penyusun, content_json
@@ -2243,6 +2324,9 @@ programSekolah.put('/:id', async (c) => {
     }
 
     const contentJson = JSON.stringify(data);
+    if (contentJson.length > MAX_PROGRAM_ARCHIVE_BYTES) {
+      return Errors.badRequest(c, 'Ukuran dokumen melebihi batas arsip (maksimal 1,5 MB)');
+    }
     await c.env.DB.prepare(`
       UPDATE program_sekolah_history
       SET nama_sekolah = ?,

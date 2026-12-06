@@ -72,9 +72,10 @@ export function renderWorkspaceSidebarNavigation(sections, page) {
     ['kisi', 'Asesmen'],
     ['slide', 'Slide'],
     ['games', 'Game Edukasi'],
+    ['program-sekolah', 'Program'],
   ];
   if (['super_admin', 'admin', 'operator'].includes(state.user?.role)) {
-    featured.push(['program-sekolah', 'Program'], ['admin', 'Panel Kontrol']);
+    featured.push(['admin', 'Panel Kontrol']);
   }
   const items = featured.filter(([destination]) => permitted.has(destination))
     .map(([destination, label]) => ({ ...permitted.get(destination), label }));

@@ -108,11 +108,6 @@ export function arrangeFeatureForms(root, page, outputSelector) {
       prompt.before(label);
     }
   }
-  if (page === 'program-sekolah') {
-    const identityHeading = [...root.querySelectorAll('h3')].find(node => /Identitas Satuan Pendidikan/.test(node.textContent));
-    const identitySection = identityHeading?.closest('.mb-8');
-    if (identitySection && identitySection.querySelector('input')) identityCard(identitySection, 'Identitas sekolah dan penyusun');
-  }
   if (page === 'guru') root.querySelector('#guru-search')?.parentElement.querySelector('span')?.remove();
   if (page === 'admin') {
     const dashboard = root.querySelector('#panel-dashboard');

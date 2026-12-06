@@ -301,7 +301,7 @@ const customLayoutPages = ['privacy-policy', 'privacy', 'terms', 'terms-of-servi
 
 // Protected pages (require authentication)
 const protectedPages = ['surat', 'proker', 'absensi', 'profile', 'notifications', 'sertifikat'];
-const adminPages = ['admin', 'program-sekolah'];
+const adminPages = ['admin'];
 
 // Accordion state tracking for sidebar categories — persisted to localStorage
 (function() {
@@ -380,7 +380,7 @@ const navSections = [
     defaultOpen: true,
     items: [
       { page: 'analisis-cp', label: 'Analisis CP', icon: 'fa-book-bookmark', public: true, ai: true },
-      { page: 'program-sekolah', label: 'Program Sekolah', icon: 'fa-file-lines', admin: true, ai: true, beta: true },
+      { page: 'program-sekolah', label: 'Program Sekolah', icon: 'fa-file-lines', public: true, ai: true },
       { page: 'rpp', label: 'Buat RPP', icon: 'fa-file-lines', public: true, ai: true },
       { page: 'kisi', label: 'Buat Asesmen', icon: 'fa-list-check', public: true, ai: true },
       { page: 'slide', label: 'Slide Presentasi', icon: 'fa-file-powerpoint', public: true, ai: true },
@@ -481,8 +481,7 @@ function renderMobileAiSheet(activePage) {
             </div>
           </button>
 
-          <!-- 0b. Program Sekolah Universal (AI) (Khusus Admin/Operator) -->
-          ${isAdminPanelUser ? `
+          <!-- 0b. Program Sekolah (AI) -->
           <button 
             onclick="window.closeMobileAiSheet(); navigate('program-sekolah');" 
             class="text-left p-3.5 rounded-2xl border transition-all active:scale-95 cursor-pointer col-span-2 ${activePage === 'program-sekolah' ? 'bg-indigo-50/90 border-indigo-400 shadow-2xs' : 'bg-slate-50/70 border-slate-200/70 hover:bg-indigo-50/40 hover:border-indigo-300'}"
@@ -497,7 +496,6 @@ function renderMobileAiSheet(activePage) {
               </div>
             </div>
           </button>
-          ` : ''}
 
           <!-- 1. RPP & Modul Ajar -->
           <button 
@@ -624,6 +622,7 @@ async function render() {
       laporan: 'Laporan Kegiatan',
       notifications: 'Pusat Notifikasi',
       rpp: 'RPM Generator',
+      'program-sekolah': 'Program Sekolah',
       kisi: 'Asesmen',
       slide: 'Slide Generator',
       tts: 'Teka-Teki Silang',

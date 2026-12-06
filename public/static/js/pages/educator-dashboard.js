@@ -69,6 +69,7 @@ export function renderEducatorDashboard() {
     { page: 'analisis-cp', title: 'Analisis CP', description: 'CP, TP, ATP dan perangkat ajar', icon: 'fa-book-open', variant: 'cp' },
     { page: 'kisi', title: 'Buat Asesmen', description: 'Soal dan kisi-kisi', icon: 'fa-list-check' },
     { page: 'slide', title: 'Buat slide', description: 'Media presentasi kelas', icon: 'fa-file-powerpoint' },
+    { page: 'program-sekolah', title: 'Program Sekolah', description: 'Kokurikuler, 7 KAIH, HBG & Kaldik', icon: 'fa-folder-tree' },
     { page: 'absensi', title: 'Presensi', description: 'Kehadiran kegiatan KKG', icon: 'fa-qrcode' },
   ];
 

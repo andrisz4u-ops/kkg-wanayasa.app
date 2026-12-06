@@ -37,6 +37,7 @@ export interface KaldikExcelInput {
     kota?: string;
     alamat_sekolah?: string;
     instansi?: string;
+    tanggal_pengesahan?: string;
   };
   spesifik?: {
     sistemHariSekolah?: string;
@@ -135,12 +136,29 @@ function findEventForDate(dateStr: string): EventRule | null {
   return null;
 }
 
+function countEffectiveSchoolDays(year: number, month: number, isFiveDaySchool: boolean): number {
+  const daysInMonth = new Date(year, month, 0).getDate();
+  let effective = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dow = new Date(year, month - 1, d).getDay();
+    if (dow === 0) continue; // Minggu
+    if (isFiveDaySchool && dow === 6) continue; // Sabtu pada sistem 5 hari kerja
+    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const ev = findEventForDate(dateStr);
+    // Kecualikan libur semester/TP (style 13, 14) dan hari libur nasional/keagamaan merah (style 16)
+    if (ev && (ev.category === 'libur' || ev.styleId === 16)) continue;
+    effective++;
+  }
+  return effective;
+}
+
 /**
  * Membangun buffer file Microsoft Excel (.xlsx) untuk Kalender Pendidikan
  * dengan 3 worksheet dan KOP surat otomatis sesuai akun masing-masing sekolah.
  */
 export async function generateKaldikExcelBuffer(input: KaldikExcelInput = {}): Promise<Uint8Array> {
   const meta = input.metadata || {};
+  const spesifik = input.spesifik || {};
   const namaSekolah = meta.nama_sekolah || 'SD NEGERI';
   const npsn = meta.npsn || '';
   const tahunAjaran = meta.tahun_ajaran || '2026/2027';
@@ -152,6 +170,14 @@ export async function generateKaldikExcelBuffer(input: KaldikExcelInput = {}): P
   const kecamatan = meta.kecamatan || '';
   const alamat = meta.alamat_sekolah || `Kecamatan ${kecamatan}, Kabupaten ${kabupaten}`;
   const instansi = meta.instansi || 'DINAS PENDIDIKAN';
+  const startYear = tahunAjaran.split('/')[0] || '2026';
+  const tanggalPengesahan = meta.tanggal_pengesahan || `13 Juli ${startYear}`;
+  const rawSistem = String(spesifik.sistemHariSekolah || '5 Hari Kerja (Senin s.d. Jumat)');
+  const isFiveDaySchool = !/6\s*hari/i.test(rawSistem);
+  const sistemHariLabel = isFiveDaySchool ? '5 Hari Kerja (Senin s.d. Jumat)' : '6 Hari Kerja (Senin s.d. Sabtu)';
+  const agendaKeagamaan = String(spesifik.agendaKeagamaan || '').trim();
+  const agendaPurwakarta = String(spesifik.agendaPurwakarta || '').trim();
+  const kegiatanKustomTambahan = String(spesifik.kegiatanKustomTambahan || '').trim();
 
   const zip = new JSZip();
 
@@ -208,7 +234,7 @@ export async function generateKaldikExcelBuffer(input: KaldikExcelInput = {}): P
   zip.file('xl/styles.xml', buildPendisStylesXml());
 
   // 6. Worksheets
-  const ctx = {
+  const ctx: SheetContext = {
     namaSekolah,
     npsn,
     tahunAjaran,
@@ -219,7 +245,13 @@ export async function generateKaldikExcelBuffer(input: KaldikExcelInput = {}): P
     kabupaten,
     kecamatan,
     alamat,
-    instansi
+    instansi,
+    tanggalPengesahan,
+    isFiveDaySchool,
+    sistemHariLabel,
+    agendaKeagamaan,
+    agendaPurwakarta,
+    kegiatanKustomTambahan,
   };
 
   zip.file('xl/worksheets/sheet1.xml', buildTanggalPentingSheetXml(ctx));
@@ -415,6 +447,12 @@ interface SheetContext {
   kecamatan: string;
   alamat: string;
   instansi: string;
+  tanggalPengesahan: string;
+  isFiveDaySchool: boolean;
+  sistemHariLabel: string;
+  agendaKeagamaan: string;
+  agendaPurwakarta: string;
+  kegiatanKustomTambahan: string;
 }
 
 /**
@@ -520,6 +558,39 @@ function buildTanggalPentingSheetXml(ctx: SheetContext): string {
       <row r="${cur}" ht="20" customHeight="1">
         <c r="B${cur}" s="20" t="inlineStr"><is><t>${escapeXml(ev.tgl)}</t></is></c>
         <c r="C${cur}" s="20" t="inlineStr"><is><t>${escapeXml(ev.desc)}</t></is></c>
+      </row>
+    `);
+    cur++;
+  });
+
+  // Ringkasan Penyesuaian Sistem & Agenda Khas Satuan Pendidikan (dari Form)
+  cur++;
+  rows.push(`
+    <row r="${cur}" ht="22" customHeight="1">
+      <c r="B${cur}" s="3" t="inlineStr"><is><t>Penyesuaian Sistem &amp; Agenda Satuan Pendidikan</t></is></c>
+    </row>
+  `);
+  cur++;
+  rows.push(`
+    <row r="${cur}" ht="22" customHeight="1">
+      <c r="B${cur}" s="19" t="inlineStr"><is><t>Komponen</t></is></c>
+      <c r="C${cur}" s="19" t="inlineStr"><is><t>Ketentuan / Agenda Terpilih</t></is></c>
+    </row>
+  `);
+  cur++;
+
+  const customSummaryRows = [
+    { label: 'Sistem Hari Sekolah', val: ctx.sistemHariLabel },
+    ...(ctx.agendaKeagamaan ? [{ label: 'Penyesuaian PHBI / Keagamaan', val: ctx.agendaKeagamaan }] : []),
+    ...(ctx.agendaPurwakarta ? [{ label: 'Agenda Khas Daerah / Karakter', val: ctx.agendaPurwakarta }] : []),
+    ...(ctx.kegiatanKustomTambahan ? [{ label: 'Kegiatan Tambahan Sekolah', val: ctx.kegiatanKustomTambahan }] : []),
+  ];
+
+  customSummaryRows.forEach(item => {
+    rows.push(`
+      <row r="${cur}" ht="24" customHeight="1">
+        <c r="B${cur}" s="20" t="inlineStr"><is><t>${escapeXml(item.label)}</t></is></c>
+        <c r="C${cur}" s="20" t="inlineStr"><is><t>${escapeXml(item.val)}</t></is></c>
       </row>
     `);
     cur++;
@@ -633,7 +704,7 @@ function buildKalenderLandscapeSheetXml(ctx: SheetContext): string {
     mrow.months.forEach(m => {
       dayNames.forEach((dName, dIdx) => {
         const cLetter = colToLetter(m.startCol + dIdx);
-        const style = dIdx === 0 ? 6 : 7; // Aha red font, others normal
+        const style = (dIdx === 0 || (ctx.isFiveDaySchool && dIdx === 6)) ? 6 : 7; // Aha (+ Sab jika 5 hari) red font
         rDays += `<c r="${cLetter}${sRow + 1}" s="${style}" t="inlineStr"><is><t>${dName}</t></is></c>`;
       });
     });
@@ -657,7 +728,7 @@ function buildKalenderLandscapeSheetXml(ctx: SheetContext): string {
           if (dayNum >= 1 && dayNum <= daysInMonth) {
             const dateStr = `${m.year}-${String(m.month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
             const ev = findEventForDate(dateStr);
-            let style = dow === 0 ? 9 : 8; // Sunday red or normal weekday
+            let style = (dow === 0 || (ctx.isFiveDaySchool && dow === 6)) ? 9 : 8; // Akhir pekan merah atau hari efektif
 
             if (ev) {
               style = ev.styleId;
@@ -683,7 +754,7 @@ function buildKalenderLandscapeSheetXml(ctx: SheetContext): string {
     <row r="36" ht="20" customHeight="1">
       <c r="C36" s="26" t="inlineStr"><is><t>KETERANGAN WARNA AGENDA &amp; KEGIATAN</t></is></c>
       <c r="D36" s="26"/><c r="E36" s="26"/><c r="F36" s="26"/><c r="G36" s="26"/><c r="H36" s="26"/><c r="I36" s="26"/>
-      <c r="U36" s="0" t="inlineStr"><is><t>${escapeXml(ctx.kabupaten)}, 13 Juli 2026</t></is></c>
+      <c r="U36" s="0" t="inlineStr"><is><t>${escapeXml(ctx.kabupaten)}, ${escapeXml(ctx.tanggalPengesahan)}</t></is></c>
     </row>
   `);
   merges.push('C36:I36');
@@ -971,11 +1042,13 @@ function buildKaldikPortraitSheetXml(ctx: SheetContext): string {
     let rDays = `<row r="${sRow + 1}" ht="18" customHeight="1">`;
     dayNames.forEach((dName, dIdx) => {
       const colLetter = colToLetter(1 + dIdx);
-      rDays += `<c r="${colLetter}${sRow + 1}" s="${dIdx === 0 ? 6 : 7}" t="inlineStr"><is><t>${dName}</t></is></c>`;
+      const isWeekendCol = dIdx === 0 || (ctx.isFiveDaySchool && dIdx === 6);
+      rDays += `<c r="${colLetter}${sRow + 1}" s="${isWeekendCol ? 6 : 7}" t="inlineStr"><is><t>${dName}</t></is></c>`;
     });
     dayNames.forEach((dName, dIdx) => {
       const colLetter = colToLetter(9 + dIdx);
-      rDays += `<c r="${colLetter}${sRow + 1}" s="${dIdx === 0 ? 6 : 7}" t="inlineStr"><is><t>${dName}</t></is></c>`;
+      const isWeekendCol = dIdx === 0 || (ctx.isFiveDaySchool && dIdx === 6);
+      rDays += `<c r="${colLetter}${sRow + 1}" s="${isWeekendCol ? 6 : 7}" t="inlineStr"><is><t>${dName}</t></is></c>`;
     });
     rDays += `</row>`;
     rows.push(rDays);
@@ -997,7 +1070,7 @@ function buildKaldikPortraitSheetXml(ctx: SheetContext): string {
           if (dayNum >= 1 && dayNum <= daysInMonth) {
             const dateStr = `${m.year}-${String(m.month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
             const ev = findEventForDate(dateStr);
-            let style = dow === 0 ? 9 : 8;
+            let style = (dow === 0 || (ctx.isFiveDaySchool && dow === 6)) ? 9 : 8;
             if (ev) style = ev.styleId;
             rWeek += `<c r="${colLetter}${curR}" s="${style}"><v>${dayNum}</v></c>`;
           } else {
@@ -1010,19 +1083,21 @@ function buildKaldikPortraitSheetXml(ctx: SheetContext): string {
       rows.push(rWeek);
     }
 
-    // 4. Baris Rekap HK & HE (Row sRow + 8)
+    // 4. Baris Rekap HK & HE (Row sRow + 8 — dinamis sesuai sistem 5 hari atau 6 hari kerja)
     const hkRow = sRow + 8;
+    const he1 = countEffectiveSchoolDays(pair.m1.year, pair.m1.month, ctx.isFiveDaySchool);
+    const he2 = countEffectiveSchoolDays(pair.m2.year, pair.m2.month, ctx.isFiveDaySchool);
     rows.push(`
       <row r="${hkRow}" ht="18" customHeight="1">
         <c r="A${hkRow}" s="24" t="inlineStr"><is><t>HK : ${pair.m1.hk}</t></is></c>
         <c r="B${hkRow}" s="24"/>
         <c r="C${hkRow}" s="24"/><c r="D${hkRow}" s="24"/><c r="E${hkRow}" s="24"/>
-        <c r="F${hkRow}" s="25" t="inlineStr"><is><t>HE : ${pair.m1.he}</t></is></c>
+        <c r="F${hkRow}" s="25" t="inlineStr"><is><t>HE : ${he1}</t></is></c>
         <c r="G${hkRow}" s="25"/>
         <c r="I${hkRow}" s="24" t="inlineStr"><is><t>HK : ${pair.m2.hk}</t></is></c>
         <c r="J${hkRow}" s="24"/>
         <c r="K${hkRow}" s="24"/><c r="L${hkRow}" s="24"/><c r="M${hkRow}" s="24"/>
-        <c r="N${hkRow}" s="25" t="inlineStr"><is><t>HE : ${pair.m2.he}</t></is></c>
+        <c r="N${hkRow}" s="25" t="inlineStr"><is><t>HE : ${he2}</t></is></c>
         <c r="O${hkRow}" s="25"/>
       </row>
     `);
@@ -1060,7 +1135,7 @@ function buildKaldikPortraitSheetXml(ctx: SheetContext): string {
   rows.push(`
     <row r="${signRow}" ht="18" customHeight="1">
       <c r="B${signRow}" s="1" t="inlineStr"><is><t>Mengetahui,</t></is></c>
-      <c r="J${signRow}" s="1" t="inlineStr"><is><t>${escapeXml(ctx.kabupaten)}, 13 Juli 2026</t></is></c>
+      <c r="J${signRow}" s="1" t="inlineStr"><is><t>${escapeXml(ctx.kabupaten)}, ${escapeXml(ctx.tanggalPengesahan)}</t></is></c>
     </row>
     <row r="${signRow + 1}" ht="18" customHeight="1">
       <c r="B${signRow + 1}" s="1" t="inlineStr"><is><t>Ketua Tim Pengembang Kurikulum,</t></is></c>

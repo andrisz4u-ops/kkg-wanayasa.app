@@ -909,7 +909,7 @@ function renderBab2(b2 = {}) {
 }
 
 // 7. BAB III RENCANA PROGRAM DAN MEKANISME PELAKSANAAN
-function renderBab3(b3 = {}) {
+function renderBab3(b3 = {}, meta = {}) {
   const kegiatan = Array.isArray(b3.kegiatan) ? b3.kegiatan : [];
   const tim = Array.isArray(b3.tim_pelaksana) ? b3.tim_pelaksana : [];
   const actionPlan = Array.isArray(b3.action_plan) ? b3.action_plan : [];
@@ -1015,7 +1015,106 @@ function renderBab3(b3 = {}) {
         </div>
       </div>
 
-      <!-- C. Matriks Rencana Aksi (Action Plan 12 Bulan) -->
+      <!-- C. Matriks Rencana Aksi (Action Plan 12 Bulan / Matriks Mingguan 4 Pekan untuk HBG) -->
+      ${meta?.template_id === 'hari-belajar-guru' ? (() => {
+        const hbgJadwal = meta?.spesifik_input?.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)';
+        const monthAliasMap = {
+          jul: 'Jul', juli: 'Jul', agu: 'Agu', agt: 'Agu', agustus: 'Agu',
+          sep: 'Sep', sept: 'Sep', september: 'Sep', okt: 'Okt', oktober: 'Okt',
+          nov: 'Nov', november: 'Nov', des: 'Des', desember: 'Des',
+          jan: 'Jan', januari: 'Jan', feb: 'Feb', februari: 'Feb',
+          mar: 'Mar', maret: 'Mar', apr: 'Apr', april: 'Apr',
+          mei: 'Mei', jun: 'Jun', juni: 'Jun',
+        };
+        const resolveSlots = (item) => {
+          const set = new Set();
+          if (Array.isArray(item?.jadwal_pekan) && item.jadwal_pekan.length > 0) {
+            item.jadwal_pekan.forEach(entry => {
+              const m = String(entry || '').trim().match(/([a-zA-Z]+)\s*[-_/pP\s]*([1-4])/);
+              if (m) {
+                const mc = monthAliasMap[m[1].toLowerCase()];
+                if (mc) set.add(`${mc}-${m[2]}`);
+              }
+            });
+          }
+          if (set.size > 0) return set;
+          const months = Array.isArray(item?.bulan) && item.bulan.length > 0 ? item.bulan : [1];
+          const pekanMatch = String(item?.kegiatan || '').match(/pekan\s*(?:ke-?)?([1-4])/i);
+          const weeks = pekanMatch ? [Number(pekanMatch[1])] : [1, 2, 3, 4];
+          months.forEach(mNum => {
+            const mc = monthLabels[mNum - 1];
+            if (!mc) return;
+            weeks.forEach(w => {
+              if (mc === 'Jul' && w < 3 && !pekanMatch) return;
+              if ((mc === 'Des' || mc === 'Jun') && w > 2 && !pekanMatch) return;
+              set.add(`${mc}-${w}`);
+            });
+          });
+          return set;
+        };
+
+        const indexed = actionPlan.map((ap, origIdx) => ({ ap, origIdx, slots: resolveSlots(ap) }));
+        const renderHbgSem = (caption, semMonths) => {
+          const filtered = indexed.filter(({ slots }) => semMonths.some(m => [1, 2, 3, 4].some(w => slots.has(`${m}-${w}`))));
+          const rows = filtered.length > 0 ? filtered : indexed;
+          const hitByMonth = Object.fromEntries(semMonths.map(m => [m, new Set()]));
+          rows.forEach(({ slots }) => {
+            semMonths.forEach(m => {
+              [1, 2, 3, 4].forEach(w => { if (slots.has(`${m}-${w}`)) hitByMonth[m].add(w); });
+            });
+          });
+          const totalSesi = semMonths.reduce((acc, m) => acc + hitByMonth[m].size, 0);
+          return `
+            <div class="mb-5">
+              <p class="font-bold text-xs text-slate-900 mb-2">${caption}</p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-[11px] text-left border border-slate-700 border-collapse">
+                  <thead class="bg-slate-100 uppercase font-bold text-slate-800 border-b border-slate-700">
+                    <tr>
+                      <th class="p-1.5 border-r border-slate-500 w-7 text-center" rowspan="2">No</th>
+                      <th class="p-1.5 border-r border-slate-500 min-w-[180px]" rowspan="2">Topik / Materi Pertemuan HBG</th>
+                      ${semMonths.map(m => `<th class="p-1 border-r border-b border-slate-500 text-center" colspan="4">${m}</th>`).join('')}
+                      <th class="p-1.5 border-l border-slate-500 w-24 text-center" rowspan="2">PIC</th>
+                    </tr>
+                    <tr class="text-[9px] bg-slate-200/70 text-slate-700">
+                      ${semMonths.map(() => [1, 2, 3, 4].map(w => `<th class="p-0.5 text-center border-r border-slate-400 w-4">${w}</th>`).join('')).join('')}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-400">
+                    ${rows.map(({ ap, origIdx, slots }, rIdx) => `
+                      <tr class="hover:bg-slate-50/60">
+                        <td class="p-1 border-r border-slate-400 text-center font-mono">${rIdx + 1}</td>
+                        <td contenteditable="true" data-path="bab_3_rencana_program.action_plan.${origIdx}.kegiatan" class="p-1.5 border-r border-slate-400 font-medium text-slate-800 ${EDITABLE_CLS}">${formatAcademicHtml(ap.kegiatan)}</td>
+                        ${semMonths.map(m => [1, 2, 3, 4].map(w => {
+                          const isAct = slots.has(`${m}-${w}`);
+                          return `<td class="p-0.5 border-r border-slate-400 text-center ${isAct ? 'bg-emerald-50 font-bold text-emerald-700' : ''}">${isAct ? '✓' : ''}</td>`;
+                        }).join('')).join('')}
+                        <td contenteditable="true" data-path="bab_3_rencana_program.action_plan.${origIdx}.pic" class="p-1 text-center text-[10px] text-slate-700 font-medium ${EDITABLE_CLS}">${escapeHtml(ap.pic || 'Tim Kombel')}</td>
+                      </tr>
+                    `).join('')}
+                    <tr class="bg-slate-100 font-bold text-slate-800">
+                      <td colspan="2" class="p-1.5 border-r border-slate-500 text-right">Jumlah Pertemuan HBG / Bulan (1×/Pekan)</td>
+                      ${semMonths.map(m => `<td colspan="4" class="p-1 border-r border-slate-500 text-center">${hitByMonth[m].size}×</td>`).join('')}
+                      <td class="p-1 text-center bg-emerald-50 text-emerald-800">Total: ${totalSesi} Sesi</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        };
+
+        return `
+          <div class="mb-8">
+            <h4 class="font-bold text-base text-slate-900 mb-2">C. Matriks Jadwal Mingguan Hari Belajar Guru (1 Pekan Sekali / 4 Pekan per Bulan)</h4>
+            <p class="text-justify text-sm mb-3">
+              Program Hari Belajar Guru (HBG) dilaksanakan rutin setiap pekan pada <strong>${escapeHtml(hbgJadwal)}</strong>. Angka <strong>1–4</strong> pada setiap bulan menunjukkan <strong>Pekan ke-1 s.d. Pekan ke-4</strong> (4× pertemuan HBG per bulan efektif):
+            </p>
+            ${renderHbgSem('Tabel 3.2a Matriks Jadwal Mingguan HBG — Semester Ganjil (Juli – Desember)', ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'])}
+            ${renderHbgSem('Tabel 3.2b Matriks Jadwal Mingguan HBG — Semester Genap (Januari – Juni)', ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'])}
+          </div>
+        `;
+      })() : `
       <div class="mb-8">
         <h4 class="font-bold text-base text-slate-900 mb-3">C. Matriks Rencana Aksi (<em>Action Plan</em> 12 Bulan)</h4>
         <p class="text-justify text-sm mb-2">Peta sebaran kegiatan program kerja selama 12 bulan (Tahun Ajaran) disajikan pada Tabel 3.2 berikut:</p>
@@ -1057,6 +1156,7 @@ function renderBab3(b3 = {}) {
           </table>
         </div>
       </div>
+      `}
 
       <!-- D. Dukungan Sarana & Anggaran -->
       <div class="mb-6">

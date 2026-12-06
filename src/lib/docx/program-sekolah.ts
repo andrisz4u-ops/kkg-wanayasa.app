@@ -6,6 +6,7 @@ import {
   Table,
   TableRow,
   TableCell,
+  TableLayoutType,
   WidthType,
   BorderStyle,
   Packer,
@@ -19,7 +20,7 @@ import {
   NumberFormat,
   HeadingLevel,
 } from 'docx';
-import { sanitizeText, cleanMarkdownSymbols } from './helpers';
+import { sanitizeText, cleanMarkdownSymbols, generateKopSuratDocx } from './helpers';
 
 export interface ProgramSekolahData {
   metadata: {
@@ -42,6 +43,9 @@ export interface ProgramSekolahData {
     tanggal_pengesahan?: string;
     kota?: string;
     opsi_pengesahan?: 'internal' | 'lengkap';
+    kondisi_rapor_pendidikan?: string;
+    pagu_anggaran?: string;
+    kop_surat_url?: string;
     spesifik_input?: Record<string, any>;
   };
   bab_1_pendahuluan: {
@@ -77,6 +81,7 @@ export interface ProgramSekolahData {
       no?: number;
       kegiatan: string;
       bulan: number[]; // 1..12 or months Jul..Jun
+      jadwal_pekan?: string[]; // Opsional (khusus HBG): ["Jul-3", "Jul-4", "Agu-1", ...]
       pic: string;
     }>;
     sarana_anggaran?: string | string[];
@@ -435,9 +440,47 @@ function createPageBreak(): Paragraph {
   });
 }
 
-// Helper: Uniform TableCell with print-readable margins and academic typography
+// Helper: Uniform TableCell with print-readable margins and exact DXA widths for Microsoft Word
+const PORTRAIT_TABLE_WIDTH_TWIPS = 7938;   // A4 Portrait (210mm) - 4cm left - 3cm right = 140mm
+const LANDSCAPE_TABLE_WIDTH_TWIPS = 13436; // A4 Landscape (297mm) - 3cm left - 3cm right = 237mm
+
+function pctWidthsToDxa(colPercents: number[], totalTwips: number = PORTRAIT_TABLE_WIDTH_TWIPS): number[] {
+  const widths = colPercents.map(p => Math.round((totalTwips * p) / 100));
+  const diff = totalTwips - widths.reduce((a, b) => a + b, 0);
+  if (widths.length > 0 && diff !== 0) {
+    widths[widths.length - 1] += diff;
+  }
+  return widths;
+}
+
+function createFixedTable(
+  colPercents: number[],
+  rows: TableRow[],
+  borders: any,
+  totalTwips: number = PORTRAIT_TABLE_WIDTH_TWIPS
+): Table {
+  const colWidths = pctWidthsToDxa(colPercents, totalTwips);
+  return new Table({
+    width: { size: totalTwips, type: WidthType.DXA },
+    columnWidths: colWidths,
+    layout: TableLayoutType.FIXED,
+    alignment: AlignmentType.LEFT,
+    borders,
+    rows,
+  });
+}
+
+// Mencegah Microsoft Word menggabungkan dua <w:tbl> yang bersebelahan langsung
+function createTableSpacer(before: number = 100, after: number = 100): Paragraph {
+  return new Paragraph({
+    spacing: { before, after },
+    children: [],
+  });
+}
+
 interface TableCellOptions {
   width: number;
+  totalTwips?: number;
   text?: string;
   bold?: boolean;
   italics?: boolean;
@@ -448,30 +491,34 @@ interface TableCellOptions {
   vAlign?: 'top' | 'center' | 'bottom';
   margins?: { top: number; bottom: number; left: number; right: number };
   colSpan?: number;
+  rowSpan?: number;
   children?: Paragraph[];
 }
 
 function createStyledTableCell(opts: TableCellOptions): TableCell {
-  const cellMargins = opts.margins || { top: 70, bottom: 70, left: 80, right: 80 };
+  const cellMargins = opts.margins || { top: 70, bottom: 70, left: 85, right: 85 };
   const fontSize = Math.max(16, opts.size || SIZE_TABLE);
+  const totalTwips = opts.totalTwips || PORTRAIT_TABLE_WIDTH_TWIPS;
+  const cellWidthDxa = Math.round((totalTwips * opts.width) / 100);
   const cellChildren = opts.children || [
     new Paragraph({
       alignment: opts.align || AlignmentType.LEFT,
       spacing: { before: 20, after: 20, line: 260 },
       children: opts.text !== undefined
         ? createAcademicRuns(opts.text, {
-            bold: opts.bold,
-            italics: opts.italics,
-            size: fontSize,
-            color: opts.color,
-          })
+          bold: opts.bold,
+          italics: opts.italics,
+          size: fontSize,
+          color: opts.color,
+        })
         : [],
     }),
   ];
 
   return new TableCell({
-    width: { size: opts.width, type: WidthType.PERCENTAGE },
+    width: { size: cellWidthDxa, type: WidthType.DXA },
     columnSpan: opts.colSpan,
+    rowSpan: opts.rowSpan,
     shading: opts.shading ? { fill: opts.shading, type: ShadingType.CLEAR } : undefined,
     verticalAlign: opts.vAlign || VerticalAlign.CENTER,
     margins: cellMargins,
@@ -584,13 +631,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [rubrikHeader, ...rubrikRows] })
+      createFixedTable([6, 28, 22, 22, 22], [rubrikHeader, ...rubrikRows], borderLight)
     );
 
     // Lampiran 3: Lembar Refleksi Diri Kokurikuler
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: LEMBAR REFLEKSI DIRI MURID (KOKURIKULER PROFIL LULUSAN)',
@@ -639,7 +689,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [refHeaders, ...refRows] })
+      createFixedTable([6, 54, 10, 10, 10, 10], [refHeaders, ...refRows], borderLight)
     );
 
   } else if (templateId === '7kaih') {
@@ -733,7 +783,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [jurnalHeaders, ...kaihTableRows] }),
+      createFixedTable([6, 34, 8, 8, 8, 8, 8, 20], [jurnalHeaders, ...kaihTableRows], borderLight),
       new Paragraph({
         spacing: { before: 120, after: 180 },
         children: [
@@ -828,14 +878,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [supHeaders, ...supRows] })
+      createFixedTable([28, 20, 27, 25], [supHeaders, ...supRows], borderLight)
     );
 
   } else if (templateId === 'hari-belajar-guru') {
     // Lampiran 2: Jurnal Refleksi Kombel
     elements.push(
       new Paragraph({
-        spacing: { before: 400, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 2: JURNAL REFLEKSI KOMUNITAS BELAJAR (KOMBEL) GURU',
@@ -846,7 +898,8 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         ],
       }),
       createBodyParagraph(
-        'Instrumen siklus inkuiri Komunitas Belajar guru dalam mendiagnosis kebutuhan belajar murid, berbagi praktik baik, dan evaluasi pengajaran:'
+        'Instrumen siklus inkuiri Komunitas Belajar guru dalam mendiagnosis kebutuhan belajar murid, berbagi praktik baik, dan evaluasi pengajaran:',
+        false
       )
     );
 
@@ -855,10 +908,10 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 24, text: 'Tahapan Siklus Kombel', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 30, text: 'Fokus Topik Pembelajaran', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 30, text: 'Temuan Masalah & Solusi Disepakati', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 10, text: 'PIC / RTL', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 22, text: 'Tahapan Siklus Kombel', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 26, text: 'Fokus Topik Pembelajaran', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 34, text: 'Temuan Masalah & Solusi Disepakati', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 12, text: 'PIC / RTL', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
       ],
     });
 
@@ -873,21 +926,24 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: String(k.no), align: AlignmentType.CENTER, size: 16 }),
-        createStyledTableCell({ width: 24, text: k.siklus, bold: true, size: 16 }),
-        createStyledTableCell({ width: 30, text: k.topik, size: 15 }),
-        createStyledTableCell({ width: 30, text: k.solusi, size: 15 }),
-        createStyledTableCell({ width: 10, text: k.pic, align: AlignmentType.CENTER, size: 14 }),
+        createStyledTableCell({ width: 22, text: k.siklus, bold: true, size: 16 }),
+        createStyledTableCell({ width: 26, text: k.topik, size: 16 }),
+        createStyledTableCell({ width: 34, text: k.solusi, size: 16 }),
+        createStyledTableCell({ width: 12, text: k.pic, align: AlignmentType.CENTER, size: 16 }),
       ],
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [kombelHeaders, ...kombelRows] })
+      createFixedTable([6, 22, 26, 34, 12], [kombelHeaders, ...kombelRows], borderLight)
     );
 
-    // Lampiran 3: Daftar Hadir & Notula
+    // Lampiran 3: Daftar Hadir (10 Baris Guru) & Blok Notula + RTL Siap Fotokopi
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: FORMAT DAFTAR HADIR DAN NOTULA SESI HARI BELAJAR GURU (HBG)',
@@ -898,36 +954,105 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         ],
       }),
       createBodyParagraph(
-        'Format daftar hadir pertemuan rutin komunitas belajar pendidik sebagai dokumen bukti fisik keterlaksanaan program:'
-      )
+        'Format daftar hadir dan notula pertemuan rutin Komunitas Belajar (Kombel) sebagai bukti fisik keterlaksanaan sesi Hari Belajar Guru:',
+        false
+      ),
+      new Paragraph({
+        spacing: { before: 40, after: 120 },
+        children: [
+          new TextRun({
+            text: 'Hari/Tanggal : ......................................   Waktu : ................................   Topik Sesi : ................................................',
+            font: FONT_NAME,
+            size: SIZE_TABLE,
+          }),
+        ],
+      })
     );
 
     const hadirHeaders = new TableRow({
       tableHeader: true,
       cantSplit: true,
       children: [
-        createStyledTableCell({ width: 8, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 20, text: 'Hari / Tanggal', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 32, text: 'Nama Pendidik / NIP', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 20, text: 'Jabatan / Kelas', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 20, text: 'Tanda Tangan', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 7, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 35, text: 'Nama Pendidik / NIP', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 22, text: 'Jabatan / Kelas', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 18, text: 'Peran Sesi', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 18, text: 'Tanda Tangan', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
       ],
     });
 
-    const sampleHadir = [1, 2, 3, 4, 5];
+    const sampleHadir = Array.from({ length: 10 }, (_, i) => i + 1);
     const hadirRows = sampleHadir.map(n => new TableRow({
       cantSplit: true,
       children: [
-        createStyledTableCell({ width: 8, text: String(n), align: AlignmentType.CENTER, size: 16 }),
-        createStyledTableCell({ width: 20, text: '' }),
-        createStyledTableCell({ width: 32, text: '' }),
-        createStyledTableCell({ width: 20, text: '' }),
-        createStyledTableCell({ width: 20, text: '' }),
+        createStyledTableCell({ width: 7, text: String(n), align: AlignmentType.CENTER, size: 16 }),
+        createStyledTableCell({ width: 35, text: '' }),
+        createStyledTableCell({ width: 22, text: '' }),
+        createStyledTableCell({ width: 18, text: '' }),
+        createStyledTableCell({ width: 18, text: '' }),
       ],
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [hadirHeaders, ...hadirRows] })
+      createFixedTable([7, 35, 22, 18, 18], [hadirHeaders, ...hadirRows], borderLight),
+      new Paragraph({
+        keepNext: true,
+        spacing: { before: 220, after: 80 },
+        children: [
+          new TextRun({
+            text: 'NOTULA & RENCANA TINDAK LANJUT (RTL) SESI KOMUNITAS BELAJAR',
+            bold: true,
+            font: FONT_NAME,
+            size: SIZE_TABLE,
+          }),
+        ],
+      }),
+      createFixedTable(
+        [30, 70],
+        [
+          new TableRow({
+            cantSplit: true,
+            children: [
+              createStyledTableCell({ width: 30, text: 'Fasilitator / Pemantik', bold: true, shading: 'F8FAFC', size: 16 }),
+              createStyledTableCell({ width: 70, text: '....................................................................................', size: 16 }),
+            ],
+          }),
+          new TableRow({
+            cantSplit: true,
+            children: [
+              createStyledTableCell({ width: 30, text: 'Ringkasan Diskusi & Praktik Baik', bold: true, shading: 'F8FAFC', size: 16 }),
+              createStyledTableCell({
+                width: 70,
+                children: [
+                  new Paragraph({ spacing: { before: 30, after: 30 }, children: [new TextRun({ text: '....................................................................................', color: '64748B', font: FONT_NAME, size: 16 })] }),
+                  new Paragraph({ spacing: { before: 30, after: 30 }, children: [new TextRun({ text: '....................................................................................', color: '64748B', font: FONT_NAME, size: 16 })] }),
+                ],
+              }),
+            ],
+          }),
+          new TableRow({
+            cantSplit: true,
+            children: [
+              createStyledTableCell({ width: 30, text: 'Kesepakatan Aksi di Kelas (RTL)', bold: true, shading: 'F8FAFC', size: 16 }),
+              createStyledTableCell({
+                width: 70,
+                children: [
+                  new Paragraph({ spacing: { before: 30, after: 30 }, children: [new TextRun({ text: '....................................................................................', color: '64748B', font: FONT_NAME, size: 16 })] }),
+                  new Paragraph({ spacing: { before: 30, after: 30 }, children: [new TextRun({ text: '....................................................................................', color: '64748B', font: FONT_NAME, size: 16 })] }),
+                ],
+              }),
+            ],
+          }),
+          new TableRow({
+            cantSplit: true,
+            children: [
+              createStyledTableCell({ width: 30, text: 'Jadwal & Agenda Sesi Berikutnya', bold: true, shading: 'F8FAFC', size: 16 }),
+              createStyledTableCell({ width: 70, text: '....................................................................................', size: 16 }),
+            ],
+          }),
+        ],
+        borderLight
+      )
     );
 
   } else if (templateId === 'literasi') {
@@ -975,13 +1100,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [litHeaders, ...litSampleRows] })
+      createFixedTable([6, 16, 30, 12, 24, 12], [litHeaders, ...litSampleRows], borderLight)
     );
 
     // Lampiran 3: Rubrik Asesmen Literasi
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: RUBRIK ASESMEN KEMAMPUAN RESENSI & PRESENTASI BACAAN SISWA',
@@ -1024,7 +1152,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [rubLitHeaders, ...rubLitRows] })
+      createFixedTable([25, 25, 25, 25], [rubLitHeaders, ...rubLitRows], borderLight)
     );
 
   } else if (templateId === 'uks') {
@@ -1072,13 +1200,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [uksHeaders, ...uksSampleRows] })
+      createFixedTable([6, 24, 18, 16, 20, 16], [uksHeaders, ...uksSampleRows], borderLight)
     );
 
     // Lampiran 3: Kontrol Kantin & Sanitasi
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: LEMBAR INSPEKSI KESEHATAN LINGKUNGAN & KANTIN SEHAT SEKOLAH',
@@ -1122,17 +1253,20 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [sanitasiHeaders, ...sanRows] })
+      createFixedTable([28, 42, 20, 10], [sanitasiHeaders, ...sanRows], borderLight)
     );
 
   } else if (templateId === 'adiwiyata') {
-    // Lampiran 2: Monitoring PBLHS & TdBA
+    const isPurwakartaDoc = !String(meta?.kota || '').trim() || /purwakarta/i.test(String(meta?.kota || ''));
+    // Lampiran 2: Monitoring PBLHS (+ TdBA khusus Purwakarta)
     elements.push(
       new Paragraph({
         spacing: { before: 400, after: 100 },
         children: [
           new TextRun({
-            text: 'LAMPIRAN 2: LEMBAR MONITORING AKSI PBLHS & TATANEN DI BALE ATIKAN (TdBA)',
+            text: isPurwakartaDoc
+              ? 'LAMPIRAN 2: LEMBAR MONITORING AKSI PBLHS & TATANEN DI BALE ATIKAN (TdBA)'
+              : 'LAMPIRAN 2: LEMBAR MONITORING AKSI GERAKAN PBLHS & SEKOLAH ADIWIYATA',
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -1157,10 +1291,12 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     });
 
     const adwRowsData = [
-      { no: 1, area: 'Kebun Sekolah & TdBA Organik', ind: 'Penanaman sayur organik, toga, pemupukan kompos mandiri, dan edukasi ketahanan pangan.' },
-      { no: 2, area: 'Reduksi Sampah Plastik Sekali Pakai', ind: 'Budaya membawa wadah bekal dan tumbler minum sendiri (Zero Waste School).' },
-      { no: 3, area: 'Pemilahan Sampah 3R', ind: 'Ketersediaan dan pemilahan tempat sampah organik, anorganik, dan residu terawat baik.' },
-      { no: 4, area: 'Konservasi Energi & Air', ind: 'Pemanfaatan ventilasi alami, mematikan kran air setelah digunakan, dan sumur resapan/biopori.' },
+      { no: 1, area: 'Kebersihan, Fungsi Sanitasi & Drainase', ind: 'Jamban, tempat cuci tangan, drainase, dan ruang kelas bersih, bebas genangan, serta terawat harian.' },
+      { no: 2, area: 'Pengelolaan Sampah 3R & Reduksi Plastik', ind: 'Pemilahan sampah organik/anorganik/residu berjalan rutin serta budaya tumbler & wadah bekal ulang (Zero Waste).' },
+      { no: 3, area: isPurwakartaDoc ? 'Penanaman Pohon & Kebun TdBA Organik' : 'Penanaman Pohon & Kebun Sekolah', ind: 'Penanaman pohon peneduh, sayur organik, tanaman obat (TOGA), dan pemupukan kompos mandiri terawat.' },
+      { no: 4, area: 'Konservasi Air (Biopori & Hemat Air)', ind: 'Pemanfaatan lubang biopori/sumur resapan, pemeliharaan kran air, dan kebiasaan mematikan air setelah dipakai.' },
+      { no: 5, area: 'Konservasi Energi (Hemat Listrik)', ind: 'Optimalisasi pencahayaan/ventilasi alami ruang kelas dan disiplin mematikan lampu/perangkat listrik tak terpakai.' },
+      { no: 6, area: 'Inovasi PRLH & Kampanye Lingkungan', ind: 'Karya daur ulang murid, integrasi PRLH dalam pembelajaran, serta pelibatan orang tua/mitra lingkungan.' },
     ];
 
     const adwRows = adwRowsData.map(a => new TableRow({
@@ -1175,13 +1311,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [adwHeaders, ...adwRows] })
+      createFixedTable([6, 24, 36, 20, 14], [adwHeaders, ...adwRows], borderLight)
     );
 
-    // Lampiran 3: Inventarisasi Sampah
+    // Lampiran 3: Formulir Kosong Siap Isi Inventarisasi Sampah
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: FORMULIR INVENTARISASI REDUKSI TIMBULAN SAMPAH SEKOLAH',
@@ -1192,7 +1331,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         ],
       }),
       createBodyParagraph(
-        'Pencatatan estimasi reduksi timbulan sampah satuan pendidikan melalui aksi pemilahan dan daur ulang:'
+        'Formulir pencatatan aktual volume dan pengolahan timbulan sampah satuan pendidikan setiap pekan (siap diisi oleh Pokja Lingkungan):'
       )
     );
 
@@ -1201,30 +1340,31 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 30, text: 'Kategori Sampah Sekolah', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 22, text: 'Estimasi Vol / Pekan', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 30, text: 'Metode Pengolahan / Reduksi', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 20, text: 'Volume Aktual / Pekan (Kg)', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 32, text: 'Metode Pengolahan / Reduksi', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
         createStyledTableCell({ width: 18, text: 'Penanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
       ],
     });
 
     const sampahData = [
-      { kat: '1. Daun & Ranting Kering', vol: '± 15 Kg', met: 'Diolah menjadi pupuk kompos organik kebun TdBA', pic: 'Pokja Kompos & TdBA' },
-      { kat: '2. Kertas & Kardus Bekas', vol: '± 5 Kg', met: 'Dikumpulkan di Bank Sampah untuk didaur ulang', pic: 'Pokja Bank Sampah' },
-      { kat: '3. Botol Plastik & Kemasan', vol: '± 2 Kg', met: 'Diminimalisir lewat himbauan bekal ramah lingkungan', pic: 'Seluruh Pendidik' },
+      { kat: '1. Sampah Organik (Daun & Sisa Makanan)', met: isPurwakartaDoc ? 'Diolah menjadi kompos organik kebun TdBA' : 'Diolah menjadi pupuk kompos kebun sekolah', pic: 'Pokja Kompos' },
+      { kat: '2. Kertas & Kardus Bekas', met: 'Dikumpulkan di Bank Sampah untuk didaur ulang', pic: 'Pokja Bank Sampah' },
+      { kat: '3. Botol & Kemasan Plastik', met: 'Reduksi lewat budaya tumbler & wadah bekal ulang', pic: 'Seluruh Pendidik' },
+      { kat: '4. Residu / Lainnya', met: 'Ditampung tertutup & diangkut berkala ke TPS', pic: 'Petugas Kebersihan' },
     ];
 
     const sampahRows = sampahData.map(s => new TableRow({
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 30, text: s.kat, bold: true, size: 16 }),
-        createStyledTableCell({ width: 22, text: s.vol, align: AlignmentType.CENTER, size: 14 }),
-        createStyledTableCell({ width: 30, text: s.met, size: 14 }),
+        createStyledTableCell({ width: 20, text: '......... Kg', align: AlignmentType.CENTER, size: 14 }),
+        createStyledTableCell({ width: 32, text: s.met, size: 14 }),
         createStyledTableCell({ width: 18, text: s.pic, size: 14 }),
       ],
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [sampahHeaders, ...sampahRows] })
+      createFixedTable([30, 20, 32, 18], [sampahHeaders, ...sampahRows], borderLight)
     );
 
   } else if (templateId === 'keagamaan') {
@@ -1272,13 +1412,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [relHeaders, ...relSampleRows] })
+      createFixedTable([6, 16, 28, 14, 22, 14], [relHeaders, ...relSampleRows], borderLight)
     );
 
     // Lampiran 3: Evaluasi Akhlak Mulia
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: LEMBAR EVALUASI PEMBIASAAN AKHLAK MULIA & PERILAKU SOSIAL',
@@ -1319,7 +1462,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [akhlakHeaders, ...akhlakRows] })
+      createFixedTable([30, 42, 28], [akhlakHeaders, ...akhlakRows], borderLight)
     );
 
   } else if (templateId === 'kalender-sekolah') {
@@ -1391,13 +1534,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     });
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [rpeHeaders, ...rpeRows] })
+      createFixedTable([6, 24, 14, 14, 14, 28], [rpeHeaders, ...rpeRows], borderLight)
     );
 
     // Lampiran 3: Agenda Kegiatan Keagamaan (PHBI) & Karakter Purwakarta
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: DAFTAR PERINGATAN HARI BESAR ISLAM (PHBI) & KEGIATAN KARAKTER PURWAKARTA',
@@ -1449,7 +1595,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [phbiHeaders, ...phbiRows] })
+      createFixedTable([6, 22, 34, 18, 20], [phbiHeaders, ...phbiRows], borderLight)
     );
 
   } else {
@@ -1496,13 +1642,16 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [kustomHeaders, ...kustomSampleRows] })
+      createFixedTable([6, 34, 20, 16, 24], [kustomHeaders, ...kustomSampleRows], borderLight)
     );
 
     // Lampiran 3: Evaluasi Target
     elements.push(
+      createPageBreak(),
       new Paragraph({
-        spacing: { before: 300, after: 100 },
+        heading: HeadingLevel.HEADING_2,
+        keepNext: true,
+        spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
             text: 'LAMPIRAN 3: LEMBAR EVALUASI CAPAIAN INDIKATOR KEBERHASILAN PROGRAM',
@@ -1545,7 +1694,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     }));
 
     elements.push(
-      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: borderLight, rows: [evHeaders, ...evRows] })
+      createFixedTable([32, 20, 24, 24], [evHeaders, ...evRows], borderLight)
     );
   }
 
@@ -1762,16 +1911,15 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
       false
     ),
     // Blok Ditetapkan di / Pada tanggal rata-kiri di sisi kanan agar tanda titik dua sejajar vertikal
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: ttdBorder,
-      rows: [
+    createFixedTable(
+      [52, 48],
+      [
         new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 52, type: WidthType.PERCENTAGE }, children: [new Paragraph({ children: [] })] }),
+            new TableCell({ width: { size: pctWidthsToDxa([52, 48])[0], type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }),
             new TableCell({
-              width: { size: 48, type: WidthType.PERCENTAGE },
+              width: { size: pctWidthsToDxa([52, 48])[1], type: WidthType.DXA },
               children: [
                 new Paragraph({
                   alignment: AlignmentType.LEFT,
@@ -1796,7 +1944,9 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
           ],
         }),
       ],
-    })
+      ttdBorder
+    ),
+    createTableSpacer(40, 40)
   );
 
   // Signature Table (2 tanda tangan internal vs 4 tanda tangan dinas lengkap)
@@ -2089,11 +2239,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
     ];
   }
 
-  const ttdTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: ttdBorder,
-    rows: ttdRows,
-  });
+  const ttdTable = createFixedTable([50, 50], ttdRows, ttdBorder);
 
   frontMatterChildren.push(ttdTable);
 
@@ -2206,9 +2352,9 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
   const b2Title = cleanMarkdownSymbols(b2.judul_bab || 'KAJIAN KONSEPTUAL DAN LANDASAN TEORITIS').replace(/^BAB\s+II\s*[:.-]?\s*/i, '').trim();
   const b2SubBabItems = Array.isArray(b2.sub_bab)
     ? b2.sub_bab.map((sub, sIdx) => ({
-        text: `    ${String.fromCharCode(65 + sIdx)}. ${cleanMarkdownSymbols(sub.judul).replace(/^[A-Z]\.\s+/i, '').trim()}`,
-        page: '',
-      }))
+      text: `    ${String.fromCharCode(65 + sIdx)}. ${cleanMarkdownSymbols(sub.judul).replace(/^[A-Z]\.\s+/i, '').trim()}`,
+      page: '',
+    }))
     : [];
   const b3 = data.bab_3_rencana_program || ({} as any);
   const timList = Array.isArray(b3.tim_pelaksana) ? b3.tim_pelaksana : [];
@@ -2519,9 +2665,9 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
-        createStyledTableCell({ width: 28, text: 'Jabatan dalam Tim', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
-        createStyledTableCell({ width: 26, text: 'Nama / Pelaksana', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
-        createStyledTableCell({ width: 40, text: 'Tugas Pokok & Tanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
+        createStyledTableCell({ width: 25, text: 'Jabatan dalam Tim', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
+        createStyledTableCell({ width: 23, text: 'Nama / Pelaksana', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
+        createStyledTableCell({ width: 46, text: 'Tugas Pokok & Tanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
       ],
     });
 
@@ -2529,25 +2675,182 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: String(t.no || i + 1), align: AlignmentType.CENTER, size: SIZE_TABLE }),
-        createStyledTableCell({ width: 28, text: t.jabatan, bold: true, size: SIZE_TABLE }),
-        createStyledTableCell({ width: 26, text: t.nama, size: SIZE_TABLE }),
-        createStyledTableCell({ width: 40, text: t.tugas, align: AlignmentType.JUSTIFIED, size: SIZE_TABLE }),
+        createStyledTableCell({ width: 25, text: t.jabatan, bold: true, size: SIZE_TABLE }),
+        createStyledTableCell({ width: 23, text: t.nama, size: SIZE_TABLE }),
+        createStyledTableCell({ width: 46, text: t.tugas, align: AlignmentType.LEFT, size: SIZE_TABLE }),
       ],
     }));
 
     mainPart1Children.push(
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        borders: borderLight,
-        rows: [timHeaderRow, ...timRows],
-      })
+      createFixedTable([6, 25, 23, 46], [timHeaderRow, ...timRows], borderLight)
     );
   }
 
   // =========================================================================
   // SECTION 4: MATRIKS RENCANA AKSI 12 BULAN (A4 LANDSCAPE — LEGA & RAPI)
   // =========================================================================
-  if (actionList.length > 0) {
+  if (actionList.length > 0 && meta.template_id === 'hari-belajar-guru') {
+    const hbgJadwal = meta.spesifik_input?.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)';
+    const allMonthCodes = ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'];
+    const monthAliasMap: Record<string, string> = {
+      jul: 'Jul', juli: 'Jul',
+      agu: 'Agu', agt: 'Agu', agustus: 'Agu',
+      sep: 'Sep', sept: 'Sep', september: 'Sep',
+      okt: 'Okt', oktober: 'Okt',
+      nov: 'Nov', november: 'Nov',
+      des: 'Des', desember: 'Des',
+      jan: 'Jan', januari: 'Jan',
+      feb: 'Feb', februari: 'Feb',
+      mar: 'Mar', maret: 'Mar',
+      apr: 'Apr', april: 'Apr',
+      mei: 'Mei',
+      jun: 'Jun', juni: 'Jun',
+    };
+
+    const resolveWeeklySlotSet = (item: any): Set<string> => {
+      const set = new Set<string>();
+      const rawPekan = item?.jadwal_pekan;
+      if (Array.isArray(rawPekan) && rawPekan.length > 0) {
+        rawPekan.forEach((entry: any) => {
+          const s = String(entry || '').trim();
+          const m1 = s.match(/([a-zA-Z]+)\s*[-_/pP\s]*([1-4])/);
+          if (m1) {
+            const mCode = monthAliasMap[m1[1].toLowerCase()];
+            if (mCode) set.add(`${mCode}-${m1[2]}`);
+          }
+        });
+      }
+      if (set.size > 0) return set;
+
+      // Fallback cerdas jika data lama belum memiliki jadwal_pekan
+      const months = Array.isArray(item?.bulan) && item.bulan.length > 0 ? item.bulan : [1];
+      const pekanInTitle = String(item?.kegiatan || '').match(/pekan\s*(?:ke-?)?([1-4])/i);
+      const weeksForRow = pekanInTitle ? [Number(pekanInTitle[1])] : [1, 2, 3, 4];
+      months.forEach((mNum: number) => {
+        const mCode = allMonthCodes[mNum - 1];
+        if (!mCode) return;
+        weeksForRow.forEach(w => {
+          if (mCode === 'Jul' && w < 3 && !pekanInTitle) return;
+          if ((mCode === 'Des' || mCode === 'Jun') && w > 2 && !pekanInTitle) return;
+          set.add(`${mCode}-${w}`);
+        });
+      });
+      return set;
+    };
+
+    const buildHbgSemesterTable = (semTitle: string, captionNo: string, semMonths: string[], semItems: Array<{ item: any; slots: Set<string> }>) => {
+      // Total 100%: No (4%) + Topik (34%) + 24 pekan (24 * 2% = 48%) + PIC (14%)
+      const colPcts = [4, 34, ...Array(24).fill(2), 14];
+      const dxaCols = pctWidthsToDxa(colPcts, LANDSCAPE_TABLE_WIDTH_TWIPS);
+      const weekCellDxa = dxaCols[2];
+
+      const headerRow1 = new TableRow({
+        tableHeader: true,
+        cantSplit: true,
+        children: [
+          createStyledTableCell({ width: 4, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, rowSpan: 2, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: 17, margins: { top: 50, bottom: 50, left: 30, right: 30 } }),
+          createStyledTableCell({ width: 34, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, rowSpan: 2, text: 'Topik / Materi Pertemuan HBG', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: 17 }),
+          ...semMonths.map(m =>
+            createStyledTableCell({ width: 8, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, colSpan: 4, text: m, bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: 17, margins: { top: 40, bottom: 40, left: 10, right: 10 } })
+          ),
+          createStyledTableCell({ width: 14, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, rowSpan: 2, text: 'PIC / Fasilitator', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: 17 }),
+        ],
+      });
+
+      const headerRow2 = new TableRow({
+        tableHeader: true,
+        cantSplit: true,
+        children: semMonths.flatMap(() =>
+          [1, 2, 3, 4].map(w =>
+            createStyledTableCell({
+              width: 2,
+              totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS,
+              text: String(w),
+              bold: true,
+              align: AlignmentType.CENTER,
+              shading: 'F1F5F9',
+              size: 16,
+              margins: { top: 30, bottom: 30, left: 10, right: 10 },
+            })
+          )
+        ),
+      });
+
+      const monthWeekHit: Record<string, Set<number>> = {};
+      semMonths.forEach(m => { monthWeekHit[m] = new Set<number>(); });
+
+      const bodyRows = semItems.map(({ item, slots }, idx) => new TableRow({
+        cantSplit: true,
+        children: [
+          createStyledTableCell({ width: 4, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: String(idx + 1), align: AlignmentType.CENTER, size: 16, margins: { top: 45, bottom: 45, left: 30, right: 30 } }),
+          createStyledTableCell({ width: 34, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: item.kegiatan, align: AlignmentType.LEFT, size: 16, margins: { top: 45, bottom: 45, left: 70, right: 70 } }),
+          ...semMonths.flatMap(m =>
+            [1, 2, 3, 4].map(w => {
+              const checked = slots.has(`${m}-${w}`);
+              if (checked) monthWeekHit[m].add(w);
+              return new TableCell({
+                width: { size: weekCellDxa, type: WidthType.DXA },
+                shading: checked ? { fill: 'DCFCE7', type: ShadingType.CLEAR } : undefined,
+                verticalAlign: VerticalAlign.CENTER,
+                margins: { top: 40, bottom: 40, left: 10, right: 10 },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [new TextRun({ text: checked ? '✓' : '', bold: true, font: 'Segoe UI Symbol', size: 18, color: '15803D' })],
+                  }),
+                ],
+              });
+            })
+          ),
+          createStyledTableCell({ width: 14, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: item.pic || 'Tim Kombel', align: AlignmentType.CENTER, size: 16, margins: { top: 45, bottom: 45, left: 50, right: 50 } }),
+        ],
+      }));
+
+      const totalSemSesi = semMonths.reduce((acc, m) => acc + monthWeekHit[m].size, 0);
+      const summaryRow = new TableRow({
+        cantSplit: true,
+        children: [
+          createStyledTableCell({ width: 38, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, colSpan: 2, text: 'Jumlah Pertemuan HBG per Bulan (1×/Pekan)', bold: true, align: AlignmentType.RIGHT, shading: 'E2E8F0', size: 16 }),
+          ...semMonths.map(m =>
+            createStyledTableCell({ width: 8, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, colSpan: 4, text: `${monthWeekHit[m].size}×`, bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: 16 })
+          ),
+          createStyledTableCell({ width: 14, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: `Total: ${totalSemSesi} Sesi`, bold: true, align: AlignmentType.CENTER, shading: 'DCFCE7', size: 16, color: '166534' }),
+        ],
+      });
+
+      return [
+        createTableCaption(captionNo, semTitle),
+        createFixedTable(colPcts, [headerRow1, headerRow2, ...bodyRows, summaryRow], borderLight, LANDSCAPE_TABLE_WIDTH_TWIPS),
+      ];
+    };
+
+    const enrichedHbg = actionList.map(item => ({ item, slots: resolveWeeklySlotSet(item) }));
+    const smt1Months = ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const smt2Months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'];
+    const smt1Items = enrichedHbg.filter(({ slots }) => smt1Months.some(m => [1, 2, 3, 4].some(w => slots.has(`${m}-${w}`))));
+    const smt2Items = enrichedHbg.filter(({ slots }) => smt2Months.some(m => [1, 2, 3, 4].some(w => slots.has(`${m}-${w}`))));
+
+    landscapeActionChildren.push(
+      createSubHeader('C', 'Matriks Jadwal Mingguan Hari Belajar Guru (1 Pekan Sekali / 4 Pekan per Bulan)'),
+      createBodyParagraph(
+        `Program Hari Belajar Guru (HBG) dilaksanakan secara rutin setiap pekan pada ${hbgJadwal}. Distribusi topik pertemuan mingguan sepanjang Semester Ganjil dan Semester Genap (angka 1–4 menunjukkan Pekan ke-1 s.d. Pekan ke-4 setiap bulan) disajikan sebagai berikut:`,
+        false
+      ),
+      ...buildHbgSemesterTable(
+        'Matriks Jadwal Mingguan HBG — Semester Ganjil (Juli – Desember)',
+        '3.2a',
+        smt1Months,
+        smt1Items.length > 0 ? smt1Items : enrichedHbg
+      ),
+      createPageBreak(),
+      ...buildHbgSemesterTable(
+        'Matriks Jadwal Mingguan HBG — Semester Genap (Januari – Juni)',
+        '3.2b',
+        smt2Months,
+        smt2Items.length > 0 ? smt2Items : enrichedHbg
+      )
+    );
+  } else if (actionList.length > 0) {
     landscapeActionChildren.push(createSubHeader('C', 'Matriks Rencana Aksi (Action Plan 12 Bulan)'));
     landscapeActionChildren.push(
       createBodyParagraph(
@@ -2558,16 +2861,18 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
 
     const monthHeaders = ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'];
 
-    // Lebar kolom persentase bulat total 100%: 4 + 34 + (12 * 4 = 48) + 14 = 100%
+    // Lebar kolom persentase bulat total 100%: 4 + 34 + (12 * 4 = 48) + 14 = 100% (A4 Landscape 13436 twips)
+    const actColPcts = [4, 34, ...monthHeaders.map(() => 4), 14];
     const actHeaderRow = new TableRow({
       tableHeader: true,
       cantSplit: true,
       children: [
-        createStyledTableCell({ width: 4, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE, margins: { top: 60, bottom: 60, left: 40, right: 40 } }),
-        createStyledTableCell({ width: 34, text: 'Nama Kegiatan Program', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE }),
+        createStyledTableCell({ width: 4, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE, margins: { top: 60, bottom: 60, left: 40, right: 40 } }),
+        createStyledTableCell({ width: 34, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: 'Nama Kegiatan Program', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE }),
         ...monthHeaders.map(m =>
           createStyledTableCell({
             width: 4,
+            totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS,
             text: m,
             bold: true,
             align: AlignmentType.CENTER,
@@ -2576,7 +2881,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
             margins: { top: 50, bottom: 50, left: 20, right: 20 },
           })
         ),
-        createStyledTableCell({ width: 14, text: 'Penanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE }),
+        createStyledTableCell({ width: 14, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: 'Penanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE }),
       ],
     });
 
@@ -2585,12 +2890,12 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
       return new TableRow({
         cantSplit: true,
         children: [
-          createStyledTableCell({ width: 4, text: String(a.no || i + 1), align: AlignmentType.CENTER, size: SIZE_TABLE, margins: { top: 50, bottom: 50, left: 40, right: 40 } }),
-          createStyledTableCell({ width: 34, text: a.kegiatan, size: SIZE_TABLE }),
+          createStyledTableCell({ width: 4, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: String(a.no || i + 1), align: AlignmentType.CENTER, size: SIZE_TABLE, margins: { top: 50, bottom: 50, left: 40, right: 40 } }),
+          createStyledTableCell({ width: 34, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: a.kegiatan, size: SIZE_TABLE }),
           ...monthHeaders.map((_, mIdx) => {
             const isChecked = activeMonths.includes(mIdx + 1) || activeMonths.length === 12;
             return new TableCell({
-              width: { size: 4, type: WidthType.PERCENTAGE },
+              width: { size: Math.round((LANDSCAPE_TABLE_WIDTH_TWIPS * 4) / 100), type: WidthType.DXA },
               shading: isChecked ? { fill: 'DCFCE7', type: ShadingType.CLEAR } : undefined,
               verticalAlign: VerticalAlign.CENTER,
               margins: { top: 50, bottom: 50, left: 20, right: 20 },
@@ -2602,17 +2907,13 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
               ],
             });
           }),
-          createStyledTableCell({ width: 14, text: a.pic || 'Tim', align: AlignmentType.CENTER, size: 17 }),
+          createStyledTableCell({ width: 14, totalTwips: LANDSCAPE_TABLE_WIDTH_TWIPS, text: a.pic || 'Tim', align: AlignmentType.CENTER, size: 17 }),
         ],
       });
     });
 
     landscapeActionChildren.push(
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        borders: borderLight,
-        rows: [actHeaderRow, ...actRows],
-      })
+      createFixedTable(actColPcts, [actHeaderRow, ...actRows], borderLight, LANDSCAPE_TABLE_WIDTH_TWIPS)
     );
   } else {
     mainPart1Children.push(createSubHeader('C', 'Matriks Rencana Aksi (Action Plan 12 Bulan)'));
@@ -2678,11 +2979,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
     });
 
     mainPart2Children.push(
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        borders: borderLight,
-        rows: [rabHeaderRow, ...rabRows, rabTotalRow],
-      })
+      createFixedTable([6, 40, 10, 12, 18, 14], [rabHeaderRow, ...rabRows, rabTotalRow], borderLight)
     );
   }
 
@@ -2805,6 +3102,10 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
   const skTentang = data.lampiran?.sk_tim?.tentang
     || `PEMBENTUKAN TIM PELAKSANA ${cleanMarkdownSymbols(meta.judul_program || 'PROGRAM SEKOLAH').toUpperCase()}`;
 
+  const skKopElements = meta.kop_surat_url
+    ? await generateKopSuratDocx(meta.kop_surat_url, false).catch(() => [])
+    : [];
+
   mainPart2Children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
@@ -2819,6 +3120,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
         }),
       ],
     }),
+    ...skKopElements,
     new Paragraph({
       alignment: AlignmentType.CENTER,
       keepNext: true,
@@ -2878,32 +3180,32 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
   const mengingatItems = (dasarHukumList.length > 0
     ? dasarHukumList.slice(0, 5)
     : [
-        'Undang-Undang Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional;',
-        'Peraturan Pemerintah Nomor 4 Tahun 2022 tentang Perubahan atas PP Nomor 57 Tahun 2021 tentang Standar Nasional Pendidikan;',
-        'Peraturan Menteri Pendidikan Dasar dan Menengah terkait implementasi kurikulum dan penguatan karakter satuan pendidikan.',
-      ]
+      'Undang-Undang Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional;',
+      'Peraturan Pemerintah Nomor 4 Tahun 2022 tentang Perubahan atas PP Nomor 57 Tahun 2021 tentang Standar Nasional Pendidikan;',
+      'Peraturan Menteri Pendidikan Dasar dan Menengah terkait implementasi kurikulum dan penguatan karakter satuan pendidikan.',
+    ]
   ).map((dh, idx) => createListItem(`${idx + 1}.`, dh));
 
+  const skConsWidths = pctWidthsToDxa([18, 4, 78]);
   mainPart2Children.push(
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: ttdBorder,
-      rows: [
+    createFixedTable(
+      [18, 4, 78],
+      [
         new TableRow({
           cantSplit: true,
           children: [
             new TableCell({
-              width: { size: 18, type: WidthType.PERCENTAGE },
+              width: { size: skConsWidths[0], type: WidthType.DXA },
               verticalAlign: VerticalAlign.TOP,
               children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'Menimbang', bold: true, font: FONT_NAME, size: SIZE_BODY })] })],
             }),
             new TableCell({
-              width: { size: 4, type: WidthType.PERCENTAGE },
+              width: { size: skConsWidths[1], type: WidthType.DXA },
               verticalAlign: VerticalAlign.TOP,
               children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })],
             }),
             new TableCell({
-              width: { size: 78, type: WidthType.PERCENTAGE },
+              width: { size: skConsWidths[2], type: WidthType.DXA },
               verticalAlign: VerticalAlign.TOP,
               children: [
                 createListItem('a.', `bahwa demi kelancaran, akuntabilitas, dan kesinambungan pelaksanaan ${cleanMarkdownSymbols(meta.judul_program || 'Program Sekolah')} Tahun Ajaran ${meta.tahun_ajaran || '2025/2026'}, perlu dibentuk Tim Pelaksana Program;`),
@@ -2915,68 +3217,69 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
         new TableRow({
           children: [
             new TableCell({
-              width: { size: 18, type: WidthType.PERCENTAGE },
+              width: { size: skConsWidths[0], type: WidthType.DXA },
               verticalAlign: VerticalAlign.TOP,
               children: [new Paragraph({ spacing: { before: 80, line: LINE_SPACING }, children: [new TextRun({ text: 'Mengingat', bold: true, font: FONT_NAME, size: SIZE_BODY })] })],
             }),
             new TableCell({
-              width: { size: 4, type: WidthType.PERCENTAGE },
+              width: { size: skConsWidths[1], type: WidthType.DXA },
               verticalAlign: VerticalAlign.TOP,
               children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80, line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })],
             }),
             new TableCell({
-              width: { size: 78, type: WidthType.PERCENTAGE },
+              width: { size: skConsWidths[2], type: WidthType.DXA },
               verticalAlign: VerticalAlign.TOP,
               children: mengingatItems,
             }),
           ],
         }),
       ],
-    }),
+      ttdBorder
+    ),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       keepNext: true,
       spacing: { before: 160, after: 100 },
       children: [new TextRun({ text: 'MEMUTUSKAN:', bold: true, font: FONT_NAME, size: SIZE_BODY })],
     }),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: ttdBorder,
-      rows: [
+    createFixedTable(
+      [18, 4, 78],
+      [
         new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 18, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'Menetapkan', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 78, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph(`KEPUTUSAN KEPALA ${sanitizeText(meta.nama_sekolah || 'SATUAN PENDIDIKAN').toUpperCase()} TENTANG ${skTentang} TAHUN AJARAN ${meta.tahun_ajaran || '2025/2026'}.`, false)] }),
+            new TableCell({ width: { size: skConsWidths[0], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'Menetapkan', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[1], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[2], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph(`KEPUTUSAN KEPALA ${sanitizeText(meta.nama_sekolah || 'SATUAN PENDIDIKAN').toUpperCase()} TENTANG ${skTentang} TAHUN AJARAN ${meta.tahun_ajaran || '2025/2026'}.`, false)] }),
           ],
         }),
         new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 18, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'KESATU', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 78, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph('Menetapkan susunan Tim Pelaksana Program beserta uraian tugas pokok dan tanggung jawab sebagaimana tercantum pada tabel di bawah ini.', false)] }),
+            new TableCell({ width: { size: skConsWidths[0], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'KESATU', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[1], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[2], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph('Menetapkan susunan Tim Pelaksana Program beserta uraian tugas pokok dan tanggung jawab sebagaimana tercantum pada tabel di bawah ini.', false)] }),
           ],
         }),
         new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 18, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'KEDUA', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 78, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph('Tim Pelaksana sebagaimana dimaksud pada Diktum KESATU wajib melaksanakan tugas secara profesional dan melaporkan perkembangan pelaksanaan program secara berkala kepada Kepala Sekolah.', false)] }),
+            new TableCell({ width: { size: skConsWidths[0], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'KEDUA', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[1], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[2], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph('Tim Pelaksana sebagaimana dimaksud pada Diktum KESATU wajib melaksanakan tugas secara profesional dan melaporkan perkembangan pelaksanaan program secara berkala kepada Kepala Sekolah.', false)] }),
           ],
         }),
         new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 18, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'KETIGA', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
-            new TableCell({ width: { size: 78, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph('Keputusan ini mulai berlaku sejak tanggal ditetapkan, dan apabila di kemudian hari terdapat kekeliruan akan dilakukan perbaikan sebagaimana mestinya.', false)] }),
+            new TableCell({ width: { size: skConsWidths[0], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ spacing: { line: LINE_SPACING }, children: [new TextRun({ text: 'KETIGA', bold: true, font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[1], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: LINE_SPACING }, children: [new TextRun({ text: ':', font: FONT_NAME, size: SIZE_BODY })] })] }),
+            new TableCell({ width: { size: skConsWidths[2], type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, children: [createBodyParagraph('Keputusan ini mulai berlaku sejak tanggal ditetapkan, dan apabila di kemudian hari terdapat kekeliruan akan dilakukan perbaikan sebagaimana mestinya.', false)] }),
           ],
         }),
       ],
-    })
+      ttdBorder
+    )
   );
 
   if (timList.length > 0) {
@@ -3000,9 +3303,9 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
-        createStyledTableCell({ width: 28, text: 'Jabatan dalam Tim', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
-        createStyledTableCell({ width: 26, text: 'Nama Pelaksana', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
-        createStyledTableCell({ width: 40, text: 'Tugas Pokok & Tanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
+        createStyledTableCell({ width: 25, text: 'Jabatan dalam Tim', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
+        createStyledTableCell({ width: 23, text: 'Nama Pelaksana', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
+        createStyledTableCell({ width: 46, text: 'Tugas Pokok & Tanggung Jawab', bold: true, align: AlignmentType.CENTER, shading: 'E2E8F0', size: SIZE_TABLE_HEADER }),
       ],
     });
 
@@ -3010,37 +3313,36 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: String(t.no || i + 1), align: AlignmentType.CENTER, size: SIZE_TABLE }),
-        createStyledTableCell({ width: 28, text: t.jabatan, bold: true, size: SIZE_TABLE }),
-        createStyledTableCell({ width: 26, text: t.nama, size: SIZE_TABLE }),
-        createStyledTableCell({ width: 40, text: t.tugas, size: SIZE_TABLE, align: AlignmentType.JUSTIFIED }),
+        createStyledTableCell({ width: 25, text: t.jabatan, bold: true, size: SIZE_TABLE }),
+        createStyledTableCell({ width: 23, text: t.nama, size: SIZE_TABLE }),
+        createStyledTableCell({ width: 46, text: t.tugas, size: SIZE_TABLE, align: AlignmentType.LEFT }),
       ],
     }));
 
     mainPart2Children.push(
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        borders: borderLight,
-        rows: [timSkHeaderRow, ...timSkRows],
-      })
+      createFixedTable([6, 25, 23, 46], [timSkHeaderRow, ...timSkRows], borderLight)
     );
   }
 
+  // Paragraf pemisah wajib agar Microsoft Word tidak menggabungkan tabel Susunan Personalia dengan tabel TTD
+  mainPart2Children.push(createTableSpacer(140, 80));
+
   // Blok Penetapan & Tanda Tangan Kepala Sekolah pada SK Lampiran 1
+  const skTtdWidths = pctWidthsToDxa([52, 48]);
   mainPart2Children.push(
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: ttdBorder,
-      rows: [
+    createFixedTable(
+      [52, 48],
+      [
         new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 52, type: WidthType.PERCENTAGE }, children: [new Paragraph({ children: [] })] }),
+            new TableCell({ width: { size: skTtdWidths[0], type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }),
             new TableCell({
-              width: { size: 48, type: WidthType.PERCENTAGE },
+              width: { size: skTtdWidths[1], type: WidthType.DXA },
               children: [
                 new Paragraph({
                   alignment: AlignmentType.LEFT,
-                  spacing: { before: 240, after: 40 },
+                  spacing: { before: 120, after: 40 },
                   tabStops: [{ type: TabStopType.LEFT, position: 1900 }],
                   children: [
                     new TextRun({ text: 'Ditetapkan di', font: FONT_NAME, size: SIZE_BODY }),
@@ -3080,12 +3382,15 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
           ],
         }),
       ],
-    })
+      ttdBorder
+    )
   );
 
-  // Lampiran 2 & 3: Template-Specific Dynamic Attachments
+  // Lampiran 2 & 3: Dimulai di halaman baru agar tidak menumpuk di bawah SK Lampiran 1
   const dynamicLampiranElements = buildTemplateSpecificLampiran(meta.template_id || 'kokurikuler-p5', meta, tahun);
-  mainPart2Children.push(...dynamicLampiranElements);
+  if (dynamicLampiranElements.length > 0) {
+    mainPart2Children.push(createPageBreak(), ...dynamicLampiranElements);
+  }
 
   // =========================================================================
   // Document Configuration: Multi-Section Standar Akademis Indonesia

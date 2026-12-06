@@ -477,7 +477,7 @@ describe('Program Sekolah Universal (AI) Tests', () => {
     });
   });
 
-  describe('Admin-Only Role Guard & Protection', () => {
+  describe('Authenticated Educator Access & Protection', () => {
     it('should reject unauthenticated requests with 401', async () => {
       const res = await programSekolah.request('/history', {
         method: 'GET',
@@ -487,17 +487,23 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(json.success).toBe(false);
     });
 
-    it('should reject non-admin / non-operator user with 403', async () => {
+    it('should allow regular authenticated teacher (role: user) to access Program Sekolah', async () => {
       const mockDb: any = {
-        prepare: vi.fn().mockReturnValue({
+        prepare: vi.fn().mockImplementation((q: string) => ({
+          first: vi.fn().mockResolvedValue(
+            q.includes('SELECT 1 FROM program_sekolah_history') ? { '1': 1 } : null
+          ),
           bind: vi.fn().mockReturnValue({
             first: vi.fn().mockResolvedValue({
               id: 99,
-              role: 'user', // Regular user
+              role: 'user',
               nama: 'Guru Biasa',
             }),
+            all: vi.fn().mockResolvedValue({ results: [] }),
+            run: vi.fn().mockResolvedValue({}),
           }),
-        }),
+        })),
+        batch: vi.fn().mockResolvedValue([]),
       };
 
       const res = await programSekolah.request('/history', {
@@ -507,15 +513,17 @@ describe('Program Sekolah Universal (AI) Tests', () => {
         },
       }, { DB: mockDb } as any);
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(200);
       const json = await res.json() as any;
-      expect(json.success).toBe(false);
-      expect(json.error?.message || json.error).toContain('hanya dapat diakses oleh administrator');
+      expect(json.success).toBe(true);
     });
 
     it('should allow administrator or operator user', async () => {
       const mockDb: any = {
         prepare: vi.fn().mockImplementation((q: string) => ({
+          first: vi.fn().mockResolvedValue(
+            q.includes('SELECT 1 FROM program_sekolah_history') ? { '1': 1 } : null
+          ),
           bind: vi.fn().mockReturnValue({
             first: vi.fn().mockResolvedValue(
               q.includes('SELECT 1 FROM program_sekolah_history')
@@ -539,6 +547,37 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(res.status).toBe(200);
       const json = await res.json() as any;
       expect(json.success).toBe(true);
+    });
+
+    it('should reject oversized archive payload above 1.5MB on POST /save', async () => {
+      const mockDb: any = {
+        prepare: vi.fn().mockImplementation((q: string) => ({
+          first: vi.fn().mockResolvedValue(
+            q.includes('SELECT 1 FROM program_sekolah_history') ? { '1': 1 } : null
+          ),
+          bind: vi.fn().mockReturnValue({
+            first: vi.fn().mockResolvedValue({ id: 99, role: 'user', nama: 'Guru Biasa' }),
+            run: vi.fn().mockResolvedValue({ meta: { last_row_id: 1 } }),
+          }),
+        })),
+        batch: vi.fn().mockResolvedValue([]),
+      };
+
+      const res = await programSekolah.request('/save', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer regular-user-token',
+        },
+        body: JSON.stringify({
+          data: {
+            metadata: { judul_program: 'Oversized' },
+            filler: 'A'.repeat(1_600_000),
+          },
+        }),
+      }, { DB: mockDb } as any);
+
+      expect(res.status).toBe(400);
     });
   });
 
@@ -1201,6 +1240,140 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(prokerSrc).toContain('id="proker-outline-sidebar"');
       expect(prokerSrc).toContain('id="proker-active-doc-bar"');
       expect(prokerSrc).toContain("getElementById('proker-form-view')?.classList.add('hidden')");
+    });
+  });
+
+  describe('Priority 1 — Prompt Wiring, Kaldik Dynamic Fields & 5-Day Consistency', () => {
+    it('wires previously disconnected spesifik fields into full prompts (literasi, adiwiyata, keagamaan)', () => {
+      const litPrompt = buildProgramPrompt({
+        template: 'literasi',
+        identitas: { namaSekolah: 'SDN 2 Nangerang', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Guru' },
+        spesifik: { fokus: 'Pojok Baca', targetBuku: '3 buku cerita tiap bulan' },
+      });
+      expect(litPrompt).toContain('3 buku cerita tiap bulan');
+
+      const adwPrompt = buildProgramPrompt({
+        template: 'adiwiyata',
+        identitas: { namaSekolah: 'SDN 2 Nangerang', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Guru' },
+        spesifik: { targetLevel: 'Adiwiyata Tingkat Provinsi', aksiUtama: 'Biopori & Komposter Mandiri' },
+      });
+      expect(adwPrompt).toContain('Adiwiyata Tingkat Provinsi');
+      expect(adwPrompt).toContain('Biopori & Komposter Mandiri');
+
+      const agamaPrompt = buildProgramPrompt({
+        template: 'keagamaan',
+        identitas: { namaSekolah: 'SDN 2 Nangerang', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Guru' },
+        spesifik: {
+          jadwalIbadah: 'Tadarus 10 Menit Sebelum Belajar, Sholat Dhuha Jumat Pagi',
+          toleransi: 'Pendampingan ibadah lintas agama khusus hari Jumat',
+        },
+      });
+      expect(agamaPrompt).toContain('Tadarus 10 Menit Sebelum Belajar, Sholat Dhuha Jumat Pagi');
+      expect(agamaPrompt).toContain('Pendampingan ibadah lintas agama khusus hari Jumat');
+    });
+
+    it('renders Kaldik Excel dynamically with sistemHariSekolah (5 vs 6 hari), custom agenda, and tanggal_pengesahan', async () => {
+      const { generateKaldikExcelBuffer } = await import('../src/lib/kaldik-excel-generator');
+      const JSZip = (await import('jszip')).default;
+
+      const buf5 = await generateKaldikExcelBuffer({
+        metadata: {
+          nama_sekolah: 'SDN 2 Nangerang',
+          tahun_ajaran: '2026/2027',
+          kabupaten: 'Purwakarta',
+          tanggal_pengesahan: '14 Juli 2026',
+        },
+        spesifik: {
+          sistemHariSekolah: '5 Hari Kerja (Senin s.d. Jumat)',
+          kegiatanKustomTambahan: 'Festival Literasi Gugus 3 (November)',
+        },
+      });
+      const buf6 = await generateKaldikExcelBuffer({
+        metadata: {
+          nama_sekolah: 'SDN 2 Nangerang',
+          tahun_ajaran: '2026/2027',
+          kabupaten: 'Purwakarta',
+          tanggal_pengesahan: '14 Juli 2026',
+        },
+        spesifik: {
+          sistemHariSekolah: '6 Hari Kerja (Senin s.d. Sabtu)',
+        },
+      });
+
+      const zip5 = await JSZip.loadAsync(buf5);
+      const sheet1_5 = await zip5.file('xl/worksheets/sheet1.xml')!.async('string');
+      const sheet2_5 = await zip5.file('xl/worksheets/sheet2.xml')!.async('string');
+      const sheet3_5 = await zip5.file('xl/worksheets/sheet3.xml')!.async('string');
+
+      const zip6 = await JSZip.loadAsync(buf6);
+      const sheet3_6 = await zip6.file('xl/worksheets/sheet3.xml')!.async('string');
+
+      expect(sheet1_5).toContain('5 Hari Kerja (Senin s.d. Jumat)');
+      expect(sheet1_5).toContain('Festival Literasi Gugus 3 (November)');
+      expect(sheet2_5).toContain('Purwakarta, 14 Juli 2026');
+      expect(sheet3_5).toContain('Purwakarta, 14 Juli 2026');
+      // 5-day school week must yield strictly fewer effective days (HE) than 6-day school week
+      const sumHE = (xml: string) => [...xml.matchAll(/HE : (\d+)/g)].reduce((acc, m) => acc + Number(m[1]), 0);
+      expect(sumHE(sheet3_5)).toBeLessThan(sumHE(sheet3_6));
+    });
+  });
+
+  describe('Priority 2 — PBD Rapor Pendidikan, Pagu BOSP, Enriched HBG/PRLH Lampiran & SK Kop Surat', () => {
+    it('injects Rapor Pendidikan and Pagu BOSP into both full and section prompts', () => {
+      const identitas = {
+        namaSekolah: 'SDN 2 Nangerang',
+        tahunAjaran: '2026/2027',
+        jenjang: 'SD',
+        penyusun: 'Guru PBD',
+        kondisiRaporPendidikan: 'Kemampuan Literasi Sedang 68%, Numerasi Kurang 52%',
+        paguAnggaran: 'Rp 3.000.000 (BOSP Reguler)',
+      };
+      const fullPrompt = buildProgramPrompt({ template: 'literasi', identitas, spesifik: {} });
+      expect(fullPrompt).toContain('Kemampuan Literasi Sedang 68%, Numerasi Kurang 52%');
+      expect(fullPrompt).toContain('Rp 3.000.000 (BOSP Reguler)');
+
+      const secPrompt = buildSectionPrompt('bab3', { template: 'literasi', identitas, spesifik: {} });
+      expect(secPrompt).toContain('Kemampuan Literasi Sedang 68%, Numerasi Kurang 52%');
+      expect(secPrompt).toContain('Rp 3.000.000 (BOSP Reguler)');
+    });
+
+    it('renders HBG Lampiran 3 with 10 rows + Notula/RTL and Adiwiyata Lampiran 2 with 6 PRLH aspects in DOCX', async () => {
+      const JSZip = (await import('jszip')).default;
+
+      const hbgData = validateAndRepairProgramResult({}, {
+        template: 'hari-belajar-guru',
+        identitas: { namaSekolah: 'SDN 2 Nangerang', tahunAjaran: '2026/2027', kota: 'Purwakarta', penyusun: 'Guru HBG' },
+      });
+      const hbgBuf = await generateProgramDocxBuffer(hbgData);
+      const hbgXml = await (await JSZip.loadAsync(hbgBuf)).file('word/document.xml')!.async('string');
+      expect(hbgXml).toContain('NOTULA &amp; RENCANA TINDAK LANJUT (RTL)');
+      expect(hbgXml).toContain('Fasilitator / Pemantik');
+      expect(hbgXml).toContain('Kesepakatan Aksi di Kelas (RTL)');
+      // Must NEVER have two adjacent <w:tbl> elements (prevents Microsoft Word auto-merging Susunan Personalia with SK TTD)
+      expect(hbgXml).not.toMatch(/<\/w:tbl>\s*<w:tbl\b/);
+      // Portrait tables must lock to fixed DXA layout across full 14cm (7938 twips) printable width
+      expect(hbgXml).toContain('w:type="fixed"');
+      expect(hbgXml).toContain('w:type="dxa" w:w="7938"');
+      // HBG must include 4-week-per-month Semester 1 (3.2a) & Semester 2 (3.2b) matrices with weekly session totals
+      expect(hbgXml).toContain('Tabel 3.2a');
+      expect(hbgXml).toContain('Tabel 3.2b');
+      expect(hbgXml).toContain('Jumlah Pertemuan HBG per Bulan');
+      expect(hbgXml).toContain('4×');
+      expect(hbgData.bab_3_rencana_program.action_plan.length).toBeGreaterThanOrEqual(16);
+      expect(hbgData.bab_3_rencana_program.action_plan[1].jadwal_pekan).toEqual(['Agu-1', 'Agu-2']);
+
+      const adwData = validateAndRepairProgramResult({}, {
+        template: 'adiwiyata',
+        identitas: { namaSekolah: 'SDN 1 Bandung', tahunAjaran: '2026/2027', kota: 'Bandung', penyusun: 'Guru Adiwiyata' },
+      });
+      const adwBuf = await generateProgramDocxBuffer(adwData);
+      const adwXml = await (await JSZip.loadAsync(adwBuf)).file('word/document.xml')!.async('string');
+      expect(adwXml).toContain('Kebersihan, Fungsi Sanitasi');
+      expect(adwXml).toContain('Konservasi Air');
+      expect(adwXml).toContain('Konservasi Energi');
+      expect(adwXml).toContain('Inovasi PRLH');
+      // Non-Purwakarta school should not have TdBA in Lampiran 2 & 3
+      expect(adwXml).not.toContain('TATANEN DI BALE ATIKAN');
     });
   });
 });

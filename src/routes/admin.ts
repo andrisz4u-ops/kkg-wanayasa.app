@@ -185,6 +185,8 @@ admin.get('/analytics/schools', async (c) => {
     }
 
     // 3. Aggregate generation counts per school for the selected month (or 'all')
+    // Exclude non-first granular sections (bab2/bab3/bab4_5) so 1 multi-section Program Sekolah counts as 1 document
+    const sectionDedupePredicate = `NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')`;
     const statsQuery = requestedMonth === 'all'
       ? `SELECT 
            sekolah,
@@ -195,6 +197,7 @@ admin.get('/analytics/schools', async (c) => {
            SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
            SUM(CASE WHEN classification_quality = 'legacy_uncertain' THEN 1 ELSE 0 END) as total_legacy_uncertain
          FROM ai_generation_logs
+         WHERE ${sectionDedupePredicate}
          GROUP BY sekolah`
       : `SELECT 
            sekolah,
@@ -206,6 +209,7 @@ admin.get('/analytics/schools', async (c) => {
            SUM(CASE WHEN classification_quality = 'legacy_uncertain' THEN 1 ELSE 0 END) as total_legacy_uncertain
          FROM ai_generation_logs
          WHERE strftime('%Y-%m', created_at) = ?
+           AND ${sectionDedupePredicate}
          GROUP BY sekolah`;
 
     let statsRes: any;
@@ -225,6 +229,7 @@ admin.get('/analytics/schools', async (c) => {
                SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
                0 as total_legacy_uncertain
              FROM ai_generation_logs
+             WHERE ${sectionDedupePredicate}
              GROUP BY sekolah`
           : `SELECT 
                sekolah,
@@ -236,6 +241,7 @@ admin.get('/analytics/schools', async (c) => {
                0 as total_legacy_uncertain
              FROM ai_generation_logs
              WHERE strftime('%Y-%m', created_at) = ?
+               AND ${sectionDedupePredicate}
              GROUP BY sekolah`;
         statsRes = requestedMonth === 'all'
           ? await c.env.DB.prepare(fallbackQuery).all()
@@ -254,11 +260,13 @@ admin.get('/analytics/schools', async (c) => {
     const topTeacherQuery = requestedMonth === 'all'
       ? `SELECT sekolah, user_nama, COUNT(*) as gen_count 
          FROM ai_generation_logs 
+         WHERE ${sectionDedupePredicate}
          GROUP BY sekolah, user_nama 
          ORDER BY sekolah, gen_count DESC`
       : `SELECT sekolah, user_nama, COUNT(*) as gen_count 
          FROM ai_generation_logs 
          WHERE strftime('%Y-%m', created_at) = ? 
+           AND ${sectionDedupePredicate}
          GROUP BY sekolah, user_nama 
          ORDER BY sekolah, gen_count DESC`;
 

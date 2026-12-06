@@ -11,7 +11,7 @@ const sections: WorkspaceSection[] = [
   { id: 'asisten-ai', title: 'Perangkat ajar', items: [
     { page: 'analisis-cp', label: 'Analisis CP', public: true },
     { page: 'rpp', label: 'Buat RPP', public: true },
-    { page: 'program-sekolah', label: 'Program Sekolah', admin: true },
+    { page: 'program-sekolah', label: 'Program Sekolah', public: true },
     { page: 'kisi', label: 'Buat Asesmen', public: true },
     { page: 'slide', label: 'Slide Presentasi', public: true },
     { page: 'games', label: 'Game Edukasi', public: true },
@@ -69,11 +69,11 @@ describe('Workspace navigation', () => {
       .map(button => button.getAttribute('onclick')?.match(/navigate\('([^']+)'\)/)?.[1])
        .filter(Boolean);
     expect(destinations(desktop).sort()).toEqual(destinations(drawer).sort());
-    const expected = ['home', 'analisis-cp', 'rpp', 'kisi', 'slide', 'games'];
-    const labels = ['Beranda', 'Analisis CP', 'RPP', 'Asesmen', 'Slide', 'Game Edukasi'];
+    const expected = ['home', 'analisis-cp', 'rpp', 'kisi', 'slide', 'games', 'program-sekolah'];
+    const labels = ['Beranda', 'Analisis CP', 'RPP', 'Asesmen', 'Slide', 'Game Edukasi', 'Program'];
     if (role !== 'user') {
-      expected.push('program-sekolah', 'admin');
-      labels.push('Program', 'Panel Kontrol');
+      expected.push('admin');
+      labels.push('Panel Kontrol');
     }
     expect(destinations(sidebar)).toEqual(expected);
     expect([...sidebar.querySelectorAll('.wk-persistent-link')].map(link => (link as HTMLElement).dataset.feature)).toEqual(expected);
@@ -84,14 +84,14 @@ describe('Workspace navigation', () => {
     expect(sidebar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toContain('RPP');
     expect(destinations(desktop).includes('admin')).toBe(role !== 'user');
-    expect(destinations(desktop).includes('program-sekolah')).toBe(role !== 'user');
+    expect(destinations(desktop).includes('program-sekolah')).toBe(true);
   });
 
   it('does not add an unavailable or unauthorized shortcut and does not mark a different page active', () => {
     state.user!.role = 'operator';
     const sidebar = document.createElement('nav');
     sidebar.innerHTML = renderWorkspaceSidebarNavigation(sections.filter(section => !section.admin).map(section => ({
-      ...section, items: section.items.filter(item => !item.admin && item.page !== 'slide'),
+      ...section, items: section.items.filter(item => !item.admin && item.page !== 'slide' && item.page !== 'program-sekolah'),
     })), 'forum');
     expect(sidebar.querySelector('[onclick*="program-sekolah"]')).toBeNull();
     expect(sidebar.querySelector('[onclick*="admin"]')).toBeNull();

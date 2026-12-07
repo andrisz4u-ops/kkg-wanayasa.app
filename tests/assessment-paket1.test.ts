@@ -122,7 +122,7 @@ describe('Paket 1: Menjodohkan determinism & DOCX PG early-grade instruction', (
     const docText = extractText(capturedDocs[0]);
     expect(docText).toContain('huruf A, B, atau C pada jawaban yang paling benar');
     expect(docText).not.toContain('A, B, C, atau D');
-    expect(docText).toContain('II. KUNCI MENJODOHKAN');
+    expect(docText).toContain('II. KUNCI JAWABAN MENJODOHKAN');
     expect(docText).toContain(`${expectedOrder.letterByOriginalIndex[0]} (Herbivora)`);
     expect(docText).toContain(`${expectedOrder.letterByOriginalIndex[1]} (Karnivora)`);
     expect(docText).toContain(`${expectedOrder.letterByOriginalIndex[2]} (Omnivora)`);

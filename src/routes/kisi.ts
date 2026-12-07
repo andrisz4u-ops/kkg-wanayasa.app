@@ -11,7 +11,7 @@ import { getOfficialCP, cpElementsData, getDynamicCP, getDynamicCPElements, getD
 import { generateVisualStimulus, detectStimulusFromSoalText, reconcileStimulusWithSoalText, getVisualCatalog, formatTopKVisualPromptBlock } from '../lib/visual-engine';
 import { ensureBankSoalTables } from './banksoal';
 import { validate, createAssessmentSchema } from '../lib/validation';
-import { runAssessmentQualityGate, validateQuestionHeuristics, isEarlyGradeAssessment } from '../lib/assessment-validator';
+import { runAssessmentQualityGate, validateQuestionHeuristics, isEarlyGradeAssessment, rebalancePgAnswerKeys } from '../lib/assessment-validator';
 import { type AppBindings } from '../types/env';
 import { attachCurriculumProvenance, recordCurriculumSnapshot } from '../lib/curriculum-provenance';
 import { createOwnedAssessmentPackage, normalizeAssetUrls, AssessmentPackageWriteError, AssessmentPackageSettlementUnknownError } from '../lib/assessment-packages';
@@ -1376,7 +1376,7 @@ export const buildAssessmentPrompt = (params: {
         5. ATURAN INDIKATOR SOAL: Setiap butir soal WAJIB memiliki indikator soal baku:
            "Disajikan [stimulus/konteks], murid dapat [kata kerja operasional] [materi]".
            DILARANG MENGGUNAKAN KATA 'Peserta Didik' / 'peserta didik'. Selalu gunakan kata 'Murid' / 'murid'.
-        6. DISTRIBUSI KUNCI PG: Distribusikan kunci jawaban (${pgOptionKeys.join('/')}) secara ACAK dan MERATA.${isEarlyGrade ? ' CATATAN BAKU PUSPENDIK: Untuk Kelas 1, 2, dan 3 (Fase A), setiap butir PG HANYA memiliki 3 opsi jawaban (A, B, C).' : ''}
+        6. DISTRIBUSI KUNCI PG: Distribusikan kunci jawaban (${pgOptionKeys.join('/')}) secara ACAK dan MERATA.${isEarlyGrade ? ' CATATAN BAKU PUSPENDIK: Untuk Kelas 1, 2, dan 3 (Fase A), setiap butir PG HANYA memiliki 3 opsi jawaban (A, B, C).' : ' Untuk Kelas 4, 5, dan 6 (Fase B & C), WAJIB menyertakan kunci jawaban D secara proporsional (~25% dari total soal PG), termasuk memvariasikan letak jawaban pada soal angka/urutan agar tidak selalu berada di tengah (B/C).'}
         7. ATURAN SOAL L3 / PENALARAN (WAJIB): Setiap soal yang diberi label "L3" WAJIB memiliki STIMULUS â€” berupa mini-wacana, penggalan cerita, data/angka sederhana, pernyataan kasus nyata â€” yang ditulis SEBELUM pertanyaan. Pertanyaan L3 tidak boleh bisa dijawab tanpa menelaah stimulusnya.${uraianRule}
         8. LARANGAN MERUJUK GAMBAR PADA ISIAN & URAIAN: Butir soal Isian dan Uraian disajikan dalam bentuk narasi atau teks mandiri. DILARANG KERAS menggunakan kata pembuka seperti "Perhatikan gambar", "Amatilah gambar", "Lihat gambar", atau "Look at the picture" jika tidak ada gambar yang disediakan! Sajikan konteks secara deskriptif/verbal.
         9. ATURAN KONSISTENSI FORMAT TABEL (SANGAT PENTING):
@@ -2333,6 +2333,10 @@ kisi.post('/generate', requireSession, async (c) => {
             verify: draft => runAssessmentQualityGate(ai, draft, { mataPelajaran, topik, jenjangKelas, semester }, { preferredSlug }),
         });
 
+        if (Array.isArray(finalData.pg) && finalData.pg.length > 0) {
+            rebalancePgAnswerKeys(finalData.pg, jenjangKelas);
+        }
+
         Object.assign(finalData, attachCurriculumProvenance(finalData, provenance));
         const generationWarnings: string[] = [];
         const droppedItems = Array.isArray(finalData._qualityGateDropped) ? finalData._qualityGateDropped : [];
@@ -2594,6 +2598,10 @@ kisi.post('/generate-stream', async (c) => {
                     verify: draft => runAssessmentQualityGate(ai, draft, { mataPelajaran, topik, jenjangKelas, semester }, { preferredSlug }),
                 });
 
+                if (Array.isArray(finalData.pg) && finalData.pg.length > 0) {
+                    rebalancePgAnswerKeys(finalData.pg, jenjangKelas);
+                }
+
                 // Step 5: Standarisasi & Normalisasi Matriks Kisi-Kisi
                 await stream.writeSSE({
                     event: 'step',
@@ -2697,12 +2705,8 @@ export function buildBatchRegeneratePrompt(params: {
         existingQuestionsSummary
     } = params;
 
-    const isEarlyGrade = jenjangKelas && (
-        jenjangKelas.includes('Kelas 1') || 
-        jenjangKelas.includes('Kelas 2') || 
-        jenjangKelas.includes('Kelas 3') || 
-        jenjangKelas.toLowerCase().includes('fase a')
-    );
+    const isEarlyGrade = isEarlyGradeAssessment(jenjangKelas);
+    const pgKeyHint = isEarlyGrade ? 'A/B/C' : 'A/B/C/D';
     const sampleOpsi = isEarlyGrade ? '"A": "...", "B": "...", "C": "..."' : '"A": "...", "B": "...", "C": "...", "D": "..."';
 
     return `
@@ -2731,7 +2735,7 @@ ${itemsToReplace.map(it => `
 STANDAR MUTU PUSPENDIK:
 1. Pokok soal (stem) dirumuskan jelas, tegas, dan tidak memberikan bocoran jawaban.
 2. Soal Pilihan Ganda WAJIB memiliki ${isEarlyGrade ? '3 opsi (A, B, C)' : '4 opsi (A, B, C, D)'}.
-3. Kunci jawaban harus valid dan dapat dipertanggungjawabkan secara kurikulum.
+3. Kunci jawaban harus valid, bervariasi merata (${pgKeyHint}), dan dapat dipertanggungjawabkan secara kurikulum.
 4. DILARANG menggunakan opsi "Semua jawaban benar", "Semua salah", atau sejenisnya.
 5. Pengecoh (distraktor) harus logis, homogen, dan berfungsi dengan baik.
 
@@ -2751,7 +2755,7 @@ OUTPUT FORMAT WAJIB (JSON MURNI TANPA MARKDOWN):
       "indikator": "Rumusan indikator soal...",
       "soal": "Teks pertanyaan naskah soal...",
       "opsi": { ${sampleOpsi} },
-      "kunci": "A",
+      "kunci": "${pgKeyHint}",
       "pembahasan": "Penjelasan kunci jawaban..."
     }`;
         } else {
@@ -2788,7 +2792,7 @@ kisi.post('/regenerate-batch', requireSession, requireAIAdmission, async (c) => 
             mataPelajaran, topik, jenjangKelas, semester,
             capaianPembelajaran, customInstruction,
             itemsToReplace, existingQuestionsSummary,
-            usedImageUrls, aiProvider, useGambar
+            existingKeyCounts, usedImageUrls, aiProvider, useGambar
         } = body;
 
         if (!mataPelajaran || !topik || !Array.isArray(itemsToReplace) || itemsToReplace.length === 0) {
@@ -2867,6 +2871,13 @@ kisi.post('/regenerate-batch', requireSession, requireAIAdmission, async (c) => 
                 };
                 healedReplacements.push(found);
             }
+        }
+
+        const pgReplacements = healedReplacements.filter(item => item && typeof item.opsi === 'object');
+        if (pgReplacements.length > 0) {
+            rebalancePgAnswerKeys(pgReplacements, jenjangKelas, {
+                existingKeyCounts: existingKeyCounts && typeof existingKeyCounts === 'object' ? existingKeyCounts : undefined
+            });
         }
 
         const normalized = await normalizeAssessmentImages(c.env.DB, user.id, { pg: healedReplacements });

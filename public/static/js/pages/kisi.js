@@ -9,6 +9,13 @@ import { saveDocArchive, openArchiveDrawer } from '../storage-archive.js';
 import { createAssessmentPackageSync, createAssessmentAssetId, ASSESSMENT_SAVE_LABELS } from '../assessment-package-sync.js';
 import { describeImageFailure } from '../image-failure.js';
 import { buildMenjodohkanRightColumn } from '../menjodohkan-order.js';
+import {
+  chunkPgKeyColumns,
+  computePgKeyDistribution,
+  extractUraianMaxScore,
+  buildPedomanPenskoran,
+  toRomanNumeral,
+} from '../lib/asesmen-scoring.js';
 
 function getPendingAssessmentBackupKey(owner = state.user?.id) {
   return owner == null ? null : `kkg_kisi_pending_${String(owner)}`;
@@ -2855,35 +2862,42 @@ function renderResult(data, formData, packageOptions = {}) {
   // -------------------------------------------------------------
   let htmlKunci = `<div id="section-kunci-view" class="asesmen-view-section kunci-page-break">`;
   htmlKunci += `<h4 style="text-align:center; text-decoration:underline; font-weight:bold; font-size:12pt; margin-bottom:3px;">KUNCI JAWABAN & PEDOMAN PENSKORAN</h4>`;
-  htmlKunci += `<p style="text-align:center; font-weight:bold; font-size:10.5pt; margin-bottom:20px;">${escapeHtml(formData.mataPelajaran || '-')} - ${escapeHtml(formData.jenjangKelas || '-')} / ${escapeHtml(formData.semester || '-')}</p>`;
+  htmlKunci += `<p style="text-align:center; font-weight:bold; font-size:10.5pt; margin-bottom:18px;">${escapeHtml(formData.mataPelajaran || '-')} - ${escapeHtml(formData.jenjangKelas || '-')} / ${escapeHtml(formData.semester || '-')}</p>`;
+
+  let kunciSectionNo = 1;
 
   if (data.pg && data.pg.length > 0) {
-    htmlKunci += `<h4>I. KUNCI JAWABAN PILIHAN GANDA</h4>`;
-    htmlKunci += `<table class="layout-table" style="margin-bottom:15px; width:auto;"><tr>`;
-    const rows = Math.ceil(data.pg.length / 5);
-    for (let c = 0; c < 5; c++) {
-      htmlKunci += `<td style="width:80px">`;
-      for (let r = 0; r < rows; r++) {
-        const idx = (r * 5) + c;
-        if (data.pg[idx]) {
-          htmlKunci += `<div style="margin-bottom:2px"><b>${data.pg[idx].no}.</b> &nbsp;${escapeHtml(data.pg[idx].kunci || '-')}</div>`;
-        }
-      }
-      htmlKunci += `</td>`;
+    htmlKunci += `<h4 style="margin-bottom:8px;">${toRomanNumeral(kunciSectionNo++)}. KUNCI JAWABAN PILIHAN GANDA</h4>`;
+    const pgBlocks = chunkPgKeyColumns(data.pg, 5, 5);
+    pgBlocks.forEach((columns, bIdx) => {
+      htmlKunci += `<table class="layout-table" style="margin-bottom:${bIdx < pgBlocks.length - 1 ? '10px' : '6px'}; width:auto; border-collapse:collapse;"><tr>`;
+      columns.forEach((colItems, colIdx) => {
+        const rightBorder = colIdx < columns.length - 1 ? 'border-right:1px dashed #cbd5e1; padding-right:22px;' : 'padding-right:8px;';
+        const leftPad = colIdx > 0 ? 'padding-left:18px;' : 'padding-left:2px;';
+        htmlKunci += `<td style="vertical-align:top; min-width:86px; ${leftPad} ${rightBorder}">`;
+        colItems.forEach(q => {
+          htmlKunci += `<div style="margin-bottom:3px; white-space:nowrap; font-size:11pt; line-height:1.45;"><b style="display:inline-block; min-width:26px;">${q.no}.</b> ${escapeHtml(q.kunci || '-')}</div>`;
+        });
+        htmlKunci += `</td>`;
+      });
+      htmlKunci += `</tr></table>`;
+    });
+    const pgDist = computePgKeyDistribution(data.pg);
+    if (pgDist.summary) {
+      htmlKunci += `<p style="font-size:9.5pt; color:#475569; margin:0 0 16px 2px;"><i>Sebaran Kunci PG: ${escapeHtml(pgDist.summary)}</i></p>`;
     }
-    htmlKunci += `</tr></table>`;
   }
 
   if (data.isian && data.isian.data && data.isian.data.length > 0) {
     const kunciIsianType = data.isian.type || formData.isianType || 'Standard';
-    const kunciIsianTitle = kunciIsianType === 'Crossword'
-      ? 'II. KUNCI JAWABAN TEKA-TEKI SILANG'
+    const isianHeading = kunciIsianType === 'Crossword'
+      ? 'KUNCI JAWABAN TEKA-TEKI SILANG'
       : kunciIsianType === 'Menjodohkan'
-        ? 'II. KUNCI JAWABAN MENJODOHKAN'
-        : 'II. KUNCI JAWABAN ISIAN SINGKAT';
-    htmlKunci += `<h4>${kunciIsianTitle}</h4>`;
-    htmlKunci += `<table class="main-table" style="margin-bottom:15px;">`;
-    htmlKunci += `<tr style="background:#f0f0f0"><th>No</th><th>Kunci Jawaban</th></tr>`;
+        ? 'KUNCI JAWABAN MENJODOHKAN'
+        : 'KUNCI JAWABAN ISIAN SINGKAT';
+    htmlKunci += `<h4>${toRomanNumeral(kunciSectionNo++)}. ${isianHeading}</h4>`;
+    htmlKunci += `<table class="main-table" style="margin-bottom:16px;">`;
+    htmlKunci += `<tr style="background:#f0f0f0"><th style="width:8%">No</th><th>Kunci Jawaban</th></tr>`;
     const menjodohkanMap = kunciIsianType === 'Menjodohkan'
       ? buildMenjodohkanRightColumn(data.isian.data).letterByOriginalIndex
       : null;
@@ -2900,19 +2914,93 @@ function renderResult(data, formData, packageOptions = {}) {
   }
 
   if (data.uraian && data.uraian.length > 0) {
-    htmlKunci += `<h4>III. PEDOMAN PENSKORAN URAIAN</h4>`;
-    htmlKunci += `<table class="main-table" style="margin-bottom:25px;">`;
-    htmlKunci += `<tr style="background:#f0f0f0"><th style="width:5%">No</th><th style="width:50%">Kriteria Jawaban</th><th style="width:15%">Skor Maksimal</th></tr>`;
+    htmlKunci += `<h4>${toRomanNumeral(kunciSectionNo++)}. KUNCI & RUBRIK PENILAIAN URAIAN</h4>`;
+    htmlKunci += `<table class="main-table" style="margin-bottom:18px;">`;
+    htmlKunci += `<tr style="background:#f0f0f0"><th style="width:6%">No</th><th style="width:78%">Kunci & Kriteria Penilaian (Rubrik)</th><th style="width:16%">Skor Maksimal</th></tr>`;
     data.uraian.forEach(q => {
       let rubrikHtml = '';
       if (q.rubrik_skor && typeof q.rubrik_skor === 'object') {
         rubrikHtml = Object.entries(q.rubrik_skor).map(([k, v]) => `- ${escapeHtml(k)}: ${escapeHtml(v)}`).join('<br>');
       }
+      const maxSkor = extractUraianMaxScore(q);
       htmlKunci += `<tr>
                 <td style="text-align:center">${q.no}</td>
-                <td><b>Jawaban:</b><br>${escapeHtml(q.kunci || '-')}<br><br><b>Rubrik:</b><br>${rubrikHtml || '-'}</td>
-                <td style="text-align:center; vertical-align:middle; font-weight:bold;">TBD</td>
+                <td><b>Jawaban Ideal:</b><br>${escapeHtml(q.kunci || '-')}<br><br><b>Rubrik Skor:</b><br>${rubrikHtml || '-'}</td>
+                <td style="text-align:center; vertical-align:middle; font-weight:bold;">${maxSkor}</td>
                </tr>`;
+    });
+    htmlKunci += `</table>`;
+  }
+
+  // Pedoman Penskoran & KKTP (Standar PPA Kurikulum Merdeka & Puspendik SD)
+  const pedoman = buildPedomanPenskoran(data, formData);
+  if (pedoman.rows.length > 0) {
+    htmlKunci += `<h4 style="margin-top:6px; margin-bottom:8px;">${toRomanNumeral(kunciSectionNo++)}. PEDOMAN PENSKORAN & KRITERIA KETERCAPAIAN (KKTP)</h4>`;
+
+    // A. Tabel Rekapitulasi Bobot & Skor Maksimal
+    htmlKunci += `<p style="font-weight:bold; font-size:10.5pt; margin:0 0 5px 0;">A. Rekapitulasi Bobot &amp; Skor Maksimal</p>`;
+    htmlKunci += `<table class="main-table" style="margin-bottom:12px; font-size:10pt;">`;
+    htmlKunci += `<tr style="background:#f0f0f0">
+      <th style="width:7%; text-align:center;">Bagian</th>
+      <th style="width:18%;">Bentuk Soal</th>
+      <th style="width:41%;">Kriteria Penskoran</th>
+      <th style="width:10%; text-align:center;">Bobot/Butir</th>
+      <th style="width:11%; text-align:center;">Jml Soal</th>
+      <th style="width:13%; text-align:center;">Skor Maks</th>
+    </tr>`;
+    pedoman.rows.forEach(r => {
+      htmlKunci += `<tr>
+        <td style="text-align:center; font-weight:bold;">${escapeHtml(r.bagian)}</td>
+        <td>${escapeHtml(r.bentuk)}</td>
+        <td>${escapeHtml(r.kriteria)}</td>
+        <td style="text-align:center;">${escapeHtml(r.bobotLabel)}</td>
+        <td style="text-align:center;">${r.jumlahSoal}</td>
+        <td style="text-align:center; font-weight:bold;">${r.skorMaksimal}</td>
+      </tr>`;
+    });
+    htmlKunci += `<tr style="background:#f8fafc; font-weight:bold;">
+      <td colspan="4" style="text-align:right; padding-right:10px;">TOTAL SKOR MAKSIMAL</td>
+      <td style="text-align:center;">${pedoman.totalQuestions}</td>
+      <td style="text-align:center;">${pedoman.totalMaxScore}</td>
+    </tr>`;
+    htmlKunci += `</table>`;
+
+    // B. Rumus Perhitungan Nilai Akhir
+    htmlKunci += `<p style="font-weight:bold; font-size:10.5pt; margin:0 0 5px 0;">B. Rumus Perhitungan Nilai Akhir (Skala 0–100)</p>`;
+    htmlKunci += `<div style="border:1px solid #334155; background:#f8fafc; padding:8px 14px; margin-bottom:12px; text-align:center; font-size:10.5pt;">
+      <b>Nilai Akhir</b> = ( <b>Skor Perolehan</b> &divide; <b>${pedoman.totalMaxScore}</b> ) &times; 100
+    </div>`;
+
+    // C. Tabel Konversi Cepat Nilai (Khusus Paket PG Murni <= 20 soal)
+    let nextSub = 'C';
+    if (pedoman.quickConversion && pedoman.quickConversion.length > 0) {
+      htmlKunci += `<p style="font-weight:bold; font-size:10.5pt; margin:0 0 5px 0;">${nextSub}. Tabel Konversi Cepat Nilai (Jumlah Benar &rarr; Nilai)</p>`;
+      nextSub = 'D';
+      const chunks = pedoman.quickConversion.length > 11
+        ? [pedoman.quickConversion.slice(0, Math.ceil(pedoman.quickConversion.length / 2)), pedoman.quickConversion.slice(Math.ceil(pedoman.quickConversion.length / 2))]
+        : [pedoman.quickConversion];
+      chunks.forEach((chunk, cIdx) => {
+        htmlKunci += `<table class="main-table" style="margin-bottom:${cIdx < chunks.length - 1 ? '6px' : '12px'}; font-size:9.5pt; text-align:center;">`;
+        htmlKunci += `<tr style="background:#f0f0f0"><th style="width:14%; text-align:left; padding-left:6px;">Benar</th>${chunk.map(c => `<th>${c.benar}</th>`).join('')}</tr>`;
+        htmlKunci += `<tr><td style="font-weight:bold; text-align:left; padding-left:6px;">Nilai</td>${chunk.map(c => `<td>${c.nilai}</td>`).join('')}</tr>`;
+        htmlKunci += `</table>`;
+      });
+    }
+
+    // C/D. Interval Kriteria Ketercapaian Tujuan Pembelajaran (KKTP - PPA Kurikulum Merdeka)
+    htmlKunci += `<p style="font-weight:bold; font-size:10.5pt; margin:0 0 5px 0;">${nextSub}. Interval Kriteria Ketercapaian Tujuan Pembelajaran (KKTP — Kurikulum Merdeka)</p>`;
+    htmlKunci += `<table class="main-table" style="margin-bottom:20px; font-size:10pt;">`;
+    htmlKunci += `<tr style="background:#f0f0f0">
+      <th style="width:18%; text-align:center;">Interval Nilai</th>
+      <th style="width:34%;">Kategori Ketercapaian</th>
+      <th style="width:48%;">Tindak Lanjut Pembelajaran</th>
+    </tr>`;
+    pedoman.kktpIntervals.forEach(item => {
+      htmlKunci += `<tr>
+        <td style="text-align:center; font-weight:bold;">${escapeHtml(item.interval)}</td>
+        <td>${escapeHtml(item.kategori)}</td>
+        <td>${escapeHtml(item.tindakLanjut)}</td>
+      </tr>`;
     });
     htmlKunci += `</table>`;
   }
@@ -4279,6 +4367,14 @@ function openBatchRegenerateModal(selectedList, data, formData) {
     // Collect all currently used image URLs in this exam
     const usedImageUrls = allExisting.map(q => q.gambar?.url).filter(Boolean);
 
+    // Hitung distribusi kunci PG yang tetap dipertahankan agar butir pengganti menyeimbangkan A/B/C(/D)
+    const existingKeyCounts = { A: 0, B: 0, C: 0, D: 0 };
+    (data.pg || []).forEach(q => {
+      if (selectedNos.has(q.no)) return;
+      const k = String(q.kunci || '').trim().toUpperCase();
+      if (Object.prototype.hasOwnProperty.call(existingKeyCounts, k)) existingKeyCounts[k]++;
+    });
+
     const payload = {
       mataPelajaran: formData.mataPelajaran,
       topik: formData.topik,
@@ -4295,6 +4391,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
         currentSoal: it.item?.soal
       })),
       existingQuestionsSummary,
+      existingKeyCounts,
       usedImageUrls,
       aiProvider: formData.aiProvider || state.preferredAiProvider,
       useGambar: formData.useGambar !== false

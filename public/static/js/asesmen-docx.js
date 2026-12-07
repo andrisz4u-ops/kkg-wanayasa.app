@@ -20,6 +20,13 @@ import {
   validatePreparedAssessmentImages,
 } from './assessment-image-preflight.js';
 import { buildMenjodohkanRightColumn } from './menjodohkan-order.js';
+import {
+  chunkPgKeyColumns,
+  computePgKeyDistribution,
+  extractUraianMaxScore,
+  buildPedomanPenskoran,
+  toRomanNumeral,
+} from './lib/asesmen-scoring.js';
 
 const FONT_LATIN  = 'Times New Roman';
 const FONT_SUNDA  = 'Noto Sans Sundanese';
@@ -1358,38 +1365,44 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
   // â”€â”€ PAGE BREAK â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   children.push(new Paragraph({ children: [new PageBreak()] }));
 
-  // â”€â”€ KUNCI JAWABAN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── KUNCI JAWABAN & PEDOMAN PENSKORAN ──────────────────────────────────────
   children.push(makePara('KUNCI JAWABAN & PEDOMAN PENSKORAN', { bold: true, size: 24, align: AlignmentType.CENTER, spaceAfter: 2 }));
   children.push(makePara(`${formData.mataPelajaran || ''} \u2014 ${formData.jenjangKelas || ''} / ${formData.semester || ''}`,
     { bold: true, size: 22, align: AlignmentType.CENTER, spaceAfter: 10 }));
 
+  let docxKunciSectionNo = 1;
+
   if (data.pg && data.pg.length > 0) {
-    children.push(makePara('I. KUNCI PILIHAN GANDA', { bold: true, size: 22, spaceAfter: 4 }));
-    const rows5 = Math.ceil(data.pg.length / 5);
-    const pgCols = Array.from({ length: 5 }, (_, c) =>
-      Array.from({ length: rows5 }, (_, r) => data.pg[r * 5 + c]).filter(Boolean)
-    );
-    children.push(new Table({
-      width: { size: 60, type: WidthType.PERCENTAGE },
-      borders: NO_BORDERS,
-      rows: [new TableRow({ children: pgCols.map(col =>
-        makeCell(col.map(q => makeParaRaw([
-          new TextRun({ text: `${q.no}.  `, bold: true, size: 20, font: FONT_LATIN }),
-          new TextRun({ text: q.kunci, size: 20, font: FONT_LATIN }),
-        ])))
-      )})],
-    }));
-    children.push(makePara('', { spaceAfter: 6 }));
+    children.push(makePara(`${toRomanNumeral(docxKunciSectionNo++)}. KUNCI JAWABAN PILIHAN GANDA`, { bold: true, size: 22, spaceAfter: 4 }));
+    const pgBlocks = chunkPgKeyColumns(data.pg, 5, 5);
+    pgBlocks.forEach((columns) => {
+      const colWidthPct = Math.min(25, Math.floor(100 / Math.max(1, columns.length)));
+      children.push(new Table({
+        width: { size: Math.min(100, colWidthPct * columns.length), type: WidthType.PERCENTAGE },
+        borders: NO_BORDERS,
+        rows: [new TableRow({ children: columns.map(col =>
+          makeCell(col.map(q => makeParaRaw([
+            new TextRun({ text: `${q.no}.  `, bold: true, size: 20, font: FONT_LATIN }),
+            new TextRun({ text: String(q.kunci || '-'), size: 20, font: FONT_LATIN }),
+          ], { spaceAfter: 2 })), { width: { size: colWidthPct, type: WidthType.PERCENTAGE } })
+        )})],
+      }));
+      children.push(makePara('', { spaceAfter: 4 }));
+    });
+    const pgDist = computePgKeyDistribution(data.pg);
+    if (pgDist.summary) {
+      children.push(makePara(`Sebaran Kunci PG: ${pgDist.summary}`, { italics: true, size: 18, spaceAfter: 8 }));
+    }
   }
 
   if (data.isian && data.isian.data && data.isian.data.length > 0) {
     const isianType = data.isian.type || 'Standard';
-    const kunciIsianTitle = isianType === 'Crossword'
-      ? 'II. KUNCI TEKA-TEKI SILANG'
+    const kunciIsianHeading = isianType === 'Crossword'
+      ? 'KUNCI JAWABAN TEKA-TEKI SILANG'
       : isianType === 'Menjodohkan'
-        ? 'II. KUNCI MENJODOHKAN'
-        : 'II. KUNCI ISIAN';
-    children.push(makePara(kunciIsianTitle, { bold: true, size: 22, spaceAfter: 4 }));
+        ? 'KUNCI JAWABAN MENJODOHKAN'
+        : 'KUNCI JAWABAN ISIAN SINGKAT';
+    children.push(makePara(`${toRomanNumeral(docxKunciSectionNo++)}. ${kunciIsianHeading}`, { bold: true, size: 22, spaceAfter: 4 }));
     const menjodohkanMap = isianType === 'Menjodohkan'
       ? buildMenjodohkanRightColumn(data.isian.data).letterByOriginalIndex
       : null;
@@ -1419,27 +1432,116 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
   }
 
   if (data.uraian && data.uraian.length > 0) {
-    children.push(makePara('III. PEDOMAN PENSKORAN URAIAN', { bold: true, size: 22, spaceAfter: 4 }));
+    children.push(makePara(`${toRomanNumeral(docxKunciSectionNo++)}. KUNCI & RUBRIK PENILAIAN URAIAN`, { bold: true, size: 22, spaceAfter: 4 }));
     children.push(new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: LINE_BORDERS,
       rows: [
         new TableRow({ tableHeader: true, children: [
-          makeCell(makePara('No', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 5, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Kriteria Jawaban', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 75, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Skor Maks', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('No', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Kunci & Kriteria Penilaian (Rubrik)', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 78, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Skor Maks', { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 16, type: WidthType.PERCENTAGE } }),
         ]}),
         ...data.uraian.map(q => new TableRow({ children: [
           makeCell(makePara(String(q.no), { size: 20, align: AlignmentType.CENTER }), { borders: true }),
           makeCell([
-            makeParaRaw([new TextRun({ text: 'Jawaban: ', bold: true, size: 20, font: FONT_LATIN }), ...makeRuns(q.kunci, { size: 20 })]),
+            makeParaRaw([new TextRun({ text: 'Jawaban Ideal: ', bold: true, size: 20, font: FONT_LATIN }), ...makeRuns(q.kunci, { size: 20 })]),
             makePara(''),
-            makePara('Rubrik:', { bold: true, size: 20 }),
+            makePara('Rubrik Skor:', { bold: true, size: 20 }),
             ...(q.rubrik_skor ? Object.entries(q.rubrik_skor).map(([k, v]) =>
               makeParaRaw([new TextRun({ text: `\u2013 ${k}: `, size: 19, font: FONT_LATIN }), ...makeRuns(String(v), { size: 19 })])
             ) : [makePara('\u2013', { size: 19 })]),
           ], { borders: true }),
-          makeCell(makePara('TBD', { size: 20, bold: true, align: AlignmentType.CENTER }), { borders: true }),
+          makeCell(makePara(String(extractUraianMaxScore(q)), { size: 20, bold: true, align: AlignmentType.CENTER }), { borders: true }),
+        ]})),
+      ],
+    }));
+    children.push(makePara('', { spaceAfter: 6 }));
+  }
+
+  // Pedoman Penskoran & KKTP (Standar PPA Kurikulum Merdeka & Puspendik SD)
+  const docxPedoman = buildPedomanPenskoran(data, formData);
+  if (docxPedoman.rows.length > 0) {
+    children.push(makePara(`${toRomanNumeral(docxKunciSectionNo++)}. PEDOMAN PENSKORAN & KRITERIA KETERCAPAIAN (KKTP)`, { bold: true, size: 22, spaceBefore: 6, spaceAfter: 4 }));
+
+    children.push(makePara('A. Rekapitulasi Bobot & Skor Maksimal', { bold: true, size: 20, spaceAfter: 3 }));
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: LINE_BORDERS,
+      rows: [
+        new TableRow({ tableHeader: true, children: [
+          makeCell(makePara('Bagian', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 8, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Bentuk Soal', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 18, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Kriteria Penskoran', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 40, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Bobot', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 10, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Jml Soal', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 11, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Skor Maks', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 13, type: WidthType.PERCENTAGE } }),
+        ]}),
+        ...docxPedoman.rows.map(r => new TableRow({ children: [
+          makeCell(makePara(r.bagian, { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true }),
+          makeCell(makePara(r.bentuk, { size: 19 }), { borders: true }),
+          makeCell(makePara(r.kriteria, { size: 19 }), { borders: true }),
+          makeCell(makePara(r.bobotLabel, { size: 19, align: AlignmentType.CENTER }), { borders: true }),
+          makeCell(makePara(String(r.jumlahSoal), { size: 19, align: AlignmentType.CENTER }), { borders: true }),
+          makeCell(makePara(String(r.skorMaksimal), { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true }),
+        ]})),
+        new TableRow({ children: [
+          makeCell(makePara('TOTAL SKOR MAKSIMAL', { bold: true, size: 19, align: AlignmentType.RIGHT }), { borders: true, columnSpan: 4, shading: { fill: 'F5F5F5' } }),
+          makeCell(makePara(String(docxPedoman.totalQuestions), { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'F5F5F5' } }),
+          makeCell(makePara(String(docxPedoman.totalMaxScore), { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'F5F5F5' } }),
+        ]}),
+      ],
+    }));
+
+    children.push(makePara('B. Rumus Perhitungan Nilai Akhir (Skala 0\u2013100)', { bold: true, size: 20, spaceBefore: 8, spaceAfter: 3 }));
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: LINE_BORDERS,
+      rows: [new TableRow({ children: [
+        makeCell(makePara(`Nilai Akhir = ( Skor Perolehan \u00F7 ${docxPedoman.totalMaxScore} ) \u00D7 100`, { bold: true, size: 20, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'F8FAFC' } }),
+      ]})],
+    }));
+
+    let nextDocxSub = 'C';
+    if (docxPedoman.quickConversion && docxPedoman.quickConversion.length > 0) {
+      children.push(makePara(`${nextDocxSub}. Tabel Konversi Cepat Nilai (Jumlah Benar \u2192 Nilai)`, { bold: true, size: 20, spaceBefore: 8, spaceAfter: 3 }));
+      nextDocxSub = 'D';
+      const chunks = docxPedoman.quickConversion.length > 11
+        ? [docxPedoman.quickConversion.slice(0, Math.ceil(docxPedoman.quickConversion.length / 2)), docxPedoman.quickConversion.slice(Math.ceil(docxPedoman.quickConversion.length / 2))]
+        : [docxPedoman.quickConversion];
+      chunks.forEach((chunk) => {
+        children.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: LINE_BORDERS,
+          rows: [
+            new TableRow({ children: [
+              makeCell(makePara('Benar', { bold: true, size: 18 }), { borders: true, shading: { fill: 'E8E8E8' } }),
+              ...chunk.map(c => makeCell(makePara(String(c.benar), { bold: true, size: 18, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' } })),
+            ]}),
+            new TableRow({ children: [
+              makeCell(makePara('Nilai', { bold: true, size: 18 }), { borders: true }),
+              ...chunk.map(c => makeCell(makePara(String(c.nilai), { size: 18, align: AlignmentType.CENTER }), { borders: true })),
+            ]}),
+          ],
+        }));
+        children.push(makePara('', { spaceAfter: 3 }));
+      });
+    }
+
+    children.push(makePara(`${nextDocxSub}. Interval Kriteria Ketercapaian Tujuan Pembelajaran (KKTP \u2014 Kurikulum Merdeka)`, { bold: true, size: 20, spaceBefore: 8, spaceAfter: 3 }));
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: LINE_BORDERS,
+      rows: [
+        new TableRow({ tableHeader: true, children: [
+          makeCell(makePara('Interval Nilai', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 18, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Kategori Ketercapaian', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 34, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Tindak Lanjut Pembelajaran', { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 48, type: WidthType.PERCENTAGE } }),
+        ]}),
+        ...docxPedoman.kktpIntervals.map(item => new TableRow({ children: [
+          makeCell(makePara(item.interval, { bold: true, size: 19, align: AlignmentType.CENTER }), { borders: true }),
+          makeCell(makePara(item.kategori, { size: 19 }), { borders: true }),
+          makeCell(makePara(item.tindakLanjut, { size: 19 }), { borders: true }),
         ]})),
       ],
     }));

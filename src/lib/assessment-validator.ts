@@ -150,11 +150,7 @@ const FORBIDDEN_OPTION_PATTERNS = [
 
 export function isEarlyGradeAssessment(jenjangKelas?: string): boolean {
     if (!jenjangKelas) return false;
-    const lower = jenjangKelas.toLowerCase();
-    return lower.includes('kelas 1') || 
-        lower.includes('kelas 2') || 
-        lower.includes('kelas 3') || 
-        lower.includes('fase a');
+    return /\bkelas\s*[123]\b|\bfase\s*a\b/i.test(jenjangKelas);
 }
 
 /**
@@ -769,4 +765,337 @@ export async function runAssessmentQualityGate(
     finalData._audit = auditSummary;
 
     return { finalData, summary: auditSummary };
+}
+
+/**
+ * Parse angka, pecahan, mata uang, waktu, atau angka bersatuan dari teks opsi PG
+ * untuk mendeteksi apakah opsi disusun secara berurutan (kaidah Puspendik).
+ */
+function parseOrderedOptionNumber(raw: string): number | null {
+    const cleaned = String(raw || '').trim();
+    if (!cleaned) return null;
+
+    // Format waktu jam (mis. 07.30, 07:30, pukul 08.15 WIB)
+    const timeMatch = cleaned.match(/^(?:pukul\s+)?(\d{1,2})[:.](\d{2})(?:\s*(?:wib|wita|wit))?$/i);
+    if (timeMatch) {
+        const hh = Number(timeMatch[1]);
+        const mm = Number(timeMatch[2]);
+        if (hh >= 0 && hh <= 24 && mm >= 0 && mm < 60) return hh * 60 + mm;
+    }
+
+    // Hilangkan prefiks mata uang dan sufiks satuan umum SD
+    let s = cleaned
+        .replace(/^(?:rp\.?|idr|\$)\s*/i, '')
+        .replace(/\s*(?:cm[²³23]?|dm[²³23]?|mm[²³23]?|km[²³23]?|m[²³23]?|kg|hg|dag|dg|cg|mg|gram|gr|g|ons|kwintal|kuintal|ton|liter|ml|dl|cl|l|°\s*[cfkr]?|derajat|%|persen|menit|jam|detik|hari|minggu|bulan|tahun|buah|orang|butir|siswa|murid|ekor|kotak|bagian|kelereng|buku|pensil|botol|potong|lembar|biji|kantong|karung|dus|pak|lusin|kodi|gross|rim|rupiah|km\/jam|m\/s|m\/detik|n|newton|watt|volt|ampere|ohm|hz|joule)\.?$/i, '')
+        .trim();
+
+    if (!s) return null;
+
+    // Pecahan campuran: "1 3/4" atau "-2 1/2"
+    const mixedFrac = s.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+    if (mixedFrac) {
+        const whole = Number(mixedFrac[1]);
+        const num = Number(mixedFrac[2]);
+        const den = Number(mixedFrac[3]);
+        if (den > 0) return whole >= 0 ? whole + num / den : whole - num / den;
+    }
+
+    // Pecahan biasa: "3/4" atau "-5/8"
+    const frac = s.match(/^([+-]?\d+)\s*\/\s*(\d+)$/);
+    if (frac) {
+        const num = Number(frac[1]);
+        const den = Number(frac[2]);
+        if (den > 0) return num / den;
+    }
+
+    // Format ribuan Indonesia: 1.000, 25.000, 1.250.000, atau desimal dengan koma (0,75)
+    if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(s)) {
+        s = s.replace(/\./g, '').replace(',', '.');
+    } else if (/^[+-]?\d+,\d+$/.test(s)) {
+        s = s.replace(',', '.');
+    }
+
+    if (/^[+-]?\d+(?:\.\d+)?$/.test(s)) {
+        const val = Number(s);
+        return Number.isFinite(val) ? val : null;
+    }
+
+    return null;
+}
+
+/**
+ * Smart Puspendik Order Guard:
+ * Menentukan apakah urutan opsi A-D pada suatu butir PG bersifat terikat urutan
+ * (deret angka menaik/menurun, kombinasi pernyataan (1) dan (2), atau referensi huruf label gambar)
+ * sehingga tidak boleh diacak posisinya.
+ */
+export function classifyOptionOrdering(opsi: Record<string, string>, optionKeys: string[]): 'free' | 'monotonic_numeric' | 'locked' {
+    const values = optionKeys.map(k => String(opsi?.[k] ?? '').trim());
+    if (values.some(v => !v)) return 'locked';
+
+    // 1. Referensi eksplisit terhadap label huruf opsi/gambar (mis. "Gambar A", "Bagian B", "A dan B", atau huruf tunggal "A")
+    const letterRefMatches = values.filter(v =>
+        /^[A-D]$/i.test(v) ||
+        /\b(?:gambar|bagian|huruf|titik|pilihan|opsi|pernyataan|nomor|kode|jalur|kotak|tabung|gelas|pola)\s+[A-D]\b/i.test(v) ||
+        /\b[A-D]\s*(?:,|dan|&)\s*[A-D]\b/i.test(v)
+    ).length;
+    if (letterRefMatches >= 2) return 'locked';
+
+    // 2. Kombinasi pernyataan bernomor atau Romawi (mis. "(1) dan (2)", "(1), (2), dan (3)", "I dan II")
+    const statementPairMatches = values.filter(v =>
+        /^(?:\(?\d+\)?|\(?[ivx]+\)?)\s*(?:,|dan|&|\-)\s*(?:\(?\d+\)?|\(?[ivx]+\)?)/i.test(v)
+    ).length;
+    if (statementPairMatches >= Math.min(3, values.length)) return 'locked';
+
+    // 3. Deret angka / pecahan / waktu / satuan yang tersusun monoton naik atau turun
+    const parsedNums = values.map(parseOrderedOptionNumber);
+    if (parsedNums.every((n): n is number => n !== null)) {
+        let strictlyAsc = true;
+        let strictlyDesc = true;
+        for (let i = 1; i < parsedNums.length; i++) {
+            if (parsedNums[i] <= parsedNums[i - 1]) strictlyAsc = false;
+            if (parsedNums[i] >= parsedNums[i - 1]) strictlyDesc = false;
+        }
+        if (strictlyAsc || strictlyDesc) return 'monotonic_numeric';
+    }
+
+    return 'free';
+}
+
+export function hasOrderedOptions(opsi: Record<string, string>, optionKeys: string[]): boolean {
+    return classifyOptionOrdering(opsi, optionKeys) !== 'free';
+}
+
+function createSeededRng(seed: number): () => number {
+    let state = (seed >>> 0) || 0x9e3779b9;
+    return () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function hashPgDeckSeed(pgItems: any[]): number {
+    let hash = 2166136261;
+    for (let i = 0; i < pgItems.length; i++) {
+        const text = `${i}:${String(pgItems[i]?.soal || '').slice(0, 80)}:${String(pgItems[i]?.kunci || '')}`;
+        for (let j = 0; j < text.length; j++) {
+            hash ^= text.charCodeAt(j);
+            hash = Math.imul(hash, 16777619);
+        }
+    }
+    return hash >>> 0;
+}
+
+function updatePembahasanKeyReference(pembahasan: unknown, oldKey: string, newKey: string): string | undefined {
+    if (typeof pembahasan !== 'string' || !pembahasan.trim() || oldKey === newKey) return undefined;
+    const updated = pembahasan
+        .replace(
+            new RegExp(`((?:jawaban|kunci|opsi|pilihan)(?:\\s+yang)?(?:\\s+(?:benar|tepat))?(?:\\s+adalah)?\\s*[:\\-]?\\s*)${oldKey}\\b`, 'gi'),
+            `$1${newKey}`
+        )
+        .replace(new RegExp(`^\\s*${oldKey}\\s*([\\.:\\)])`, 'i'), `${newKey}$1`);
+    return updated !== pembahasan ? updated : undefined;
+}
+
+/**
+ * Deterministic Balanced Key Rebalancer untuk Pilihan Ganda:
+ * - Kelas 1–3 (Fase A): menyeimbangkan kunci secara merata pada A, B, C (~33% per huruf).
+ * - Kelas 4–6 (Fase B/C): menyeimbangkan kunci secara merata pada A, B, C, D (~25% per huruf),
+ *   menghilangkan positional bias LLM yang membuat kunci D hampir selalu kosong.
+ * - Melindungi soal dengan urutan opsi tetap (deret angka monoton, pasangan pernyataan, referensi huruf)
+ *   dan mencegah rentetan kunci sama lebih dari 2 nomor berturut-turut.
+ */
+export function rebalancePgAnswerKeys(
+    pgItems: any[],
+    jenjangKelas?: string,
+    options?: {
+        seed?: number;
+        existingKeyCounts?: Partial<Record<string, number>>;
+        forceSingleItem?: boolean;
+    }
+): {
+    rebalancedCount: number;
+    lockedCount: number;
+    distribution: Record<string, number>;
+} {
+    const isEarlyGrade = isEarlyGradeAssessment(jenjangKelas);
+    const optionKeys = isEarlyGrade ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+    const distribution: Record<string, number> = Object.fromEntries(optionKeys.map(k => [k, 0]));
+
+    if (!Array.isArray(pgItems) || pgItems.length === 0) {
+        return { rebalancedCount: 0, lockedCount: 0, distribution };
+    }
+
+    const computeDistribution = () => {
+        for (const k of optionKeys) distribution[k] = 0;
+        for (const item of pgItems) {
+            const k = String(item?.kunci || '').trim().toUpperCase();
+            if (optionKeys.includes(k)) distribution[k]++;
+        }
+        return distribution;
+    };
+
+    // Paket 1 butir tanpa konteks distribusi paket induk tidak perlu diputar posisinya
+    if (pgItems.length === 1 && !options?.forceSingleItem && !options?.existingKeyCounts) {
+        return { rebalancedCount: 0, lockedCount: 0, distribution: computeDistribution() };
+    }
+
+    const rng = createSeededRng(options?.seed ?? hashPgDeckSeed(pgItems));
+    const currentCounts: Record<string, number> = Object.fromEntries(
+        optionKeys.map(k => [k, Math.max(0, Number(options?.existingKeyCounts?.[k] || 0))])
+    );
+
+    const assignedKeys: Array<string | null> = new Array(pgItems.length).fill(null);
+    const mutableIndices: number[] = [];
+    const reversibleNumericIndices: number[] = [];
+    let lockedCount = 0;
+
+    for (let i = 0; i < pgItems.length; i++) {
+        const item = pgItems[i];
+        const opsi = item?.opsi;
+        const rawKey = String(item?.kunci || '').trim().toUpperCase();
+        const isValid = !!opsi && typeof opsi === 'object'
+            && optionKeys.every(k => String(opsi[k] ?? '').trim().length > 0)
+            && optionKeys.includes(rawKey);
+
+        if (!isValid) {
+            if (optionKeys.includes(rawKey)) {
+                assignedKeys[i] = rawKey;
+                currentCounts[rawKey]++;
+            }
+            continue;
+        }
+
+        const ordering = classifyOptionOrdering(opsi, optionKeys);
+        if (ordering === 'locked') {
+            assignedKeys[i] = rawKey;
+            currentCounts[rawKey]++;
+            lockedCount++;
+        } else if (ordering === 'monotonic_numeric') {
+            assignedKeys[i] = rawKey;
+            currentCounts[rawKey]++;
+            reversibleNumericIndices.push(i);
+            lockedCount++;
+        } else {
+            mutableIndices.push(i);
+        }
+    }
+
+    let rebalancedCount = 0;
+
+    // Stage A: Untuk soal deret angka monoton (Matematika), balik seluruh urutan (naik <-> turun)
+    // bila pembalikan memperbaiki ketimpangan distribusi (mis. A -> D atau B -> C) sambil tetap
+    // memenuhi kaidah Puspendik (opsi angka tetap tersusun monoton rapi).
+    for (const idx of reversibleNumericIndices) {
+        const item = pgItems[idx];
+        const oldKey = String(item.kunci).trim().toUpperCase();
+        const oldPos = optionKeys.indexOf(oldKey);
+        const mirrorKey = optionKeys[optionKeys.length - 1 - oldPos];
+        if (!mirrorKey || mirrorKey === oldKey) continue;
+
+        const prev1 = idx >= 1 ? assignedKeys[idx - 1] : null;
+        const prev2 = idx >= 2 ? assignedKeys[idx - 2] : null;
+        const causesStreak = prev1 === mirrorKey && prev2 === mirrorKey;
+
+        if (!causesStreak && currentCounts[mirrorKey] + 1 < currentCounts[oldKey]) {
+            const reversedOpsi: Record<string, string> = { ...item.opsi };
+            for (let j = 0; j < optionKeys.length; j++) {
+                reversedOpsi[optionKeys[j]] = item.opsi[optionKeys[optionKeys.length - 1 - j]];
+            }
+            item.opsi = reversedOpsi;
+            item.kunci = mirrorKey;
+            const updatedPembahasan = updatePembahasanKeyReference(item.pembahasan, oldKey, mirrorKey);
+            if (updatedPembahasan) item.pembahasan = updatedPembahasan;
+
+            currentCounts[oldKey]--;
+            currentCounts[mirrorKey]++;
+            assignedKeys[idx] = mirrorKey;
+            rebalancedCount++;
+        }
+    }
+
+    if (mutableIndices.length === 0) {
+        return { rebalancedCount, lockedCount, distribution: computeDistribution() };
+    }
+
+    // Water-filling kuota tepat sasaran untuk seluruh slot mutable
+    const needed: Record<string, number> = Object.fromEntries(optionKeys.map(k => [k, 0]));
+    // Urutan tie-break acak ber-seed agar distribusi sisa bagi tidak selalu membebani A
+    const tieOrder = [...optionKeys];
+    for (let i = tieOrder.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [tieOrder[i], tieOrder[j]] = [tieOrder[j], tieOrder[i]];
+    }
+
+    for (let s = 0; s < mutableIndices.length; s++) {
+        let bestKey = tieOrder[0];
+        let bestTotal = Infinity;
+        for (const k of tieOrder) {
+            const total = currentCounts[k] + needed[k];
+            if (total < bestTotal) {
+                bestTotal = total;
+                bestKey = k;
+            }
+        }
+        needed[bestKey]++;
+    }
+
+    // Stage B: Tetapkan target kunci untuk setiap butir mutable dengan Anti-Streak Guard (maks 2 huruf sama berturut-turut)
+    for (const idx of mutableIndices) {
+        const available = optionKeys.filter(k => needed[k] > 0);
+        if (available.length === 0) continue;
+
+        const prev1 = idx >= 1 ? assignedKeys[idx - 1] : null;
+        const prev2 = idx >= 2 ? assignedKeys[idx - 2] : null;
+        const next1 = idx + 1 < assignedKeys.length ? assignedKeys[idx + 1] : null;
+        const next2 = idx + 2 < assignedKeys.length ? assignedKeys[idx + 2] : null;
+
+        const breaksMaxStreak = (k: string) =>
+            (prev1 === k && prev2 === k) ||
+            (next1 === k && next2 === k) ||
+            (prev1 === k && next1 === k);
+
+        const safeCandidates = available.filter(k => !breaksMaxStreak(k));
+        const pool = safeCandidates.length > 0 ? safeCandidates : available;
+
+        // Pilih kandidat dengan sisa kuota tertinggi; hindari mengulang huruf tepat sebelum ini bila setara
+        let chosen = pool[0];
+        let bestScore = -Infinity;
+        for (const k of pool) {
+            const repeatPenalty = (prev1 === k ? -0.45 : 0) + (next1 === k ? -0.25 : 0);
+            const jitter = rng() * 0.2;
+            const score = needed[k] + repeatPenalty + jitter;
+            if (score > bestScore) {
+                bestScore = score;
+                chosen = k;
+            }
+        }
+
+        needed[chosen]--;
+        assignedKeys[idx] = chosen;
+
+        const item = pgItems[idx];
+        const oldKey = String(item.kunci).trim().toUpperCase();
+        if (oldKey !== chosen) {
+            const oldCorrectText = item.opsi[oldKey];
+            const displacedText = item.opsi[chosen];
+            item.opsi = {
+                ...item.opsi,
+                [chosen]: oldCorrectText,
+                [oldKey]: displacedText
+            };
+            item.kunci = chosen;
+            const updatedPembahasan = updatePembahasanKeyReference(item.pembahasan, oldKey, chosen);
+            if (updatedPembahasan) item.pembahasan = updatedPembahasan;
+            rebalancedCount++;
+        }
+    }
+
+    return {
+        rebalancedCount,
+        lockedCount,
+        distribution: computeDistribution()
+    };
 }

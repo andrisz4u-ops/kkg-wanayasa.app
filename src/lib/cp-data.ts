@@ -652,6 +652,13 @@ export async function getDynamicCPElements(db: any, mataPelajaran: string, jenja
 /**
  * Seed data baku awal (BSKAP No. 046 Tahun 2025 & Mulok) ke database jika tabel kosong
  */
+export const CP_DUPLICATE_ALIAS_KEYS = new Set<string>([
+  'IPAS',
+  'PAIBP',
+  'Pendidikan Agama Islam dan Budi Pekerti',
+  'Koding KA',
+]);
+
 export async function seedDefaultCPToDatabase(db: any): Promise<number> {
   if (!db) return 0;
 
@@ -686,7 +693,7 @@ export async function seedDefaultCPToDatabase(db: any): Promise<number> {
   }
 
   const phases = ['Fase A', 'Fase B', 'Fase C'];
-  const subjects = Object.keys(cpData);
+  const subjects = Object.keys(cpData).filter((s) => !CP_DUPLICATE_ALIAS_KEYS.has(s));
   let inserted = 0;
 
   for (const subject of subjects) {

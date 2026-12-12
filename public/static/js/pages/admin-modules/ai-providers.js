@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
-import { escapeHtml } from '../../utils.js';
+import { escapeHtml, sanitizeSafeUrl, parseDate } from '../../utils.js';
 import { organizationIdentity } from '../../organization.js';
 import { openAdminModal, closeAdminModal, showUndoActionBar, setBusyButton } from './shared-state.js';
 
@@ -8,6 +8,7 @@ const moduleToast = (section, message, type = 'info') => window.showToast?.(mess
 
 let editingProviderId = null;
 let currentProviders = [];
+let priorityMoving = false;
 
 // ============================================
 // Robust JSON Unwrapping Helper
@@ -89,7 +90,35 @@ window.loadAdminAiProviders = async function loadAdminAiProviders(retryCount = 0
       return;
     }
 
+    const activeCount = currentProviders.filter(p => p.is_active).length;
+    const healthyCount = currentProviders.filter(p => p.is_active && p.last_check_ok === 1).length;
+    const failedCount = currentProviders.filter(p => p.is_active && p.last_check_ok === -1).length;
+    const totalCalls = currentProviders.reduce((sum, p) => sum + (Number(p.total_calls) || 0), 0);
+    const totalTokens = currentProviders.reduce((sum, p) => sum + (Number(p.total_tokens_used) || 0), 0);
+
+    const healthBanner = `
+      <div id="ai-health-summary-banner" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Provider Aktif</div>
+          <div class="text-lg font-extrabold text-slate-900 font-mono mt-0.5">${activeCount} <span class="text-xs font-normal text-slate-500">/ ${currentProviders.length}</span></div>
+        </div>
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Live &amp; Sehat</div>
+          <div class="text-lg font-extrabold text-emerald-700 font-mono mt-0.5">${healthyCount}</div>
+        </div>
+        <div class="rounded-2xl border ${failedCount > 0 ? 'border-rose-200 bg-rose-50/70' : 'border-slate-200 bg-white'} px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider ${failedCount > 0 ? 'text-rose-700' : 'text-slate-500'}">Cooldown / Gagal</div>
+          <div class="text-lg font-extrabold ${failedCount > 0 ? 'text-rose-700' : 'text-slate-800'} font-mono mt-0.5">${failedCount}</div>
+        </div>
+        <div class="rounded-2xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Total Panggilan</div>
+          <div class="text-lg font-extrabold text-indigo-700 font-mono mt-0.5">${totalCalls}x <span class="text-xs font-normal text-indigo-500">· ${totalTokens > 1000 ? (totalTokens / 1000).toFixed(1) + 'k' : totalTokens} tok</span></div>
+        </div>
+      </div>
+    `;
+
     container.innerHTML = `
+      ${healthBanner}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         ${currentProviders.map((p, idx) => renderProviderCard(p, idx)).join('')}
       </div>
@@ -141,7 +170,7 @@ function renderProviderCard(p, idx) {
   // Status check styling
   let statusBadge = '<span class="inline-flex items-center text-[10px] text-slate-400 font-medium"><span class="w-2 h-2 rounded-full bg-slate-300 mr-1.5"></span>Belum diuji</span>';
   if (p.last_check_ok === 1) {
-    statusBadge = `<span class="inline-flex items-center text-[10px] text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200" title="Terakhir diuji: ${p.last_check_at || '-'}"><span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span>LIVE (${p.last_check_ms || 0}ms)</span>`;
+    statusBadge = `<span class="inline-flex items-center text-[10px] text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200" title="Terakhir diuji: ${escapeHtml(p.last_check_at || '-')}"><span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span>LIVE (${p.last_check_ms || 0}ms)</span>`;
   } else if (p.last_check_ok === -1) {
     statusBadge = `<span class="inline-flex items-center text-[10px] text-rose-600 font-medium bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200" title="${escapeHtml(p.last_error || 'Gagal merespons')}"><span class="w-2 h-2 rounded-full bg-rose-500 mr-1.5"></span>GAGAL (${p.last_check_ms || 0}ms)</span>`;
   }
@@ -169,13 +198,19 @@ function renderProviderCard(p, idx) {
         </div>
 
         <div class="flex items-center gap-1">
-          <button onclick="toggleAiProviderActive(${p.id})" class="p-1.5 rounded-lg text-xs ${p.is_active ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'} transition-colors" title="${p.is_active ? 'Klik untuk nonaktifkan' : 'Klik untuk aktifkan'}">
+          <button type="button" onclick="moveAiProviderPriority(${Number(p.id)}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Naikkan prioritas failover" aria-label="Naikkan prioritas">
+            <i class="fas fa-chevron-up"></i>
+          </button>
+          <button type="button" onclick="moveAiProviderPriority(${Number(p.id)}, 1)" ${idx === currentProviders.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Turunkan prioritas failover" aria-label="Turunkan prioritas">
+            <i class="fas fa-chevron-down"></i>
+          </button>
+          <button type="button" onclick="toggleAiProviderActive(${Number(p.id)})" class="p-1.5 rounded-lg text-xs ${p.is_active ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'} transition-colors" title="${p.is_active ? 'Klik untuk nonaktifkan' : 'Klik untuk aktifkan'}" aria-label="Toggle aktif">
             <i class="fas ${p.is_active ? 'fa-toggle-on text-lg' : 'fa-toggle-off text-lg'}"></i>
           </button>
           <button onclick="showEditAiProviderModal(${p.id})" class="p-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 transition-colors" title="Edit">
             <i class="fas fa-pen"></i>
           </button>
-          <button onclick="deleteAiProvider(${p.id}, '${escapeHtml(p.name)}')" class="p-1.5 rounded-lg text-xs text-rose-500 hover:bg-rose-50 transition-colors" title="Hapus">
+          <button onclick="deleteAiProvider(${Number(p.id)})" class="p-1.5 rounded-lg text-xs text-rose-500 hover:bg-rose-50 transition-colors" title="Hapus">
             <i class="fas fa-trash-alt"></i>
           </button>
         </div>
@@ -184,7 +219,7 @@ function renderProviderCard(p, idx) {
       <!-- Badges & info -->
       <div class="flex flex-wrap items-center gap-1.5 mb-3">
         <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.color}">
-          ${badge.label}
+          ${escapeHtml(badge.label)}
         </span>
         <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${capBadge.color}">
           ${capBadge.label}
@@ -211,13 +246,21 @@ function renderProviderCard(p, idx) {
         </div>
       </div>
 
+      ${p.last_check_ok === -1 && p.last_error ? `
+      <div class="mb-3 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[11px] text-rose-700 flex items-start gap-2">
+        <i class="fas fa-circle-exclamation mt-0.5 shrink-0"></i>
+        <span class="line-clamp-2" title="${escapeHtml(p.last_error)}">${escapeHtml(p.last_error)}</span>
+      </div>
+      ` : ''}
+
       <!-- Bottom action: Check Live & Test Image -->
       <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
         <span class="text-[11px] text-slate-400">
-          ${p.last_check_at ? `Uji: ${new Date(p.last_check_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : 'Belum pernah diuji'}
+          ${p.last_check_at ? `Uji: ${escapeHtml((parseDate(p.last_check_at) || new Date(p.last_check_at)).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }))}` : 'Belum pernah diuji'}
         </span>
         <div class="flex items-center gap-1.5">
-          ${((p.slug && (p.slug.includes('vultr') || p.slug.includes('image') || p.slug.includes('flux'))) ||
+          ${(p.capability === 'image' || p.capability === 'both' ||
+             (p.slug && (p.slug.includes('vultr') || p.slug.includes('image') || p.slug.includes('flux'))) ||
              (p.model && (p.model.includes('image') || p.model.includes('turbo') || p.model.includes('flux') || p.model.includes('sd')))) ? `
             <button id="test-img-btn-${p.id}" onclick="testAiProviderImageGen(${p.id})" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Uji generasi gambar langsung dengan Z-Image Turbo">
               <i class="fas fa-image text-[10px]"></i> Tes Gambar
@@ -393,7 +436,8 @@ window.testAiProviderImageGen = async function testAiProviderImageGen(id) {
       const promptElem = document.getElementById('ai-img-test-prompt');
       const subElem = document.getElementById('ai-img-test-subtitle');
 
-      if (imgElem) imgElem.src = data.url;
+      const safeImgUrl = sanitizeSafeUrl(data.url);
+      if (imgElem && safeImgUrl) imgElem.src = safeImgUrl;
       if (latElem) latElem.textContent = `Latency: ${data.latency_ms || 0}ms`;
       if (promptElem) promptElem.textContent = data.prompt || '-';
       if (subElem) subElem.textContent = `Model: ${data.model || 'z-image-turbo'}`;
@@ -443,6 +487,53 @@ window.updateAiKeyCountPill = function updateAiKeyCountPill() {
 // Toggle Active
 // ============================================
 
+window.moveAiProviderPriority = async function moveAiProviderPriority(id, delta) {
+  if (priorityMoving) return;
+  const idx = currentProviders.findIndex((p) => Number(p.id) === Number(id));
+  const targetIdx = idx + delta;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= currentProviders.length) return;
+  const curr = currentProviders[idx];
+  const neighbor = currentProviders[targetIdx];
+  const currPrio = Math.min(999, Math.max(1, Number(curr.priority) || 1));
+  const neighborPrio = Math.min(999, Math.max(1, Number(neighbor.priority) || 1));
+
+  let nextCurrPriority = neighborPrio;
+  let nextNeighborPriority = currPrio;
+  if (neighborPrio === currPrio) {
+    if (delta < 0) {
+      if (currPrio > 1) {
+        nextCurrPriority = currPrio - 1;
+        nextNeighborPriority = currPrio;
+      } else {
+        nextCurrPriority = 1;
+        nextNeighborPriority = 2;
+      }
+    } else {
+      if (currPrio < 999) {
+        nextCurrPriority = currPrio + 1;
+        nextNeighborPriority = currPrio;
+      } else {
+        nextCurrPriority = 999;
+        nextNeighborPriority = 998;
+      }
+    }
+  }
+
+  priorityMoving = true;
+  try {
+    await Promise.all([
+      api(`/admin/ai-providers/${curr.id}`, { method: 'PUT', body: { priority: nextCurrPriority } }),
+      api(`/admin/ai-providers/${neighbor.id}`, { method: 'PUT', body: { priority: nextNeighborPriority } }),
+    ]);
+    moduleToast('AI Provider', `Prioritas "${curr.name}" diperbarui ke #${nextCurrPriority}`, 'success');
+    await window.loadAdminAiProviders();
+  } catch (e) {
+    moduleToast('AI Provider', e.message || 'Gagal mengubah prioritas provider', 'error');
+  } finally {
+    priorityMoving = false;
+  }
+};
+
 window.toggleAiProviderActive = async function toggleAiProviderActive(id) {
   try {
     const res = await api(`/admin/ai-providers/${id}/toggle`, { method: 'PUT' });
@@ -458,12 +549,13 @@ window.toggleAiProviderActive = async function toggleAiProviderActive(id) {
 // ============================================
 
 window.deleteAiProvider = function deleteAiProvider(id, name) {
+  const resolvedName = name || currentProviders.find((p) => String(p.id) === String(id))?.name || ('Provider #' + id);
   showUndoActionBar(
-    `Hapus provider "${name}"?`,
+    `Hapus provider "${resolvedName}"?`,
     async () => {
       try {
         await api(`/admin/ai-providers/${id}`, { method: 'DELETE' });
-        moduleToast('AI Provider', `Provider "${name}" berhasil dihapus`, 'success');
+        moduleToast('AI Provider', `Provider "${resolvedName}" berhasil dihapus`, 'success');
         await window.loadAdminAiProviders();
       } catch (e) {
         moduleToast('AI Provider', e.message || 'Gagal menghapus provider', 'error');
@@ -472,6 +564,18 @@ window.deleteAiProvider = function deleteAiProvider(id, name) {
     () => moduleToast('AI Provider', 'Penghapusan dibatalkan', 'info'),
     5000
   );
+};
+
+window.selectAiModelChip = function selectAiModelChip(el) {
+  const modelVal = el?.dataset?.modelValue || '';
+  if (!modelVal) return;
+  const modelInput = document.getElementById('aip-model');
+  const selectEl = document.getElementById('aip-model-select');
+  if (modelInput) modelInput.value = modelVal;
+  if (selectEl) selectEl.value = modelVal;
+  if (typeof window.highlightModelChip === 'function') {
+    window.highlightModelChip(modelVal);
+  }
 };
 
 // ============================================
@@ -550,7 +654,7 @@ window.fetchAiProviderModels = async function fetchAiProviderModels() {
       if (chipsContainer) {
         chipsContainer.innerHTML = models.slice(0, 16).map(m => {
           const isCurrent = (modelInput && modelInput.value === m);
-          return `<button type="button" data-model-value="${escapeHtml(m)}" onclick="document.getElementById('aip-model').value='${escapeHtml(m)}'; if(document.getElementById('aip-model-select')) document.getElementById('aip-model-select').value='${escapeHtml(m)}'; window.highlightModelChip('${escapeHtml(m)}');" class="model-chip px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border ${isCurrent ? 'bg-indigo-600 text-white border-indigo-600 font-bold shadow-xs' : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border-slate-200'} cursor-pointer">${escapeHtml(m)}</button>`;
+          return `<button type="button" data-model-value="${escapeHtml(m)}" onclick="selectAiModelChip(this)" class="model-chip px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border ${isCurrent ? 'bg-indigo-600 text-white border-indigo-600 font-bold shadow-xs' : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border-slate-200'} cursor-pointer">${escapeHtml(m)}</button>`;
         }).join('');
       }
 
@@ -985,9 +1089,6 @@ window.saveAiProvider = async function saveAiProvider(e) {
         bodyObj.reasoning_effort = effort;
         delete bodyObj.thinking;
       }
-    } else {
-      delete bodyObj.reasoning_effort;
-      delete bodyObj.thinking;
     }
     extra_body = Object.keys(bodyObj).length ? JSON.stringify(bodyObj) : '{}';
 

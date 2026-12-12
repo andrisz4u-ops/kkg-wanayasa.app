@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
-import { debounce, escapeHtml, skeletonTable, parseDate, formatRelativeTime, formatDateTime } from '../../utils.js';
+import { debounce, escapeHtml, skeletonTable, parseDate, formatRelativeTime, formatDateTime, sanitizeCsvCell } from '../../utils.js';
 import {
   adminUsersPagination,
   pendingApprovalState,
@@ -15,10 +15,13 @@ import {
 const moduleToast = (section, message, type = 'info') => window.showToast?.(message, type);
 const getTableSpacing = () => window.getTableSpacing?.() || { td: 'px-6 py-4 text-sm', row: 'text-sm' };
 
-// Load Users Data with Server-side Pagination
+let usersLoadSeq = 0;
+
+// Load Users Data with Server-side Pagination & race-condition guard
 window.loadAdminUsers = async function (page = 1) {
   const container = document.querySelector('#panel-users-tbody');
   if (!container) return;
+  const seq = ++usersLoadSeq;
 
   // Show loading state
   container.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-600"><i class="fas fa-spinner fa-spin mr-2"></i>Mengambil data pengguna...</td></tr>`;
@@ -26,9 +29,11 @@ window.loadAdminUsers = async function (page = 1) {
   try {
     const searchInput = document.getElementById('user-search-input');
     const roleSelect = document.getElementById('user-role-filter');
+    const statusSelect = document.getElementById('user-status-filter');
 
     const search = searchInput ? searchInput.value : '';
     const role = roleSelect ? roleSelect.value : '';
+    const status = statusSelect ? statusSelect.value : '';
 
     const queryParams = new URLSearchParams({
       page: page.toString(),
@@ -37,8 +42,11 @@ window.loadAdminUsers = async function (page = 1) {
 
     if (search) queryParams.append('search', search);
     if (role) queryParams.append('role', role);
+    if (status) queryParams.append('status', status);
 
     const res = await api(`/admin/users?${queryParams.toString()}`);
+    if (seq !== usersLoadSeq) return; // Ignore stale out-of-order search response
+
     adminUsersPagination.users = res.data.users;
     Object.assign(adminUsersPagination, res.data.pagination, {
       users: res.data.users,
@@ -52,6 +60,7 @@ window.loadAdminUsers = async function (page = 1) {
     renderAdminUsersTable();
     renderUsersPagination();
   } catch (e) {
+    if (seq !== usersLoadSeq) return;
     usersSelectionState.selectedIds.clear();
     container.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-red-500 bg-red-50 dark:bg-red-900/10 rounded-lg border border-red-100 dark:border-red-900/30">
       <i class="fas fa-exclamation-circle mr-2"></i>Gagal memuat user: ${escapeHtml(e.message)}
@@ -120,7 +129,7 @@ function renderUsersPagination() {
     }
     return `<button 
             onclick="loadAdminUsers(${p})"
-            class="px-3 py-1 rounded-lg text-sm ${p === page ? 'bg-primary-500 text-slate-900' : 'border border-slate-200/70 hover:bg-slate-50 backdrop-blur-xl'}"
+            class="px-3 py-1 rounded-lg text-sm ${p === page ? 'bg-primary-600 text-white font-semibold' : 'border border-slate-200/70 hover:bg-slate-50 backdrop-blur-xl'}"
           >${p}</button>`;
   }).join('')}
         <button 
@@ -150,9 +159,9 @@ function renderAdminUsersTable() {
       <tr>
         <td colspan="7" class="py-12 text-center">
           <div class="flex flex-col items-center justify-center text-slate-500">
-            ${adminUsersPagination.total === 0
+            ${!adminUsersPagination.search && !adminUsersPagination.role && !(document.getElementById('user-status-filter')?.value)
         ? `<i class="fas fa-users-slash text-4xl mb-3 opacity-50"></i><p>Belum ada data pengguna.</p>`
-        : `<i class="fas fa-search text-4xl mb-3 opacity-50"></i><p>Tidak ditemukan user dengan kata kunci "${escapeHtml(adminUsersPagination.search)}"</p>`
+        : `<i class="fas fa-search text-4xl mb-3 opacity-50"></i><p>Tidak ditemukan user sesuai filter${adminUsersPagination.search ? ` "${escapeHtml(adminUsersPagination.search)}"` : ''}.</p>`
       }
           </div>
         </td>
@@ -178,17 +187,19 @@ function renderAdminUsersTable() {
       </span>
     `;
 
+    const initialChar = escapeHtml((u.nama || '?').trim().charAt(0).toUpperCase() || '?');
+    const safeRole = escapeHtml(String(u.role || 'user').toUpperCase());
     return `
-      <tr tabindex="0" class="border-t border-slate-200/70 odd:bg-slate-900/50 backdrop-blur-xl even:bg-slate-50 backdrop-blur-xl/35 hover:bg-slate-50 backdrop-blur-xl focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors group ${spacing.row}">
-        <td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleUserRowSelection('${u.id}', this.checked)"></td>
+      <tr tabindex="0" class="border-t border-slate-200/70 odd:bg-white even:bg-slate-50/70 hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors group ${spacing.row}">
+        <td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleUserRowSelection('${Number(u.id)}', this.checked)"></td>
         <td class="${spacing.td}">
            <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-600 flex items-center justify-center font-bold text-xs ring-2 ring-white dark:ring-gray-800">
-                  ${u.nama.charAt(0).toUpperCase()}
+              <div class="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs ring-2 ring-white">
+                  ${initialChar}
               </div>
               <div>
-                  <p class="font-medium text-slate-900">${escapeHtml(u.nama)}</p>
-                  <p class="text-xs text-slate-500 group-hover:block hidden absolute bg-black text-slate-900 px-2 py-1 rounded -mt-8 shadow-lg z-50">ID: ${u.id}</p>
+                  <p class="font-medium text-slate-900 flex items-center gap-1.5">${escapeHtml(u.nama)}${u.is_approved === 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Pending</span>' : ''}</p>
+                  <p class="text-xs text-white group-hover:block hidden absolute bg-slate-900 px-2 py-1 rounded -mt-8 shadow-lg z-50">ID: ${Number(u.id)}</p>
               </div>
            </div>
         </td>
@@ -200,25 +211,25 @@ function renderAdminUsersTable() {
           ${lastLoginHtml}
         </td>
         <td class="${spacing.td} text-center">
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${u.role === 'admin'
-        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800'
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${u.role === 'admin' || u.role === 'super_admin'
+        ? 'bg-amber-50 text-amber-700 border-amber-200'
         : u.role === 'operator'
-          ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800'
-          : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-600 dark:border-slate-700'}">
-              ${u.role === 'admin' ? '<i class="fas fa-crown text-[10px] mr-1"></i>' : ''}${u.role.toUpperCase()}
+          ? 'bg-blue-50 text-blue-700 border-blue-200'
+          : 'bg-slate-50 text-slate-700 border-slate-200'}">
+              ${u.role === 'admin' || u.role === 'super_admin' ? '<i class="fas fa-crown text-[10px] mr-1"></i>' : ''}${safeRole}
             </span>
         </td>
         <td class="${spacing.td} text-center">
           ${canManageUsers ? `
-          <div class="flex items-center justify-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
-            <button onclick='editUser(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors" title="Edit User">
+          <div class="flex items-center justify-center gap-1 opacity-100 md:opacity-70 md:group-hover:opacity-100 transition-opacity">
+            <button onclick="editUserById(${Number(u.id)})" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors" title="Edit User">
               <i class="fas fa-pen"></i>
             </button>
-            <button onclick="resetUserPassword(${u.id})" class="p-2 rounded-lg text-amber-600 hover:bg-slate-100mber-50 dark:hover:bg-slate-100mber-900/30 transition-colors" title="Reset Password Default">
+            <button onclick="resetUserPassword(${Number(u.id)})" class="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors" title="Reset Password">
               <i class="fas fa-key"></i>
             </button>
-            ${u.role !== 'admin' || u.id !== state.user?.id ? `
-            <button onclick="deleteUser(${u.id})" class="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors" title="Hapus User">
+            ${(u.role !== 'admin' && u.role !== 'super_admin') || u.id !== state.user?.id ? `
+            <button onclick="deleteUser(${Number(u.id)})" class="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors" title="Hapus User">
               <i class="fas fa-trash-alt"></i>
             </button>` : ''}
           </div>
@@ -256,11 +267,34 @@ window.toggleAllUserRows = function (checked) {
   updateUsersSelectionUI();
 }
 
+window.exportSelectedUsersCsv = function () {
+  const selected = adminUsersPagination.users.filter((u) => usersSelectionState.selectedIds.has(String(u.id)));
+  if (!selected.length) {
+    moduleToast('Users', 'Pilih minimal satu pengguna untuk diekspor', 'warning');
+    return;
+  }
+  const headers = ['id', 'nama', 'email', 'nip', 'sekolah', 'role', 'is_approved', 'last_login_at'];
+  const csv = '\uFEFF' + [
+    headers.join(','),
+    ...selected.map((row) => headers.map((h) => sanitizeCsvCell(row[h] ?? '')).join(','))
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `users-terpilih-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  moduleToast('Users', `${selected.length} pengguna berhasil diekspor ke CSV`, 'success');
+}
+
 window.loadPendingApprovals = async function () {
   const tbody = document.getElementById('pending-users-tbody');
   if (!tbody) return;
 
-  tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat antrean persetujuan...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat antrean persetujuan...</td></tr>';
 
   try {
     const res = await api('/admin/users/pending');
@@ -270,7 +304,7 @@ window.loadPendingApprovals = async function () {
     if (checkAllPending) checkAllPending.checked = false;
     renderPendingApprovalsTable();
   } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center">
+    tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center">
       <div class="inline-flex flex-col items-center gap-2 text-rose-600">
         <i class="fas fa-triangle-exclamation text-lg"></i>
         <p class="text-sm">${escapeHtml(e.message || 'Gagal memuat approval queue')}</p>
@@ -281,32 +315,51 @@ window.loadPendingApprovals = async function () {
   }
 }
 
+window.filterPendingApprovals = function () {
+  renderPendingApprovalsTable();
+};
+
 function renderPendingApprovalsTable() {
   const tbody = document.getElementById('pending-users-tbody');
   const selectAll = document.getElementById('pending-check-all');
   if (!tbody) return;
 
-  const items = pendingApprovalState.items;
-  if (selectAll) selectAll.checked = false;
+  const q = (document.getElementById('pending-search-input')?.value || '').trim().toLowerCase();
+  const items = q
+    ? pendingApprovalState.items.filter((u) =>
+        [u.nama, u.email, u.nip, u.sekolah].some((f) => String(f || '').toLowerCase().includes(q))
+      )
+    : pendingApprovalState.items;
+  const visibleIds = new Set(items.map((u) => String(u.id)));
+  for (const selectedId of Array.from(pendingApprovalState.selectedIds)) {
+    if (!visibleIds.has(selectedId)) pendingApprovalState.selectedIds.delete(selectedId);
+  }
+  if (selectAll) {
+    selectAll.checked = items.length > 0 && items.every((u) => pendingApprovalState.selectedIds.has(String(u.id)));
+  }
 
   if (!items.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">Tidak ada pengguna menunggu persetujuan.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">Tidak ada pengguna menunggu persetujuan.</td></tr>';
     updatePendingSelectionUI();
     return;
   }
 
   tbody.innerHTML = items.map((u) => `
-    <tr tabindex="0" class="border-b border-slate-200/70 odd:bg-slate-900/50 backdrop-blur-xl even:bg-slate-50 backdrop-blur-xl/35 hover:bg-slate-50 backdrop-blur-xl focus:outline-none focus:ring-2 focus:ring-primary-400">
+    <tr tabindex="0" class="border-b border-slate-200/70 odd:bg-white even:bg-slate-50/70 hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-primary-400">
       <td class="px-4 py-3 text-center">
-        <input type="checkbox" onchange="togglePendingUserSelection('${u.id}', this.checked)">
+        <input type="checkbox" data-user-id="${Number(u.id)}" ${pendingApprovalState.selectedIds.has(String(u.id)) ? 'checked' : ''} onchange="togglePendingUserSelection('${Number(u.id)}', this.checked)">
       </td>
-      <td class="px-4 py-3 font-medium text-slate-900">${escapeHtml(u.nama || '-')}</td>
-      <td class="px-4 py-3 text-slate-600">${escapeHtml(u.email || '-')}</td>
+      <td class="px-4 py-3">
+        <div class="font-medium text-slate-900">${escapeHtml(u.nama || '-')}</div>
+        ${u.nip ? `<div class="text-[11px] font-mono text-slate-500">NIP. ${escapeHtml(u.nip)}</div>` : ''}
+      </td>
+      <td class="px-4 py-3 text-slate-600 text-xs font-mono">${escapeHtml(u.email || '-')}</td>
       <td class="px-4 py-3 text-slate-600">${escapeHtml(u.sekolah || '-')}</td>
+      <td class="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">${u.created_at ? escapeHtml(formatDateTime(u.created_at)) : '-'}</td>
       <td class="px-4 py-3">
         <div class="flex items-center justify-center gap-1.5">
-          <button onclick="approvePendingUser('${u.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Setujui</button>
-          <button onclick="rejectPendingUser('${u.id}', '${escapeHtml(u.nama || '')}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Tolak</button>
+          <button onclick="approvePendingUser(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Setujui</button>
+          <button onclick="rejectPendingUser(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Tolak</button>
         </div>
       </td>
     </tr>
@@ -330,13 +383,13 @@ window.togglePendingUserSelection = function (id, checked) {
 }
 
 window.toggleAllPendingUsers = function (checked) {
-  const checkboxes = document.querySelectorAll('#pending-users-tbody input[type="checkbox"]');
+  const checkboxes = document.querySelectorAll('#pending-users-tbody input[type="checkbox"][data-user-id]');
   pendingApprovalState.selectedIds.clear();
 
-  checkboxes.forEach((cb, index) => {
+  checkboxes.forEach((cb) => {
     cb.checked = checked;
-    const user = pendingApprovalState.items[index];
-    if (checked && user) pendingApprovalState.selectedIds.add(String(user.id));
+    const uid = cb.dataset.userId;
+    if (checked && uid) pendingApprovalState.selectedIds.add(String(uid));
   });
 
   updatePendingSelectionUI();
@@ -356,13 +409,14 @@ window.bulkApprovePendingUsers = async function () {
   const restoreBtn = setBusyButton(btn, true, 'Menyetujui...');
 
   try {
-    await api('/admin/users/bulk-approve', {
+    const res = await api('/admin/users/bulk-approve', {
       method: 'POST',
       body: { user_ids: ids }
     });
 
-    moduleToast('Approval', `${ids.length} pengguna berhasil diproses`, 'success');
-    await Promise.all([loadPendingApprovals(), loadAdminUsers(1), loadAdminDashboard(true)]);
+    const approvedCount = res?.data?.approved ?? ids.length;
+    moduleToast('Approval', `${approvedCount} pengguna berhasil disetujui`, 'success');
+    await Promise.all([loadPendingApprovals(), loadAdminUsers(adminUsersPagination.page || 1), loadAdminDashboard(true)]);
   } catch (e) {
     moduleToast('Approval', e.message || 'Gagal melakukan persetujuan massal', 'error');
   } finally {
@@ -389,14 +443,14 @@ window.bulkRejectPendingUsers = async function () {
       const btn = document.getElementById('bulk-reject-btn');
       const restoreBtn = setBusyButton(btn, true, 'Menolak...');
       try {
-        await Promise.all(ids.map((id) => api(`/admin/users/${id}/reject`, {
+        const res = await api('/admin/users/bulk-reject', {
           method: 'POST',
-          body: { reason }
-        })));
-
-        moduleToast('Approval', `${ids.length} pengguna berhasil ditolak`, 'success');
+          body: { user_ids: ids, reason }
+        });
+        const count = res?.data?.rejected ?? ids.length;
+        moduleToast('Approval', `${count} pendaftar berhasil ditolak`, 'success');
         if (reasonInput) reasonInput.value = '';
-        await Promise.all([loadPendingApprovals(), loadAdminUsers(1), loadAdminDashboard(true)]);
+        await Promise.all([loadPendingApprovals(), loadAdminUsers(adminUsersPagination.page || 1), loadAdminDashboard(true)]);
       } catch (e) {
         moduleToast('Approval', e.message || 'Gagal melakukan penolakan massal', 'error');
       } finally {
@@ -415,12 +469,9 @@ window.exportPendingApprovalsCsv = function () {
   }
 
   const headers = ['id', 'nama', 'email', 'nip', 'sekolah', 'role', 'created_at'];
-  const csv = [
+  const csv = '\uFEFF' + [
     headers.join(','),
-    ...rows.map((row) => headers.map((h) => {
-      const value = String(row[h] ?? '').replace(/"/g, '""');
-      return `"${value}"`;
-    }).join(','))
+    ...rows.map((row) => headers.map((h) => sanitizeCsvCell(row[h] ?? '')).join(','))
   ].join('\n');
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -447,7 +498,17 @@ window.approvePendingUser = async function (id) {
 }
 
 window.rejectPendingUser = async function (id, name = '') {
-  openRejectUserModal(id, name);
+  const resolvedName = name || pendingApprovalState.items.find((u) => String(u.id) === String(id))?.nama || '';
+  openRejectUserModal(id, resolvedName);
+}
+
+window.editUserById = function (id) {
+  const user = adminUsersPagination.users.find((u) => String(u.id) === String(id));
+  if (!user) {
+    moduleToast('Users', 'Data pengguna tidak ditemukan', 'error');
+    return;
+  }
+  return window.editUser(user);
 }
 
 
@@ -476,12 +537,21 @@ async function populateSekolahSelect(selectEl, selectedValue = '') {
     }
   }
 
+  const normalizedSelected = String(selectedValue || '').trim().toLowerCase();
+  const matchedSchool = normalizedSelected
+    ? schools.find(s => String(s.nama || '').trim().toLowerCase() === normalizedSelected)
+    : null;
+  const extraOption = (selectedValue && !matchedSchool)
+    ? `<option value="${escapeHtml(selectedValue)}" selected>${escapeHtml(selectedValue)} (Tidak di master)</option>`
+    : '';
   selectEl.innerHTML = '<option value="">-- Pilih Sekolah --</option>' +
+    extraOption +
     schools.map(s => {
       let label = escapeHtml(s.nama);
       if (s.is_sekretariat) label += ' (Sekretariat)';
       if (s.tipe === 'swasta') label += ' (Swasta)';
-      return `<option value="${escapeHtml(s.nama)}" ${s.nama === selectedValue ? 'selected' : ''}>${label}</option>`;
+      const isSelected = matchedSchool && String(s.nama || '').trim().toLowerCase() === normalizedSelected;
+      return `<option value="${escapeHtml(s.nama)}" ${isSelected ? 'selected' : ''}>${label}</option>`;
     }).join('');
 }
 
@@ -534,7 +604,17 @@ window.editUser = async function (user) {
     if (form.nama) form.nama.value = user.nama || '';
     if (form.email) form.email.value = user.email || '';
     if (form.nip) form.nip.value = user.nip || '';
-    if (form.role) form.role.value = user.role || 'user';
+    if (form.role) {
+      const targetRole = user.role || 'user';
+      if (!Array.from(form.role.options).some((opt) => opt.value === targetRole)) {
+        const opt = document.createElement('option');
+        opt.value = targetRole;
+        opt.textContent = targetRole.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        opt.dataset.dynamicRole = 'true';
+        form.role.appendChild(opt);
+      }
+      form.role.value = targetRole;
+    }
 
     // Load sekolah options
     const sekolahSelect = form.querySelector('select[name="sekolah"]');
@@ -569,7 +649,10 @@ window.saveUser = async function (e) {
 
     moduleToast('Users', 'Pengguna berhasil diperbarui', 'success');
     closeAdminModal('edit-user-modal');
-    await Promise.all([loadAdminUsers(), loadPendingApprovals(), loadAdminDashboard(true)]);
+    const nextPage = adminUsersPagination.users.length <= 1 && (adminUsersPagination.page || 1) > 1
+      ? adminUsersPagination.page - 1
+      : (adminUsersPagination.page || 1);
+    await Promise.all([loadAdminUsers(nextPage), loadPendingApprovals(), loadAdminDashboard(true)]);
   } catch (e) {
     console.error('Error saving user:', e);
     moduleToast('Users', e.message || 'Gagal memperbarui pengguna', 'error');
@@ -579,13 +662,18 @@ window.saveUser = async function (e) {
 }
 
 window.deleteUser = async function (id) {
-  if (!confirm('Hapus pengguna ini?')) return;
+  const target = adminUsersPagination.users.find((u) => String(u.id) === String(id));
+  const label = target?.nama ? `"${target.nama}" (${target.email})` : `#${id}`;
+  if (!await confirm(`Nonaktifkan pengguna ${label}? Sesi aktif akan dicabut, namun riwayat dokumen tetap aman.`)) return;
   try {
     await api(`/admin/users/${id}`, { method: 'DELETE' });
-    moduleToast('Users', 'Pengguna berhasil dihapus', 'success');
-    await Promise.all([loadAdminUsers(), loadPendingApprovals(), loadAdminDashboard(true)]);
+    moduleToast('Users', 'Pengguna berhasil dinonaktifkan', 'success');
+    const nextPage = adminUsersPagination.users.length <= 1 && (adminUsersPagination.page || 1) > 1
+      ? adminUsersPagination.page - 1
+      : (adminUsersPagination.page || 1);
+    await Promise.all([loadAdminUsers(nextPage), loadPendingApprovals(), loadAdminDashboard(true)]);
   } catch (e) {
-    moduleToast('Users', e.message || 'Gagal menghapus pengguna', 'error');
+    moduleToast('Users', e.message || 'Gagal menonaktifkan pengguna', 'error');
   }
 }
 

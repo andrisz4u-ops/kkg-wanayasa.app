@@ -16,7 +16,7 @@ interface DashboardEnv {
 const dashboard = new Hono<{ Bindings: DashboardEnv }>();
 
 function canAccessAdminInsights(user: any) {
-    return !!user && (user.role === 'admin' || user.role === 'operator');
+    return !!user && (user.role === 'super_admin' || user.role === 'admin' || user.role === 'operator');
 }
 
 // ============================================
@@ -243,9 +243,9 @@ dashboard.get('/upcoming', async (c) => {
         tanggal,
         waktu_mulai as waktu,
         tempat,
-        JULIANDAY(tanggal) - JULIANDAY('now') as days_until
+        JULIANDAY(tanggal) - JULIANDAY(DATE('now', '+7 hours')) as days_until
       FROM kegiatan
-      WHERE DATE(tanggal) >= DATE('now')
+      WHERE DATE(tanggal) >= DATE('now', '+7 hours')
       ORDER BY tanggal ASC
       LIMIT 10
     `).all();
@@ -299,17 +299,19 @@ dashboard.get('/members', async (c) => {
         const db = c.env.DB;
 
         const [totalResult, adminResult, newResult, bySchoolResult] = await Promise.all([
-            db.prepare('SELECT COUNT(*) as count FROM users').first(),
-            db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label = 'admin')").first(),
+            db.prepare('SELECT COUNT(*) as count FROM users WHERE is_active = 1 OR is_active IS NULL').first(),
+            db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label IN ('admin', 'super_admin')) AND (is_active = 1 OR is_active IS NULL)").first(),
             db.prepare(`
         SELECT COUNT(*) as count FROM users 
-        WHERE DATE(created_at) >= DATE('now', '-30 days')
+        WHERE (is_active = 1 OR is_active IS NULL)
+          AND created_at >= datetime('now', '-30 days')
       `).first(),
             db.prepare(`
-        SELECT sekolah, COUNT(*) as count 
+        SELECT MIN(TRIM(sekolah)) as sekolah, COUNT(*) as count 
         FROM users 
-        WHERE sekolah IS NOT NULL AND sekolah != ''
-        GROUP BY sekolah 
+        WHERE (is_active = 1 OR is_active IS NULL)
+          AND sekolah IS NOT NULL AND TRIM(sekolah) != ''
+        GROUP BY LOWER(TRIM(sekolah))
         ORDER BY count DESC 
         LIMIT 10
       `).all(),

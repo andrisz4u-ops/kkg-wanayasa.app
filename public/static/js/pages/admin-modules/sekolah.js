@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
-import { api } from '../../api.js';
-import { debounce, escapeHtml, skeletonTable } from '../../utils.js';
+import { api, apiFetch } from '../../api.js';
+import { debounce, escapeHtml, skeletonTable, sanitizeSafeUrl, sanitizeCsvCell } from '../../utils.js';
 import {
   sekolahSelectionState,
   openAdminModal,
@@ -44,7 +44,7 @@ window.loadSekolah = async function () {
   const spacing = getTableSpacing();
 
   // Skeleton loader
-  container.innerHTML = skeletonTable(6, 6);
+  container.innerHTML = skeletonTable(6, 7);
 
   try {
     const res = await api('/sekolah');
@@ -54,51 +54,122 @@ window.loadSekolah = async function () {
     sekolahSelectionState.selectedIds.clear();
     const checkAllSekolah = document.getElementById('sekolah-check-all');
     if (checkAllSekolah) checkAllSekolah.checked = false;
-    if (sekolahList.length === 0) {
-      sekolahSelectionState.selectedIds.clear();
-      container.innerHTML = `<tr > <td colspan="7" class="text-center py-12 text-slate-500"><div class="flex flex-col items-center gap-3"><i class="fas fa-school text-4xl opacity-20"></i><span>Belum ada data sekolah</span><button onclick="showAddSekolahModal()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200/70 hover:bg-slate-50 backdrop-blur-xl">Tambah Sekolah</button></div></td></tr> `;
-      updateSekolahSelectionUI();
-      return;
-    }
-
-    container.innerHTML = sekolahList.map((s, idx) => `
-    <tr tabindex = "0" class="hover:bg-slate-50 backdrop-blur-xl odd:bg-slate-900/50 backdrop-blur-xl even:bg-slate-50 backdrop-blur-xl/35 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors border-b border-slate-200/70 last:border-0 group ${spacing.row}" >
-              <td class="px-4 py-3 text-center"><input data-sekolah-id="${s.id}" type="checkbox" onchange="toggleSekolahRowSelection('${s.id}', this.checked)"></td>
-              <td class="${spacing.td} text-slate-600">${idx + 1}</td>
-              <td class="${spacing.td}">
-                  <div class="flex flex-col">
-                      <span class="font-bold text-slate-900 text-base group-hover:text-blue-500 transition-colors">${escapeHtml(s.nama)}</span>
-                      ${s.is_sekretariat ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 w-fit mt-1"><i class="fas fa-star mr-1 text-[10px]"></i>Sekretariat</span>' : ''}
-                  </div>
-              </td>
-              <td class="${spacing.td}">
-                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${s.tipe === 'negeri' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-700'} capitalize">
-                    ${s.tipe}
-                  </span>
-              </td>
-              <td class="${spacing.td} text-slate-900">
-                 ${s.kepala_sekolah ? `<div class="font-medium">${escapeHtml(s.kepala_sekolah)}</div>` : '<span class="text-slate-500 italic">Belum diset</span>'}
-                 ${s.nip_kepala_sekolah ? `<div class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(s.nip_kepala_sekolah)}</div>` : ''}
-              </td>
-              <td class="${spacing.td} text-center">
-                <span class="font-mono text-sm bg-slate-50 backdrop-blur-xl px-2 py-1 rounded border border-slate-200/70">${s.jumlah_guru || '-'}</span>
-              </td>
-               <td class="${spacing.td} text-center">
-                <div class="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onclick="editSekolahById('${s.id}')" class="p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-blue-500 transition-colors" title="Edit"><i class="fas fa-edit"></i></button>
-                    <button onclick="deleteSekolahById('${s.id}')" class="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500 transition-colors" title="Hapus"><i class="fas fa-trash-alt"></i></button>
-                </div>
-              </td >
-            </tr >
-    `).join('');
-
-    updateSekolahSelectionUI();
+    renderSekolahTable();
   } catch (e) {
     sekolahSelectionState.selectedIds.clear();
     container.innerHTML = `<tr > <td colspan="7" class="text-center py-8"><div class="inline-flex flex-col items-center gap-2 text-rose-600"><i class="fas fa-triangle-exclamation"></i><span>${escapeHtml(e.message || 'Gagal memuat data sekolah')}</span><button onclick="loadSekolah()" class="text-xs px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100">Coba Lagi</button></div></td></tr> `;
     updateSekolahSelectionUI();
   }
 }
+
+window.filterSekolahTable = function () {
+  renderSekolahTable();
+};
+
+function renderSekolahTable() {
+  const container = document.getElementById('sekolah-table-body');
+  if (!container) return;
+  const spacing = getTableSpacing();
+  const q = (document.getElementById('sekolah-search-input')?.value || '').trim().toLowerCase();
+  const tipeFilter = document.getElementById('sekolah-tipe-filter')?.value || '';
+  const kopFilter = document.getElementById('sekolah-kop-filter')?.value || '';
+
+  const allList = Array.from(currentSekolahMap.values());
+  const sekolahList = allList.filter((s) => {
+    if (tipeFilter && String(s.tipe || '').toLowerCase() !== tipeFilter) return false;
+    const hasKop = Boolean(s.kop_surat_url && String(s.kop_surat_url).trim());
+    if (kopFilter === 'has' && !hasKop) return false;
+    if (kopFilter === 'missing' && hasKop) return false;
+    if (q) {
+      return [s.nama, s.npsn, s.kepala_sekolah, s.alamat].some((f) => String(f || '').toLowerCase().includes(q));
+    }
+    return true;
+  });
+
+  const visibleIds = new Set(sekolahList.map((s) => String(s.id)));
+  for (const selectedId of Array.from(sekolahSelectionState.selectedIds)) {
+    if (!visibleIds.has(selectedId)) sekolahSelectionState.selectedIds.delete(selectedId);
+  }
+  const checkAllSekolah = document.getElementById('sekolah-check-all');
+  if (checkAllSekolah) {
+    checkAllSekolah.checked = sekolahList.length > 0 && sekolahList.every((s) => sekolahSelectionState.selectedIds.has(String(s.id)));
+  }
+
+  if (sekolahList.length === 0) {
+    container.innerHTML = `<tr><td colspan="7" class="text-center py-12 text-slate-500"><div class="flex flex-col items-center gap-3"><i class="fas fa-school text-4xl opacity-20"></i><span>${allList.length ? 'Tidak ada sekolah cocok dengan filter' : 'Belum ada data sekolah'}</span></div></td></tr>`;
+    updateSekolahSelectionUI();
+    return;
+  }
+
+  container.innerHTML = sekolahList.map((s, idx) => {
+    const hasKop = Boolean(s.kop_surat_url && String(s.kop_surat_url).trim());
+    return `
+    <tr tabindex="0" class="hover:bg-slate-100/70 odd:bg-white even:bg-slate-50/70 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors border-b border-slate-200/70 last:border-0 group ${spacing.row}">
+      <td class="px-4 py-3 text-center"><input data-sekolah-id="${Number(s.id)}" type="checkbox" ${sekolahSelectionState.selectedIds.has(String(s.id)) ? 'checked' : ''} onchange="toggleSekolahRowSelection('${Number(s.id)}', this.checked)"></td>
+      <td class="${spacing.td} text-slate-600">${idx + 1}</td>
+      <td class="${spacing.td}">
+        <div class="flex flex-col">
+          <span class="font-bold text-slate-900 text-sm sm:text-base group-hover:text-blue-600 transition-colors">${escapeHtml(s.nama)}</span>
+          <div class="flex flex-wrap items-center gap-1.5 mt-1">
+            ${s.npsn ? `<span class="text-[11px] font-mono text-slate-500">NPSN: ${escapeHtml(s.npsn)}</span>` : ''}
+            ${s.is_sekretariat ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-800"><i class="fas fa-star mr-1 text-[9px]"></i>Sekretariat</span>' : ''}
+            ${s.is_sekolah_penggerak ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-800">Penggerak</span>' : ''}
+          </div>
+        </div>
+      </td>
+      <td class="${spacing.td}">
+        <div class="flex flex-col gap-1 items-start">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${s.tipe === 'negeri' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} capitalize">
+            ${escapeHtml(s.tipe || '-')}
+          </span>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${hasKop ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-500'}">
+            <i class="fas ${hasKop ? 'fa-check-circle mr-1' : 'fa-minus-circle mr-1'}"></i>${hasKop ? 'Kop Surat OK' : 'Belum Kop'}
+          </span>
+        </div>
+      </td>
+      <td class="${spacing.td} text-slate-900">
+        ${s.kepala_sekolah ? `<div class="font-medium">${escapeHtml(s.kepala_sekolah)}</div>` : '<span class="text-slate-500 italic">Belum diset</span>'}
+        ${s.nip_kepala_sekolah ? `<div class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(s.nip_kepala_sekolah)}</div>` : ''}
+      </td>
+      <td class="${spacing.td} text-center">
+        <span class="font-mono text-sm bg-slate-50 px-2 py-1 rounded border border-slate-200/70">${escapeHtml(s.jumlah_guru ?? '-')}</span>
+      </td>
+      <td class="${spacing.td} text-center">
+        <div class="flex items-center justify-center gap-2 opacity-100 md:opacity-70 md:group-hover:opacity-100 transition-opacity">
+          <button onclick="editSekolahById('${Number(s.id)}')" class="p-2 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Edit"><i class="fas fa-edit"></i></button>
+          <button data-admin-only="true" onclick="deleteSekolahById('${Number(s.id)}')" class="p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Hapus"><i class="fas fa-trash-alt"></i></button>
+        </div>
+      </td>
+    </tr>
+    `;
+  }).join('');
+
+  updateSekolahSelectionUI();
+  window.applyAdminModeUI?.();
+}
+
+window.exportSelectedSekolahCsv = function () {
+  const selected = Array.from(currentSekolahMap.values()).filter((s) => sekolahSelectionState.selectedIds.has(String(s.id)));
+  if (!selected.length) {
+    moduleToast('Sekolah', 'Pilih minimal satu sekolah untuk diekspor', 'warning');
+    return;
+  }
+  const headers = ['id', 'nama', 'npsn', 'tipe', 'kepala_sekolah', 'nip_kepala_sekolah', 'jumlah_guru', 'alamat', 'is_sekretariat', 'is_sekolah_penggerak'];
+  const csv = [
+    headers.join(','),
+    ...selected.map((row) => headers.map((h) => sanitizeCsvCell(row[h] ?? '')).join(','))
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `sekolah-terpilih-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  moduleToast('Sekolah', `${selected.length} sekolah berhasil diekspor ke CSV`, 'success');
+};
 
 function updateSekolahSelectionUI() {
   const toolbar = document.getElementById('sekolah-selection-toolbar');
@@ -112,6 +183,7 @@ window.toggleSekolahRowSelection = function (id, checked) {
   if (checked) sekolahSelectionState.selectedIds.add(String(id));
   else sekolahSelectionState.selectedIds.delete(String(id));
   updateSekolahSelectionUI();
+  window.applyAdminModeUI?.();
 }
 
 window.toggleAllSekolahRows = function (checked) {
@@ -123,6 +195,7 @@ window.toggleAllSekolahRows = function (checked) {
     if (checked && id) sekolahSelectionState.selectedIds.add(String(id));
   });
   updateSekolahSelectionUI();
+  window.applyAdminModeUI?.();
 }
 
 window.showAddSekolahModal = function () {
@@ -185,8 +258,9 @@ window.editSekolah = function (sekolah) {
   const preview = document.getElementById('kop-surat-preview');
   const img = document.getElementById('kop-surat-img');
   if (preview && img) {
-    if (sekolah.kop_surat_url) {
-      img.src = sekolah.kop_surat_url;
+    const safeKop = sanitizeSafeUrl(sekolah.kop_surat_url);
+    if (safeKop) {
+      img.src = safeKop;
       preview.classList.remove('hidden');
     } else {
       img.src = '';
@@ -207,42 +281,16 @@ window.saveSekolah = async function (e) {
   const restoreBtn = setBusyButton(submitBtn, true, id ? 'Memperbarui...' : 'Menyimpan...');
 
   try {
-    // Handle kop surat - compress and convert to base64 data URL
+    // Check selected kop surat file (prefer R2 upload via POST /api/sekolah/:id/kop-surat)
     let kopUrl = getFormFieldValue(form, 'kop_surat_url') || null;
     const fileInput = form.querySelector('input[name="kop_surat_file"]');
-    if (fileInput && fileInput.files && fileInput.files.length > 0) {
-      try {
-        const file = fileInput.files[0];
-        if (file.size > 5 * 1024 * 1024) {
-          moduleToast('Sekolah', 'Ukuran file kop surat maksimal 5MB', 'warning');
-        } else {
-          // Compress image using canvas
-          kopUrl = await new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => {
-              const canvas = document.createElement('canvas');
-              const MAX_WIDTH = 800;
-              let w = img.width, h = img.height;
-              if (w > MAX_WIDTH) { h = Math.round(h * MAX_WIDTH / w); w = MAX_WIDTH; }
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(img, 0, 0, w, h);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-              console.log('[KOP SURAT] Compressed:', Math.round(dataUrl.length / 1024), 'KB');
-              resolve(dataUrl);
-            };
-            img.onerror = reject;
-            img.src = URL.createObjectURL(file);
-          });
-        }
-      } catch (err) {
-        console.error('[KOP SURAT] Compression failed:', err);
-        moduleToast('Sekolah', 'Gagal memproses gambar kop surat', 'warning');
-      }
+    const selectedKopFile = (fileInput && fileInput.files && fileInput.files.length > 0) ? fileInput.files[0] : null;
+    if (selectedKopFile && selectedKopFile.size > 2 * 1024 * 1024) {
+      moduleToast('Sekolah', 'Ukuran file kop surat maksimal 2MB', 'warning');
+      restoreBtn();
+      return;
     }
 
-    // Collect data
     const data = {
       nama: getFormFieldValue(form, 'nama'),
       alamat: getFormFieldValue(form, 'alamat'),
@@ -256,13 +304,60 @@ window.saveSekolah = async function (e) {
       kop_surat_url: kopUrl
     };
 
+    let targetId = id;
     if (id) {
       await api(`/sekolah/${id}`, { method: 'PUT', body: data });
-      moduleToast('Sekolah', 'Data sekolah berhasil diperbarui', 'success');
     } else {
-      await api('/sekolah', { method: 'POST', body: data });
-      moduleToast('Sekolah', 'Data sekolah berhasil ditambahkan', 'success');
+      const created = await api('/sekolah', { method: 'POST', body: data });
+      targetId = created?.data?.id;
+      if (targetId && form.id_sekolah) form.id_sekolah.value = String(targetId);
     }
+
+    if (selectedKopFile && targetId) {
+      const fd = new FormData();
+      fd.append('kop_surat', selectedKopFile);
+      let needFallback = false;
+      try {
+        const upRes = await apiFetch(`/api/sekolah/${targetId}/kop-surat`, { method: 'POST', body: fd });
+        const upJson = await upRes.json().catch(() => ({}));
+        if (!upRes.ok || !upJson.success) {
+          if (upRes.status === 503) needFallback = true;
+          else throw new Error(upJson?.error?.message || upJson?.message || 'Gagal mengunggah kop surat');
+        }
+      } catch (upErr) {
+        if (upErr?.status === 503) {
+          needFallback = true;
+        } else {
+          throw upErr;
+        }
+      }
+      if (needFallback) {
+        // Local dev fallback when R2 bucket is unconfigured: compress to JPEG data URL
+        const fallbackDataUrl = await new Promise((resolve, reject) => {
+          const objUrl = URL.createObjectURL(selectedKopFile);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              const MAX_WIDTH = 800;
+              let w = img.width, h = img.height;
+              if (w > MAX_WIDTH) { h = Math.round(h * MAX_WIDTH / w); w = MAX_WIDTH; }
+              canvas.width = w;
+              canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.75));
+            } finally {
+              URL.revokeObjectURL(objUrl);
+            }
+          };
+          img.onerror = (err) => { URL.revokeObjectURL(objUrl); reject(err); };
+          img.src = objUrl;
+        });
+        await api(`/sekolah/${targetId}`, { method: 'PUT', body: { ...data, kop_surat_url: fallbackDataUrl } });
+      }
+    }
+
+    moduleToast('Sekolah', id ? 'Data sekolah berhasil diperbarui' : 'Data sekolah berhasil ditambahkan', 'success');
     const modal = document.getElementById('sekolah-modal');
     if (modal) modal.classList.add('hidden');
     closeAdminModal('sekolah-modal');
@@ -303,10 +398,10 @@ window.deleteSekolahById = function (id) {
 };
 
 window.deleteSekolah = async function (id, nama = '') {
-  if (!confirm('Hapus sekolah ini?')) return;
+  if (!await confirm(`Hapus data sekolah "${nama || '#' + id}"? Sekolah yang masih memiliki guru aktif tidak dapat dihapus.`)) return;
 
   showUndoActionBar(
-    `Penghapusan sekolah ${nama || ''} dijadwalkan(5 detik).`,
+    `Penghapusan sekolah ${nama || ''} dijadwalkan (5 detik).`,
     async () => {
       try {
         await api(`/sekolah/${id}`, { method: 'DELETE' });

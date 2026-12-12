@@ -4,6 +4,8 @@ export function formatDate(dateStr: string | Date | null | undefined): string;
 export function formatDateTime(dateStr: string | Date | null | undefined): string;
 export function formatRelativeTime(dateStr: string | Date | null | undefined): string;
 export function escapeHtml(value: unknown): string;
+export function sanitizeCsvCell(value: unknown): string;
+export function sanitizeSafeUrl(url: unknown): string;
 export function nl2br(value: string): string;
 export function truncate(value: string, length?: number): string;
 export function debounce<T extends (...args: never[]) => unknown>(func: T, wait?: number): (...args: Parameters<T>) => void;

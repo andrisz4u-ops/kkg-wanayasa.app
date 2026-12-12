@@ -2,6 +2,7 @@
 // Uses double-submit cookie pattern
 
 import { generateCSRFToken, getCookie } from './auth';
+import { secureCompare } from './crypto';
 
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
@@ -76,7 +77,7 @@ export function csrfMiddleware() {
             }, 403);
         }
 
-        if (cookieToken !== headerToken) {
+        if (!secureCompare(cookieToken, headerToken)) {
             return c.json({
                 success: false,
                 error: {

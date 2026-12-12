@@ -17,7 +17,9 @@ import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { validate, createUserAdminSchema, updateUserAdminSchema, resetPasswordSchema, updateSettingsSchema, listUsersQuerySchema, auditLogsQuerySchema, bulkApproveSchema, cleanupLogsSchema, createAiProviderSchema, updateAiProviderSchema } from '../lib/validation';
 import { AIService, parseKeyPool } from '../services/ai';
 import { requireAIAdmission } from '../lib/ai-admission';
-import { cpData, cpElementsData, seedDefaultCPToDatabase } from '../lib/cp-data';
+import { validateOutboundAiUrl, isSafeLogoOrKopUrl } from '../lib/url-safety';
+import { validateUpload } from '../lib/file-ownership';
+import { cpData, cpElementsData, seedDefaultCPToDatabase, CP_DUPLICATE_ALIAS_KEYS } from '../lib/cp-data';
 
 import type { DashboardStats } from '../types';
 import type { AppBindings, AppVariables } from '../types/env';
@@ -95,7 +97,7 @@ admin.get('/dashboard', async (c) => {
 
     const [
       guru, surat, proker, kegiatan, materi, pengumuman, threads,
-      newUsersThisMonth, activeUsersToday, userGrowth, topUsers
+      newUsersInPeriod, activeUsersToday, errorLogs24h, userGrowth, topUsers
     ] = await Promise.all([
       // Basic counts
       c.env.DB.prepare('SELECT COUNT(*) as cnt FROM users WHERE is_active = 1 OR is_active IS NULL').first(),
@@ -106,17 +108,24 @@ admin.get('/dashboard', async (c) => {
       c.env.DB.prepare('SELECT COUNT(*) as cnt FROM pengumuman').first(),
       c.env.DB.prepare('SELECT COUNT(*) as cnt FROM forum_threads').first(),
 
-      // Enhanced analytics
+      // Enhanced analytics aligned with selected periodDays
       c.env.DB.prepare(`
         SELECT COUNT(*) as cnt FROM users 
-        WHERE created_at >= date('now', '-30 days')
+        WHERE created_at >= datetime('now', '-${periodDays} days')
         AND (is_active = 1 OR is_active IS NULL)
       `).first(),
 
       c.env.DB.prepare(`
         SELECT COUNT(DISTINCT user_id) as cnt FROM audit_logs 
-        WHERE DATE(created_at, '+7 hours') = DATE('now', '+7 hours')
+        WHERE created_at >= datetime('now', '-24 hours')
+        AND DATE(created_at, '+7 hours') = DATE('now', '+7 hours')
         AND action = 'USER_LOGIN'
+      `).first(),
+
+      c.env.DB.prepare(`
+        SELECT COUNT(*) as cnt FROM audit_logs
+        WHERE created_at >= datetime('now', '-24 hours')
+        AND (action LIKE '%ERROR%' OR action LIKE '%FAIL%')
       `).first(),
 
       c.env.DB.prepare(`
@@ -132,7 +141,7 @@ admin.get('/dashboard', async (c) => {
         SELECT u.nama, COUNT(a.id) as activity_count
         FROM users u
         LEFT JOIN audit_logs a ON u.id = a.user_id
-        WHERE a.created_at >= date('now', '-30 days')
+        WHERE a.created_at >= datetime('now', '-${periodDays} days')
         GROUP BY u.id
         ORDER BY activity_count DESC
         LIMIT 5
@@ -148,8 +157,9 @@ admin.get('/dashboard', async (c) => {
       total_pengumuman: pengumuman?.cnt || 0,
       total_threads: threads?.cnt || 0,
       analytics: {
-        new_users_this_month: newUsersThisMonth?.cnt || 0,
+        new_users_this_month: newUsersInPeriod?.cnt || 0,
         active_users_today: activeUsersToday?.cnt || 0,
+        error_logs_24h: errorLogs24h?.cnt || 0,
         user_growth: userGrowth.results || [],
         top_active_users: topUsers.results || [],
         period_days: periodDays
@@ -163,135 +173,111 @@ admin.get('/dashboard', async (c) => {
   }
 });
 
-// GET /api/admin/analytics/schools — Leaderboard & monthly analytics per school
+function formatSqliteUtc(ms: number): string {
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+}
+
+function getWibMonthUtcBounds(monthStr: string): [string, string] | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(monthStr);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return null;
+  const wibOffsetMs = 7 * 3600 * 1000;
+  const startUtc = Date.UTC(year, monthIdx, 1, 0, 0, 0) - wibOffsetMs;
+  const endUtc = Date.UTC(year, monthIdx + 1, 1, 0, 0, 0) - wibOffsetMs;
+  return [formatSqliteUtc(startUtc), formatSqliteUtc(endUtc)];
+}
+
+// GET /api/admin/analytics/schools — Leaderboard & monthly analytics per school (SARGable WIB range + parallel D1 queries)
 admin.get('/analytics/schools', async (c) => {
   try {
-    const requestedMonth = c.req.query('month') || new Date().toISOString().substring(0, 7); // e.g. "2026-08"
+    const currentMonthStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().substring(0, 7);
+    const requestedMonth = c.req.query('month') || currentMonthStr;
+    const monthBounds = requestedMonth === 'all' ? null : getWibMonthUtcBounds(requestedMonth);
+    if (requestedMonth !== 'all' && !monthBounds) {
+      return Errors.validation(c, 'Format bulan tidak valid (gunakan YYYY-MM atau all)');
+    }
 
-    // 1. Get all registered schools
-    const schoolsRes = await c.env.DB.prepare(
-      'SELECT id, nama, npsn, tipe, is_sekretariat, is_sekolah_penggerak FROM sekolah ORDER BY nama ASC'
-    ).all();
+    const sectionDedupePredicate = `NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')`;
+    const rangePredicate = monthBounds ? 'created_at >= ? AND created_at < ? AND ' : '';
+    const rangeBind = monthBounds ? [monthBounds[0], monthBounds[1]] : [];
+
+    const buildStatsSql = (withQuality: boolean) => `
+      SELECT
+        TRIM(sekolah) as sekolah,
+        COUNT(*) as total_all,
+        SUM(CASE WHEN feature_type = 'RPP' THEN 1 ELSE 0 END) as total_rpp,
+        SUM(CASE WHEN feature_type = 'ASESMEN' THEN 1 ELSE 0 END) as total_asesmen,
+        SUM(CASE WHEN feature_type = 'SLIDE' THEN 1 ELSE 0 END) as total_slide,
+        SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
+        ${withQuality ? "SUM(CASE WHEN classification_quality = 'legacy_uncertain' THEN 1 ELSE 0 END)" : '0'} as total_legacy_uncertain
+      FROM ai_generation_logs
+      WHERE ${rangePredicate}${sectionDedupePredicate}
+      GROUP BY LOWER(TRIM(sekolah))
+    `;
+
+    const topTeacherSql = `
+      SELECT
+        TRIM(sekolah) as sekolah,
+        MAX(user_nama) as user_nama,
+        COUNT(*) as gen_count
+      FROM ai_generation_logs
+      WHERE ${rangePredicate}${sectionDedupePredicate}
+      GROUP BY LOWER(TRIM(sekolah)), COALESCE(CAST(user_id AS TEXT), LOWER(TRIM(user_nama)))
+      ORDER BY LOWER(TRIM(sekolah)), gen_count DESC
+    `;
+
+    const runStats = async () => {
+      try {
+        const stmt = c.env.DB.prepare(buildStatsSql(true));
+        return rangeBind.length ? await stmt.bind(...rangeBind).all() : await stmt.all();
+      } catch (err: any) {
+        if (String(err?.message || err).includes('classification_quality')) {
+          const stmt = c.env.DB.prepare(buildStatsSql(false));
+          return rangeBind.length ? await stmt.bind(...rangeBind).all() : await stmt.all();
+        }
+        throw err;
+      }
+    };
+
+    const [schoolsRes, monthsRes, statsRes, teachersRes] = await Promise.all([
+      c.env.DB.prepare('SELECT id, nama, npsn, tipe, is_sekretariat, is_sekolah_penggerak FROM sekolah ORDER BY nama ASC').all(),
+      c.env.DB.prepare("SELECT DISTINCT strftime('%Y-%m', created_at, '+7 hours') as month FROM ai_generation_logs ORDER BY month DESC").all(),
+      runStats(),
+      (rangeBind.length ? c.env.DB.prepare(topTeacherSql).bind(...rangeBind).all() : c.env.DB.prepare(topTeacherSql).all()),
+    ]);
+
     const allSchools = schoolsRes.results || [];
-
-    // 2. Get distinct available months in logs for filter dropdown
-    const monthsRes = await c.env.DB.prepare(
-      "SELECT DISTINCT strftime('%Y-%m', created_at) as month FROM ai_generation_logs ORDER BY month DESC"
-    ).all();
     const availableMonths: string[] = (monthsRes.results || []).map((r: any) => r.month).filter(Boolean);
-    const currentMonthStr = new Date().toISOString().substring(0, 7);
     if (!availableMonths.includes(currentMonthStr)) {
       availableMonths.unshift(currentMonthStr);
     }
 
-    // 3. Aggregate generation counts per school for the selected month (or 'all')
-    // Exclude non-first granular sections (bab2/bab3/bab4_5) so 1 multi-section Program Sekolah counts as 1 document
-    const sectionDedupePredicate = `NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')`;
-    const statsQuery = requestedMonth === 'all'
-      ? `SELECT 
-           sekolah,
-           COUNT(*) as total_all,
-           SUM(CASE WHEN feature_type = 'RPP' THEN 1 ELSE 0 END) as total_rpp,
-           SUM(CASE WHEN feature_type = 'ASESMEN' THEN 1 ELSE 0 END) as total_asesmen,
-           SUM(CASE WHEN feature_type = 'SLIDE' THEN 1 ELSE 0 END) as total_slide,
-           SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
-           SUM(CASE WHEN classification_quality = 'legacy_uncertain' THEN 1 ELSE 0 END) as total_legacy_uncertain
-         FROM ai_generation_logs
-         WHERE ${sectionDedupePredicate}
-         GROUP BY sekolah`
-      : `SELECT 
-           sekolah,
-           COUNT(*) as total_all,
-           SUM(CASE WHEN feature_type = 'RPP' THEN 1 ELSE 0 END) as total_rpp,
-           SUM(CASE WHEN feature_type = 'ASESMEN' THEN 1 ELSE 0 END) as total_asesmen,
-           SUM(CASE WHEN feature_type = 'SLIDE' THEN 1 ELSE 0 END) as total_slide,
-           SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
-           SUM(CASE WHEN classification_quality = 'legacy_uncertain' THEN 1 ELSE 0 END) as total_legacy_uncertain
-         FROM ai_generation_logs
-         WHERE strftime('%Y-%m', created_at) = ?
-           AND ${sectionDedupePredicate}
-         GROUP BY sekolah`;
-
-    let statsRes: any;
-    try {
-      statsRes = requestedMonth === 'all'
-        ? await c.env.DB.prepare(statsQuery).all()
-        : await c.env.DB.prepare(statsQuery).bind(requestedMonth).all();
-    } catch (err: any) {
-      if (String(err?.message || err).includes('classification_quality')) {
-        const fallbackQuery = requestedMonth === 'all'
-          ? `SELECT 
-               sekolah,
-               COUNT(*) as total_all,
-               SUM(CASE WHEN feature_type = 'RPP' THEN 1 ELSE 0 END) as total_rpp,
-               SUM(CASE WHEN feature_type = 'ASESMEN' THEN 1 ELSE 0 END) as total_asesmen,
-               SUM(CASE WHEN feature_type = 'SLIDE' THEN 1 ELSE 0 END) as total_slide,
-               SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
-               0 as total_legacy_uncertain
-             FROM ai_generation_logs
-             WHERE ${sectionDedupePredicate}
-             GROUP BY sekolah`
-          : `SELECT 
-               sekolah,
-               COUNT(*) as total_all,
-               SUM(CASE WHEN feature_type = 'RPP' THEN 1 ELSE 0 END) as total_rpp,
-               SUM(CASE WHEN feature_type = 'ASESMEN' THEN 1 ELSE 0 END) as total_asesmen,
-               SUM(CASE WHEN feature_type = 'SLIDE' THEN 1 ELSE 0 END) as total_slide,
-               SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
-               0 as total_legacy_uncertain
-             FROM ai_generation_logs
-             WHERE strftime('%Y-%m', created_at) = ?
-               AND ${sectionDedupePredicate}
-             GROUP BY sekolah`;
-        statsRes = requestedMonth === 'all'
-          ? await c.env.DB.prepare(fallbackQuery).all()
-          : await c.env.DB.prepare(fallbackQuery).bind(requestedMonth).all();
-      } else {
-        throw err;
-      }
-    }
+    const normKey = (name: any) => String(name || '').trim().toLowerCase();
 
     const statsMap = new Map<string, any>();
     (statsRes.results || []).forEach((row: any) => {
-      statsMap.set(row.sekolah, row);
+      const k = normKey(row.sekolah);
+      if (k) statsMap.set(k, row);
     });
-
-    // 4. Find the most active teacher per school in this period
-    const topTeacherQuery = requestedMonth === 'all'
-      ? `SELECT sekolah, user_nama, COUNT(*) as gen_count 
-         FROM ai_generation_logs 
-         WHERE ${sectionDedupePredicate}
-         GROUP BY sekolah, user_nama 
-         ORDER BY sekolah, gen_count DESC`
-      : `SELECT sekolah, user_nama, COUNT(*) as gen_count 
-         FROM ai_generation_logs 
-         WHERE strftime('%Y-%m', created_at) = ? 
-           AND ${sectionDedupePredicate}
-         GROUP BY sekolah, user_nama 
-         ORDER BY sekolah, gen_count DESC`;
-
-    const teachersRes = requestedMonth === 'all'
-      ? await c.env.DB.prepare(topTeacherQuery).all()
-      : await c.env.DB.prepare(topTeacherQuery).bind(requestedMonth).all();
 
     const topTeacherMap = new Map<string, { nama: string; count: number }>();
     (teachersRes.results || []).forEach((row: any) => {
-      if (!topTeacherMap.has(row.sekolah)) {
-        topTeacherMap.set(row.sekolah, { nama: row.user_nama, count: row.gen_count });
+      const k = normKey(row.sekolah);
+      if (k && !topTeacherMap.has(k)) {
+        topTeacherMap.set(k, { nama: row.user_nama, count: Number(row.gen_count) || 0 });
       }
     });
 
-    // 5. Build unified leaderboard (including schools with 0 generations)
+    const matchedKeys = new Set<string>();
     const schoolLeaderboard = allSchools.map((sch: any) => {
-      const stats = statsMap.get(sch.nama) || {
-        total_all: 0,
-        total_rpp: 0,
-        total_asesmen: 0,
-        total_slide: 0,
-        total_other: 0,
-        total_legacy_uncertain: 0
+      const k = normKey(sch.nama);
+      matchedKeys.add(k);
+      const stats = statsMap.get(k) || {
+        total_all: 0, total_rpp: 0, total_asesmen: 0, total_slide: 0, total_other: 0, total_legacy_uncertain: 0
       };
-      const topTeacher = topTeacherMap.get(sch.nama) || null;
+      const topTeacher = topTeacherMap.get(k) || null;
 
       return {
         id: sch.id,
@@ -310,10 +296,11 @@ admin.get('/analytics/schools', async (c) => {
       };
     });
 
-    // Also include any unknown schools from logs that aren't in \`sekolah\` table
     (statsRes.results || []).forEach((row: any) => {
-      if (!schoolLeaderboard.some(s => s.nama === row.sekolah)) {
-        const topTeacher = topTeacherMap.get(row.sekolah) || null;
+      const k = normKey(row.sekolah);
+      if (k && !matchedKeys.has(k)) {
+        matchedKeys.add(k);
+        const topTeacher = topTeacherMap.get(k) || null;
         schoolLeaderboard.push({
           id: 0,
           nama: row.sekolah,
@@ -370,7 +357,7 @@ admin.get('/analytics/schools', async (c) => {
     });
   } catch (e: any) {
     console.error('Get school analytics error:', e);
-    return Errors.internal(c, e.message);
+    return Errors.internal(c);
   }
 });
 
@@ -402,47 +389,23 @@ admin.get('/settings', requireStrictAdmin, async (c) => {
       settings[row.key] = row.value;
     });
 
-    // Mask API key for security
-    if (settings.mistral_api_key) {
-      const key = settings.mistral_api_key;
-      settings.mistral_api_key = key.length > 8
-        ? key.substring(0, 4) + '****' + key.substring(key.length - 4)
-        : '****';
-    }
-
-    if (settings.z_ai_api_key) {
-      const key = settings.z_ai_api_key;
-      settings.z_ai_api_key = key.length > 8
-        ? key.substring(0, 4) + '****' + key.substring(key.length - 4)
-        : '****';
-    }
-
-    if (settings.gemini_api_key) {
-      const key = settings.gemini_api_key;
-      settings.gemini_api_key = key.length > 8
-        ? key.substring(0, 4) + '****' + key.substring(key.length - 4)
-        : '****';
-    }
-
-    if (settings.bedrock_api_key) {
-      const key = settings.bedrock_api_key;
-      settings.bedrock_api_key = key.length > 8
-        ? key.substring(0, 4) + '****' + key.substring(key.length - 4)
-        : '****';
-    }
-
-    if (settings.vertex_api_key) {
-      const key = settings.vertex_api_key;
-      settings.vertex_api_key = key.length > 8
-        ? key.substring(0, 4) + '****' + key.substring(key.length - 4)
-        : '****';
-    }
-
-    if (settings.vultr_api_key) {
-      const key = settings.vultr_api_key;
-      settings.vultr_api_key = key.length > 8
-        ? key.substring(0, 4) + '****' + key.substring(key.length - 4)
-        : '****';
+    // Decrypt (if encrypted) then mask legacy API keys for display security
+    const secretSettingKeys = ['mistral_api_key', 'z_ai_api_key', 'gemini_api_key', 'bedrock_api_key', 'vertex_api_key', 'vultr_api_key'];
+    for (const sk of secretSettingKeys) {
+      if (settings[sk]) {
+        let plain = String(settings[sk]);
+        if (isEncrypted(plain)) {
+          try {
+            plain = await decrypt(plain, c.env);
+          } catch {
+            settings[sk] = '****';
+            continue;
+          }
+        }
+        settings[sk] = plain.length > 8
+          ? plain.substring(0, 4) + '****' + plain.substring(plain.length - 4)
+          : '****';
+      }
     }
 
     return successResponse(c, { ...settings, ...await getOrganizationSettings(c.env.DB) });
@@ -472,6 +435,10 @@ admin.put('/settings', requireStrictAdmin, writeRateLimit, async (c) => {
     }
 
     const validatedData = validation.data;
+
+    if (!isSafeLogoOrKopUrl(validatedData.logo_url) || !isSafeLogoOrKopUrl(validatedData.kop_surat_url)) {
+      return Errors.validation(c, 'URL logo atau kop surat tidak valid');
+    }
 
     // All updatable settings
     const allowedKeys = [
@@ -503,34 +470,23 @@ admin.put('/settings', requireStrictAdmin, writeRateLimit, async (c) => {
       updates.push({ key: 'region_profile', value: inferredRegion });
     }
 
-    // Handle API key separately (only if not masked)
-    if (validatedData.mistral_api_key && !validatedData.mistral_api_key.includes('****')) {
-      updates.push({ key: 'mistral_api_key', value: validatedData.mistral_api_key });
-    }
-
-    if (validatedData.z_ai_api_key && !validatedData.z_ai_api_key.includes('****')) {
-      updates.push({ key: 'z_ai_api_key', value: validatedData.z_ai_api_key });
-    }
-
-    if (validatedData.gemini_api_key && !validatedData.gemini_api_key.includes('****')) {
-      updates.push({ key: 'gemini_api_key', value: validatedData.gemini_api_key });
-    }
-
-    if (validatedData.bedrock_api_key && !validatedData.bedrock_api_key.includes('****')) {
-      updates.push({ key: 'bedrock_api_key', value: validatedData.bedrock_api_key });
-    }
-
-    if (validatedData.vertex_api_key && !validatedData.vertex_api_key.includes('****')) {
-      updates.push({ key: 'vertex_api_key', value: validatedData.vertex_api_key });
+    // Handle legacy API keys separately (encrypt at rest with AES-GCM; ignore masked placeholders)
+    const legacyApiKeyFields = ['mistral_api_key', 'z_ai_api_key', 'gemini_api_key', 'bedrock_api_key', 'vertex_api_key', 'vultr_api_key'] as const;
+    for (const k of legacyApiKeyFields) {
+      const val = validatedData[k];
+      if (val && !val.includes('****')) {
+        const encryptedVal = isEncrypted(val) ? val : await encrypt(val, c.env);
+        updates.push({ key: k, value: encryptedVal });
+      }
     }
 
     if (validatedData.vertex_project_id) {
       updates.push({ key: 'vertex_project_id', value: validatedData.vertex_project_id });
     }
 
-    if (validatedData.vultr_api_key && !validatedData.vultr_api_key.includes('****')) {
-      updates.push({ key: 'vultr_api_key', value: validatedData.vultr_api_key });
-    }
+    const oldLogoRow: any = (validatedData.logo_url === '')
+      ? await c.env.DB.prepare("SELECT value FROM settings WHERE key = 'logo_url'").first().catch(() => null)
+      : null;
 
     const statements = updates.map(({ key, value }) => c.env.DB.prepare(`
         INSERT INTO settings (key, value, updated_at) 
@@ -547,15 +503,26 @@ admin.put('/settings', requireStrictAdmin, writeRateLimit, async (c) => {
       user_agent: c.req.header('User-Agent')
     })]);
 
+    // Clean up orphaned R2 logo object when logo_url is explicitly cleared
+    const prevLogoUrl = typeof oldLogoRow?.value === 'string' ? oldLogoRow.value.trim() : '';
+    if (c.env.STORAGE && prevLogoUrl) {
+      const r2Pub = String((c.env as any).R2_PUBLIC_URL || '').replace(/\/+$/, '');
+      const key = prevLogoUrl.startsWith('/api/files/logos/')
+        ? prevLogoUrl.slice('/api/files/'.length)
+        : (r2Pub && prevLogoUrl.startsWith(`${r2Pub}/logos/`) ? prevLogoUrl.slice(r2Pub.length + 1) : null);
+      if (key) await (c.env.STORAGE as R2Bucket).delete(key).catch(() => {});
+    }
+
     return successResponse(c, null, 'Pengaturan berhasil disimpan');
   } catch (e: any) {
+    if (e instanceof EncryptionError) return c.json({ success: false, error: { code: e.code, message: e.message } }, 503);
     console.error('Update settings error:', e);
     return Errors.internal(c);
   }
 });
 
-// Upload KKG Logo
-admin.post('/settings/logo', requireStrictAdmin, async (c) => {
+// Upload KKG Logo (with magic-bytes verification, rate limit, and orphan R2 cleanup)
+admin.post('/settings/logo', requireStrictAdmin, writeRateLimit, async (c) => {
   try {
     const currentUser: any = c.get('user');
     const contentType = c.req.header('Content-Type') || '';
@@ -577,51 +544,69 @@ admin.post('/settings/logo', requireStrictAdmin, async (c) => {
       return Errors.validation(c, 'File logo tidak valid');
     }
 
-    // Validate file type
+    // Validate MIME allowlist
     const allowedTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
+    const normalizedMime = String(file.type || '').toLowerCase().split(';')[0].trim();
+    if (!allowedTypes.includes(normalizedMime)) {
       return Errors.validation(c, 'Tipe file tidak didukung. Gunakan PNG, JPEG, GIF, atau WebP');
     }
 
-    // Upload logo to Cloudflare R2.
-    const { uploadFile } = await import('../lib/storage');
-    // Using explicit cast to any for env to satisfy StorageBindings check inside uploadFile if needed, 
-    // or better, validate env first. But uploadFile does check env.
-
     // Logos are limited to 2 MB.
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size <= 0 || file.size > 2 * 1024 * 1024) {
       return Errors.validation(c, 'Ukuran file maksimal 2MB');
     }
 
-    const result = await uploadFile(c.env as any, file, 'logos');
+    // Verify magic bytes & extension match declared MIME
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const uploadErr = validateUpload(file, bytes);
+    if (uploadErr) {
+      return Errors.validation(c, uploadErr);
+    }
+
+    const oldRow: any = await c.env.DB.prepare("SELECT value FROM settings WHERE key = 'logo_url'").first().catch(() => null);
+    const oldLogoUrl = typeof oldRow?.value === 'string' ? oldRow.value : '';
+
+    // Upload logo to Cloudflare R2
+    const { uploadFile } = await import('../lib/storage');
+    const verifiedFile = new File([bytes], file.name, { type: normalizedMime });
+    const result = await uploadFile(c.env as any, verifiedFile, 'logos');
 
     if (result.error) {
       console.error('R2 upload error:', result.error);
-      return Errors.internal(c, 'Gagal mengupload logo ke R2: ' + result.error);
+      return Errors.internal(c, 'Gagal mengupload logo ke penyimpanan');
     }
 
     const logoUrl = result.url;
 
-    await c.env.DB.prepare(`
+    await c.env.DB.batch([
+      c.env.DB.prepare(`
         INSERT INTO settings (key, value, updated_at) 
         VALUES ('logo_url', ?, datetime('now'))
         ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = datetime('now')
-    `).bind(logoUrl, logoUrl).run();
+      `).bind(logoUrl, logoUrl),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'SETTINGS_UPDATE',
+        details: { action: 'upload_logo', file_name: file.name, storage: 'r2' },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
-    // Audit log
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser.id,
-      action: 'SETTINGS_UPDATE',
-      details: { action: 'upload_logo', file_name: file.name, storage: 'r2' },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent')
-    });
+    // Best-effort cleanup of replaced R2 logo object (supports both /api/files/ and R2_PUBLIC_URL)
+    if (c.env.STORAGE && oldLogoUrl && oldLogoUrl !== logoUrl) {
+      const r2Pub = String((c.env as any).R2_PUBLIC_URL || '').replace(/\/+$/, '');
+      const oldKey = oldLogoUrl.startsWith('/api/files/logos/')
+        ? oldLogoUrl.slice('/api/files/'.length)
+        : (r2Pub && oldLogoUrl.startsWith(`${r2Pub}/logos/`) ? oldLogoUrl.slice(r2Pub.length + 1) : null);
+      if (oldKey) await (c.env.STORAGE as R2Bucket).delete(oldKey).catch(() => {});
+    }
 
     return successResponse(c, { logo_url: logoUrl }, 'Logo berhasil diupload');
 
   } catch (e: any) {
     console.error('Upload logo error:', e);
-    return Errors.internal(c, 'Gagal mengupload logo: ' + e.message);
+    return Errors.internal(c, 'Gagal mengupload logo');
   }
 });
 
@@ -645,6 +630,9 @@ admin.post('/users', requireStrictAdmin, userCreateRateLimit, async (c) => {
     }
 
     const { nama, email, password, role, sekolah, nip } = validation.data;
+    if (role === 'super_admin' && currentUser.role !== 'super_admin') {
+      return Errors.forbidden(c, 'Hanya super admin yang dapat membuat akun super admin');
+    }
     const dbRole = ['admin', 'operator', 'super_admin'].includes(role) ? 'admin' : 'user';
 
     // Check if email exists
@@ -655,9 +643,17 @@ admin.post('/users', requireStrictAdmin, userCreateRateLimit, async (c) => {
 
     const passwordHash = await hashPassword(password);
 
+    let sekolahId: number | null = null;
+    if (sekolah && sekolah.trim()) {
+      const matchedSchool: any = await c.env.DB.prepare(
+        'SELECT id FROM sekolah WHERE LOWER(TRIM(nama)) = LOWER(TRIM(?)) LIMIT 1'
+      ).bind(sekolah.trim()).first().catch(() => null);
+      if (matchedSchool?.id) sekolahId = Number(matchedSchool.id);
+    }
+
     const mutation = c.env.DB.prepare(`
-      INSERT INTO users (nama, email, password_hash, role, role_label, sekolah, nip, is_approved, approved_at, approved_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), ?)
+      INSERT INTO users (nama, email, password_hash, role, role_label, sekolah, sekolah_id, nip, is_approved, approved_at, approved_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), ?)
     `).bind(
       nama,
       email.toLowerCase(),
@@ -665,6 +661,7 @@ admin.post('/users', requireStrictAdmin, userCreateRateLimit, async (c) => {
       dbRole,
       role,
       sekolah || null,
+      sekolahId,
       nip || null,
       currentUser.id
     );
@@ -715,6 +712,12 @@ admin.get('/users', async (c) => {
     // Build query dynamically
     let whereClause = '(is_active = 1 OR is_active IS NULL)';
     const params: any[] = [];
+    const statusFilter = c.req.query('status');
+    if (statusFilter === 'approved') {
+      whereClause += ' AND is_approved = 1';
+    } else if (statusFilter === 'pending') {
+      whereClause += ' AND (is_approved = 0 OR is_approved IS NULL)';
+    }
 
     if (search) {
       whereClause += ` AND (nama LIKE ? OR email LIKE ? OR nip LIKE ? OR sekolah LIKE ?)`;
@@ -742,7 +745,7 @@ admin.get('/users', async (c) => {
     let results: any;
     try {
       const usersQuery = `
-        SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, mata_pelajaran, no_hp, created_at, last_login_at
+        SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
         FROM users
         WHERE ${whereClause}
         ORDER BY nama ASC
@@ -754,7 +757,7 @@ admin.get('/users', async (c) => {
       try {
         await c.env.DB.prepare("ALTER TABLE users ADD COLUMN last_login_at DATETIME").run();
         const retryQuery = `
-          SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, mata_pelajaran, no_hp, created_at, last_login_at
+          SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
           FROM users
           WHERE ${whereClause}
           ORDER BY nama ASC
@@ -764,7 +767,7 @@ admin.get('/users', async (c) => {
       } catch {
         // Fallback without last_login_at
         const fallbackQuery = `
-          SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, mata_pelajaran, no_hp, created_at, NULL as last_login_at
+          SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, NULL as last_login_at
           FROM users
           WHERE ${whereClause}
           ORDER BY nama ASC
@@ -787,7 +790,7 @@ admin.get('/users', async (c) => {
     });
   } catch (e: any) {
     console.error('Get users error:', e);
-    return Errors.internal(c, e.message);
+    return Errors.internal(c);
   }
 });
 
@@ -829,11 +832,15 @@ admin.put('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
       return Errors.notFound(c, 'User');
     }
 
-    // Prevent demoting last admin
+    // Prevent privilege escalation or modifying super_admin by non-super_admin
     const currentEffectiveRole = user.role_label || user.role;
-    if (currentEffectiveRole === 'admin' && role && role !== 'admin') {
+    if ((currentEffectiveRole === 'super_admin' || role === 'super_admin') && currentUser.role !== 'super_admin') {
+      return Errors.forbidden(c, 'Hanya super admin yang dapat mengelola role super admin');
+    }
+    // Prevent demoting last active admin/super_admin
+    if ((currentEffectiveRole === 'admin' || currentEffectiveRole === 'super_admin') && role && role !== 'admin' && role !== 'super_admin') {
       const adminCount: any = await c.env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label = 'admin') AND (is_active = 1 OR is_active IS NULL)"
+        "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label IN ('admin', 'super_admin')) AND (is_active = 1 OR is_active IS NULL)"
       ).first();
 
       if (adminCount.cnt <= 1) {
@@ -860,10 +867,10 @@ admin.put('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
       query += ', sekolah = ?';
       updates.push(sekolah || null);
 
-      // Also resolve and set sekolah_id FK
+      // Also resolve and set sekolah_id FK (case-insensitive)
       if (sekolah) {
         const matchedSchool: any = await c.env.DB.prepare(
-          'SELECT id FROM sekolah WHERE nama = ? LIMIT 1'
+          'SELECT id FROM sekolah WHERE LOWER(TRIM(nama)) = LOWER(TRIM(?)) LIMIT 1'
         ).bind(sekolah).first();
         query += ', sekolah_id = ?';
         updates.push(matchedSchool ? matchedSchool.id : null);
@@ -930,12 +937,18 @@ admin.post('/users/:id/reset-password', requireStrictAdmin, writeRateLimit, asyn
     const { new_password } = validation.data;
 
     // Check user exists
+    const currentUser: any = c.get('user');
     const user: any = await c.env.DB.prepare(
-      'SELECT id FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
+      'SELECT id, role, role_label FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
     ).bind(idNum).first();
 
     if (!user) {
       return Errors.notFound(c, 'User');
+    }
+
+    const targetRole = user.role_label || user.role;
+    if (targetRole === 'super_admin' && currentUser?.role !== 'super_admin') {
+      return Errors.forbidden(c, 'Hanya super admin yang dapat mereset password super admin');
     }
 
     // Hash and update password
@@ -954,7 +967,7 @@ admin.post('/users/:id/reset-password', requireStrictAdmin, writeRateLimit, asyn
 });
 
 // Delete user (with safeguards)
-admin.delete('/users/:id', requireStrictAdmin, async (c) => {
+admin.delete('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
   try {
     const id = c.req.param('id');
     const currentUser = c.get('user');
@@ -969,18 +982,23 @@ admin.delete('/users/:id', requireStrictAdmin, async (c) => {
     }
 
     const user: any = await c.env.DB.prepare(
-      'SELECT id, role, role_label FROM users WHERE id = ?'
+      'SELECT id, role, role_label FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
     ).bind(id).first();
 
     if (!user) {
       return Errors.notFound(c, 'User');
     }
 
-    // Prevent deleting last admin
+    // Prevent non-super_admin from deleting super_admin
     const effectiveRole = user.role_label || user.role;
-    if (effectiveRole === 'admin') {
+    if (effectiveRole === 'super_admin' && currentUser.role !== 'super_admin') {
+      return Errors.forbidden(c, 'Hanya super admin yang dapat menghapus akun super admin');
+    }
+
+    // Prevent deleting last active admin/super_admin
+    if (effectiveRole === 'admin' || effectiveRole === 'super_admin') {
       const adminCount: any = await c.env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label = 'admin')"
+        "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label IN ('admin', 'super_admin')) AND (is_active = 1 OR is_active IS NULL)"
       ).first();
 
       if (adminCount.cnt <= 1) {
@@ -988,17 +1006,22 @@ admin.delete('/users/:id', requireStrictAdmin, async (c) => {
       }
     }
 
-    await c.env.DB.batch([c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id), buildAuditStatement(c.env.DB, {
-      user_id: currentUser.id,
-      action: 'USER_DELETE',
-      entity_type: 'user',
-      entity_id: Number(id),
-      details: { deleted_user_id: id },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent')
-    })]);
+    // Soft-delete active user and immediately revoke all active sessions to preserve FK document history
+    await c.env.DB.batch([
+      c.env.DB.prepare("UPDATE users SET is_active = 0, updated_at = datetime('now') WHERE id = ?").bind(Number(id)),
+      c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(Number(id)),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'USER_DELETE',
+        entity_type: 'user',
+        entity_id: Number(id),
+        details: { deleted_user_id: Number(id), soft_delete: true },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
-    return successResponse(c, null, 'User berhasil dihapus');
+    return successResponse(c, null, 'User berhasil dinonaktifkan dan sesi dicabut');
   } catch (e: any) {
     console.error('Delete user error:', e);
     return Errors.internal(c);
@@ -1127,7 +1150,8 @@ admin.post('/logs/cleanup', requireStrictAdmin, bulkRateLimit, async (c) => {
     const currentUser: any = c.get('user');
     await createAuditLog(c.env.DB, {
       user_id: currentUser.id,
-      action: 'ADMIN_ACTION',
+      action: 'LOGS_CLEANUP',
+      entity_type: 'audit_logs',
       details: { action: 'cleanup_audit_logs', days_to_keep, deleted_count: deleted },
       ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
       user_agent: c.req.header('User-Agent')
@@ -1144,13 +1168,14 @@ admin.post('/logs/cleanup', requireStrictAdmin, bulkRateLimit, async (c) => {
 // User Approval System
 // ============================================
 
-// Get pending users
+// Get pending users (active accounts only)
 admin.get('/users/pending', async (c) => {
   try {
     const results = await c.env.DB.prepare(`
       SELECT id, nama, email, nip, sekolah, COALESCE(role_label, role) as role, created_at
       FROM users
-      WHERE is_approved = 0 OR is_approved IS NULL
+      WHERE (is_approved = 0 OR is_approved IS NULL)
+        AND (is_active = 1 OR is_active IS NULL)
       ORDER BY created_at DESC
     `).all();
 
@@ -1162,7 +1187,7 @@ admin.get('/users/pending', async (c) => {
 });
 
 // Approve user
-admin.post('/users/:id/approve', async (c) => {
+admin.post('/users/:id/approve', writeRateLimit, async (c) => {
   try {
     const id = c.req.param('id');
     const currentUser: any = c.get('user');
@@ -1171,9 +1196,9 @@ admin.post('/users/:id/approve', async (c) => {
       return Errors.validation(c, 'ID user tidak valid');
     }
 
-    // Check if user exists and is pending
+    // Check if active user exists and is pending
     const user: any = await c.env.DB.prepare(
-      'SELECT id, nama, email, is_approved FROM users WHERE id = ?'
+      'SELECT id, nama, email, is_approved FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
     ).bind(id).first();
 
     if (!user) {
@@ -1184,23 +1209,23 @@ admin.post('/users/:id/approve', async (c) => {
       return Errors.validation(c, 'User sudah disetujui sebelumnya');
     }
 
-    // Approve user
-    await c.env.DB.prepare(`
-      UPDATE users 
-      SET is_approved = 1, approved_at = datetime('now'), approved_by = ?
-      WHERE id = ?
-    `).bind(currentUser.id, id).run();
-
-    // Audit log
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser.id,
-      action: 'USER_APPROVE',
-      entity_type: 'users',
-      entity_id: Number(id),
-      details: { approved_user: user.nama, email: user.email },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent')
-    });
+    // Approve user and log atomically
+    await c.env.DB.batch([
+      c.env.DB.prepare(`
+        UPDATE users 
+        SET is_approved = 1, approved_at = datetime('now'), approved_by = ?
+        WHERE id = ?
+      `).bind(currentUser.id, Number(id)),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'USER_APPROVE',
+        entity_type: 'user',
+        entity_id: Number(id),
+        details: { approved_user: user.nama, email: user.email },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
     return successResponse(c, { approved: true }, `User ${user.nama} berhasil disetujui`);
   } catch (e: any) {
@@ -1209,49 +1234,54 @@ admin.post('/users/:id/approve', async (c) => {
   }
 });
 
-// Reject user (delete)
-admin.post('/users/:id/reject', async (c) => {
+// Reject pending user registration (strictly limited to unapproved non-privileged users)
+admin.post('/users/:id/reject', writeRateLimit, async (c) => {
   try {
     const id = c.req.param('id');
-    const { reason } = await c.req.json();
+    const body: any = await c.req.json().catch(() => ({}));
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
     const currentUser: any = c.get('user');
 
-    if (!id || isNaN(Number(id))) {
+    const idNum = parseInt(id, 10);
+    if (!id || isNaN(idNum) || idNum <= 0) {
       return Errors.validation(c, 'ID user tidak valid');
     }
 
-    // Check if user exists
+    if (idNum === Number(currentUser.id)) {
+      return Errors.forbidden(c, 'Anda tidak dapat menolak akun sendiri');
+    }
+
+    // Check if user exists and inspect role + approval state
     const user: any = await c.env.DB.prepare(
-      'SELECT id, nama, email FROM users WHERE id = ?'
-    ).bind(id).first();
+      'SELECT id, nama, email, role, role_label, is_approved FROM users WHERE id = ?'
+    ).bind(idNum).first();
 
     if (!user) {
       return Errors.notFound(c, 'User');
     }
 
-    // Can't reject admin
-    const userDetail: any = await c.env.DB.prepare(
-      'SELECT role, role_label FROM users WHERE id = ?'
-    ).bind(id).first();
-
-    const targetRole = userDetail?.role_label || userDetail?.role;
-    if (targetRole === 'admin') {
-      return Errors.forbidden(c, 'Tidak dapat menolak user admin');
+    const targetRole = user.role_label || user.role;
+    if (['admin', 'super_admin', 'operator'].includes(targetRole)) {
+      return Errors.forbidden(c, 'Tidak dapat menolak akun admin atau operator');
     }
 
-    // Delete user
-    await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
+    if (Number(user.is_approved) === 1) {
+      return Errors.validation(c, 'User sudah disetujui dan aktif. Gunakan fitur hapus user oleh admin.');
+    }
 
-    // Audit log
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser.id,
-      action: 'USER_REJECT',
-      entity_type: 'users',
-      entity_id: Number(id),
-      details: { rejected_user: user.nama, email: user.email, reason },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent')
-    });
+    // Delete only pending registration atomically with audit log
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM users WHERE id = ? AND (is_approved = 0 OR is_approved IS NULL)').bind(idNum),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'USER_REJECT',
+        entity_type: 'user',
+        entity_id: idNum,
+        details: { rejected_user: user.nama, email: user.email, reason },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
     return successResponse(c, { rejected: true }, `User ${user.nama} berhasil ditolak`);
   } catch (e: any) {
@@ -1279,31 +1309,25 @@ admin.post('/users/bulk-approve', bulkRateLimit, async (c) => {
       }, 400);
     }
 
-    const { user_ids } = validation.data;
+    const uniqueIds = Array.from(new Set(validation.data.user_ids));
+    const placeholders = uniqueIds.map(() => '?').join(',');
 
-    let approved = 0;
-    for (const userId of user_ids) {
-      try {
-        await c.env.DB.prepare(`
-          UPDATE users 
-          SET is_approved = 1, approved_at = datetime('now'), approved_by = ?
-          WHERE id = ? AND (is_approved = 0 OR is_approved IS NULL)
-        `).bind(currentUser.id, userId).run();
-        approved++;
-      } catch (e) {
-        console.warn(`Failed to approve user ${userId}:`, e);
-      }
-    }
+    const [updateResult] = await c.env.DB.batch([
+      c.env.DB.prepare(`
+        UPDATE users
+        SET is_approved = 1, approved_at = datetime('now'), approved_by = ?
+        WHERE id IN (${placeholders}) AND (is_approved = 0 OR is_approved IS NULL) AND (is_active = 1 OR is_active IS NULL)
+      `).bind(currentUser.id, ...uniqueIds),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'USER_BULK_APPROVE',
+        details: { requested_count: uniqueIds.length, user_ids: uniqueIds },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
-    // Audit log
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser.id,
-      action: 'USER_BULK_APPROVE',
-      details: { approved_count: approved, user_ids },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent')
-    });
-
+    const approved = Number((updateResult as any)?.meta?.changes ?? 0);
     return successResponse(c, { approved }, `${approved} user berhasil disetujui`);
   } catch (e: any) {
     console.error('Bulk approve error:', e);
@@ -1311,7 +1335,56 @@ admin.post('/users/bulk-approve', bulkRateLimit, async (c) => {
   }
 });
 
-// Get user approval stats
+// Bulk reject pending users (strictly unapproved non-privileged users, atomic with audit log)
+admin.post('/users/bulk-reject', bulkRateLimit, async (c) => {
+  try {
+    const body: any = await c.req.json().catch(() => ({}));
+    const currentUser: any = c.get('user');
+
+    const validation = validate(bulkApproveSchema, { user_ids: body?.user_ids });
+    if (!validation.success) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Daftar user ID tidak valid',
+          details: validation.errors
+        }
+      }, 400);
+    }
+
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+    const uniqueIds = Array.from(new Set(validation.data.user_ids)).filter((uid) => uid !== Number(currentUser.id));
+    if (uniqueIds.length === 0) {
+      return Errors.validation(c, 'Tidak ada user valid yang dapat ditolak');
+    }
+
+    const placeholders = uniqueIds.map(() => '?').join(',');
+    const [deleteResult] = await c.env.DB.batch([
+      c.env.DB.prepare(`
+        DELETE FROM users
+        WHERE id IN (${placeholders})
+          AND (is_approved = 0 OR is_approved IS NULL)
+          AND COALESCE(role_label, role) NOT IN ('admin', 'super_admin', 'operator')
+      `).bind(...uniqueIds),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'USER_BULK_REJECT',
+        details: { requested_ids: uniqueIds, reason },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
+
+    const rejected = Number((deleteResult as any)?.meta?.changes ?? 0);
+    return successResponse(c, { rejected }, `${rejected} pendaftar berhasil ditolak`);
+  } catch (e: any) {
+    console.error('Bulk reject error:', e);
+    return Errors.internal(c);
+  }
+});
+
+// Get user approval stats (active accounts only, WIB daily window)
 admin.get('/users/approval-stats', async (c) => {
   try {
     const stats = await c.env.DB.prepare(`
@@ -1319,8 +1392,9 @@ admin.get('/users/approval-stats', async (c) => {
         COUNT(*) as total_users,
         SUM(CASE WHEN is_approved = 1 THEN 1 ELSE 0 END) as approved,
         SUM(CASE WHEN is_approved = 0 OR is_approved IS NULL THEN 1 ELSE 0 END) as pending,
-        SUM(CASE WHEN DATE(created_at) = DATE('now') THEN 1 ELSE 0 END) as registered_today
+        SUM(CASE WHEN DATE(created_at, '+7 hours') = DATE('now', '+7 hours') THEN 1 ELSE 0 END) as registered_today
       FROM users
+      WHERE is_active = 1 OR is_active IS NULL
     `).first();
 
     return successResponse(c, stats);
@@ -1363,8 +1437,8 @@ function maskApiKeyPool(rawKey: string | null | undefined): { masked: string; ke
   };
 }
 
-// GET /admin/ai-providers — List all providers
-admin.get('/ai-providers', async (c) => {
+// GET /admin/ai-providers — List all providers (Strict Admin only)
+admin.get('/ai-providers', requireStrictAdmin, async (c) => {
   try {
     const result = await c.env.DB.prepare(
       'SELECT * FROM ai_providers ORDER BY priority ASC, id ASC'
@@ -1401,6 +1475,13 @@ admin.post('/ai-providers', requireStrictAdmin, providerWriteLimit, async (c) =>
     }
 
     const d = validation.data;
+
+    if (d.base_url && d.api_type !== 'gemini_sdk') {
+      const urlCheck = validateOutboundAiUrl(d.base_url, c.env as any);
+      if (!urlCheck.ok) {
+        return c.json({ success: false, error: { code: 'INVALID_URL', message: urlCheck.reason } }, 400);
+      }
+    }
 
     // Check slug uniqueness
     const existing = await c.env.DB.prepare('SELECT id FROM ai_providers WHERE slug = ?').bind(d.slug).first();
@@ -1470,6 +1551,15 @@ admin.put('/ai-providers/:id', requireStrictAdmin, providerWriteLimit, async (c)
 
     const d = validation.data;
 
+    const effectiveType = d.api_type || existing.api_type;
+    const effectiveBaseUrl = d.base_url !== undefined ? d.base_url : existing.base_url;
+    if ((d.base_url !== undefined || d.api_type !== undefined) && effectiveBaseUrl && effectiveType !== 'gemini_sdk') {
+      const urlCheck = validateOutboundAiUrl(effectiveBaseUrl, c.env as any);
+      if (!urlCheck.ok) {
+        return c.json({ success: false, error: { code: 'INVALID_URL', message: urlCheck.reason } }, 400);
+      }
+    }
+
     // Check if api_key was modified or left masked (Smart Mask Reconciliation)
     if (Object.prototype.hasOwnProperty.call(body, 'api_key') && d.api_key !== undefined) {
       const lines = d.api_key.split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
@@ -1485,21 +1575,31 @@ admin.put('/ai-providers/:id', requireStrictAdmin, providerWriteLimit, async (c)
         // User explicitly cleared all keys
         d.api_key = '';
       } else {
-        // Reconcile each line: if line contains ****, retain corresponding existing key
+        // Reconcile each line without collapsing keys that share prefix/suffix or <=8-char '****' masks
         const reconciledKeys: string[] = [];
+        const usedExistingIndices = new Set<number>();
 
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
           if (line.includes('****')) {
-            // Find existing key by matching prefix & suffix, or fallback to index i
             const prefix = line.substring(0, line.indexOf('****'));
             const suffix = line.substring(line.indexOf('****') + 4);
-            const matchedKey = existingKeyList.find(k => 
-              (prefix ? k.startsWith(prefix) : true) && (suffix ? k.endsWith(suffix) : true)
-            ) || existingKeyList[i];
+            const matchesMask = (k: string) =>
+              (prefix ? k.startsWith(prefix) : true) && (suffix ? k.endsWith(suffix) : true);
 
-            if (matchedKey) {
-              reconciledKeys.push(matchedKey);
+            let matchedIdx = -1;
+            if (i < existingKeyList.length && !usedExistingIndices.has(i) && matchesMask(existingKeyList[i])) {
+              matchedIdx = i;
+            } else {
+              matchedIdx = existingKeyList.findIndex((k, idx) => !usedExistingIndices.has(idx) && matchesMask(k));
+            }
+            if (matchedIdx === -1 && i < existingKeyList.length && !usedExistingIndices.has(i)) {
+              matchedIdx = i;
+            }
+
+            if (matchedIdx !== -1) {
+              usedExistingIndices.add(matchedIdx);
+              reconciledKeys.push(existingKeyList[matchedIdx]);
             }
           } else {
             // New or modified raw key
@@ -1606,7 +1706,7 @@ admin.post('/ai-providers/:id/check', requireStrictAdmin, requireAIAdmission, pr
     return successResponse(c, result, result.ok ? 'Provider aktif dan responsif' : 'Provider gagal merespons');
   } catch (e: any) {
     console.error('Check AI provider error:', e);
-    return c.json({ success: false, error: { code: 'CHECK_FAILED', message: e.message } }, 500);
+    return c.json({ success: false, error: { code: 'CHECK_FAILED', message: 'Gagal memeriksa koneksi provider AI' } }, 500);
   }
 });
 
@@ -1636,11 +1736,16 @@ admin.post('/ai-providers/:id/test-image', requireStrictAdmin, requireAIAdmissio
     const prompt = (body?.prompt || 'clear 2d educational textbook illustration of Indonesian founding father Mohammad Yamin, clean white background, vector art, sharp details').trim();
 
     const cleanBaseUrl = (row.base_url || 'https://api.vultrinference.com/v1').replace(/\/+$/, '');
+    const imgUrlCheck = validateOutboundAiUrl(cleanBaseUrl, c.env as any);
+    if (!imgUrlCheck.ok) {
+      return c.json({ success: false, error: { code: 'INVALID_URL', message: imgUrlCheck.reason } }, 400);
+    }
     const endpoint = cleanBaseUrl.endsWith('/images/generations') ? cleanBaseUrl : `${cleanBaseUrl}/images/generations`;
 
     const start = Date.now();
     const res = await fetch(endpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
@@ -1665,8 +1770,8 @@ admin.post('/ai-providers/:id/test-image', requireStrictAdmin, requireAIAdmissio
     let url = '';
     if (item?.b64_json) {
       url = `data:image/jpeg;base64,${item.b64_json}`;
-    } else if (item?.url) {
-      url = item.url;
+    } else if (item?.url && typeof item.url === 'string' && /^https:\/\//i.test(item.url.trim())) {
+      url = item.url.trim();
     }
 
     if (!url) {
@@ -1681,21 +1786,40 @@ admin.post('/ai-providers/:id/test-image', requireStrictAdmin, requireAIAdmissio
     }, `Berhasil generate stimulus gambar (${latency_ms}ms)`);
   } catch (e: any) {
     console.error('Test image generation error:', e);
-    return c.json({ success: false, error: { code: 'GENERATION_FAILED', message: e.message } }, 500);
+    return c.json({ success: false, error: { code: 'GENERATION_FAILED', message: 'Gagal menguji generasi gambar pada provider AI' } }, 500);
   }
 });
 
 // POST /admin/ai-providers/fetch-models — Fetch live model list from provider's endpoint
-admin.post('/ai-providers/fetch-models', requireStrictAdmin, providerWriteLimit, async (c) => {
+admin.post('/ai-providers/fetch-models', requireStrictAdmin, requireAIAdmission, providerWriteLimit, async (c) => {
   try {
     const body = await c.req.json();
-    const { base_url, api_type = 'openai_compat', provider_id } = body;
-    let rawApiKey = (body.api_key || '').trim();
+    const { provider_id } = body;
+    let effectiveBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : '';
+    let effectiveApiType = typeof body.api_type === 'string' && body.api_type.trim() ? body.api_type.trim() : 'openai_compat';
+    let rawApiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
 
-    // If masked key is passed (contains ****) and provider_id is provided, load and decrypt existing key from DB
+    // Security: when reusing a stored DB key via provider_id, NEVER send it to a different caller-supplied base_url
     if (provider_id && (!rawApiKey || rawApiKey.includes('****'))) {
-      const existing: any = await c.env.DB.prepare('SELECT api_key FROM ai_providers WHERE id = ?').bind(provider_id).first();
-      if (existing?.api_key) {
+      const existing: any = await c.env.DB.prepare('SELECT api_key, base_url, api_type FROM ai_providers WHERE id = ?').bind(provider_id).first();
+      if (!existing) {
+        return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Provider tidak ditemukan' } }, 404);
+      }
+      const storedBase = String(existing.base_url || '').trim().replace(/\/+$/, '');
+      const requestedBase = effectiveBaseUrl.replace(/\/+$/, '');
+      if (requestedBase && (!storedBase || requestedBase !== storedBase)) {
+        return c.json({
+          success: false,
+          error: {
+            code: 'BASE_URL_MISMATCH',
+            message: 'Tidak dapat menggunakan API key tersimpan dengan Base URL berbeda. Simpan perubahan Base URL atau masukkan API key secara manual.'
+          }
+        }, 400);
+      }
+      effectiveBaseUrl = storedBase || effectiveBaseUrl;
+      effectiveApiType = existing.api_type || effectiveApiType;
+
+      if (existing.api_key) {
         let stored = existing.api_key;
         if (isEncrypted(stored)) {
           stored = await decrypt(stored, c.env);
@@ -1712,16 +1836,23 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, providerWriteLimit,
       }
     }
 
-    if (!base_url && api_type !== 'gemini_sdk') {
+    if (!effectiveBaseUrl && effectiveApiType !== 'gemini_sdk') {
       return c.json({ success: false, error: { code: 'INVALID_URL', message: 'Base URL tidak boleh kosong' } }, 400);
+    }
+
+    if (effectiveBaseUrl) {
+      const urlCheck = validateOutboundAiUrl(effectiveBaseUrl, c.env as any);
+      if (!urlCheck.ok) {
+        return c.json({ success: false, error: { code: 'INVALID_URL', message: urlCheck.reason } }, 400);
+      }
     }
 
     let models: string[] = [];
 
-    if (api_type === 'gemini_sdk' || (base_url && base_url.includes('generativelanguage.googleapis.com'))) {
-      const keyParam = rawApiKey ? `?key=${rawApiKey}` : '';
+    if (effectiveApiType === 'gemini_sdk' || (effectiveBaseUrl && effectiveBaseUrl.includes('generativelanguage.googleapis.com'))) {
+      const keyParam = rawApiKey ? `?key=${encodeURIComponent(rawApiKey)}` : '';
       const url = `https://generativelanguage.googleapis.com/v1beta/models${keyParam}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
       if (!res.ok) {
         const txt = await res.text();
         throw new Error(`Google Gemini Error ${res.status}: ${txt.substring(0, 300)}`);
@@ -1730,9 +1861,10 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, providerWriteLimit,
       models = (data.models || [])
         .map((m: any) => (m.name || '').replace(/^models\//, ''))
         .filter((name: string) => name && !name.includes('embedding') && !name.includes('aqa'));
-    } else if (api_type === 'anthropic' || (base_url && base_url.includes('api.anthropic.com'))) {
+    } else if (effectiveApiType === 'anthropic' || (effectiveBaseUrl && effectiveBaseUrl.includes('api.anthropic.com'))) {
       const url = 'https://api.anthropic.com/v1/models';
       const res = await fetch(url, {
+        redirect: 'error',
         headers: {
           'x-api-key': rawApiKey,
           'anthropic-version': '2023-06-01',
@@ -1747,7 +1879,7 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, providerWriteLimit,
       models = (data.data || []).map((m: any) => m.id || m.name).filter(Boolean);
     } else {
       // OpenAI Compatible (OpenAI, Mistral, Groq, NVIDIA NIM, OpenRouter, SiliconFlow, Ollama, etc.)
-      let cleanUrl = (base_url || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions\/?$/, '');
+      let cleanUrl = effectiveBaseUrl.replace(/\/+$/, '').replace(/\/chat\/completions\/?$/, '');
       let modelsUrl = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
 
       if (!cleanUrl.endsWith('/v1') && !cleanUrl.endsWith('/models') && !cleanUrl.includes('/v1/')) {
@@ -1765,12 +1897,12 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, providerWriteLimit,
         headers['X-Title'] = c.env.APP_NAME || 'RuangKKG';
       }
 
-      let res = await fetch(modelsUrl, { headers, signal: AbortSignal.timeout(15000) });
+      let res = await fetch(modelsUrl, { redirect: 'error', headers, signal: AbortSignal.timeout(15000) });
 
       // Fallback: If /v1/models returned 404, try /models directly
       if (res.status === 404 && modelsUrl.includes('/v1/models')) {
         const fallbackUrl = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
-        res = await fetch(fallbackUrl, { headers, signal: AbortSignal.timeout(15000) });
+        res = await fetch(fallbackUrl, { redirect: 'error', headers, signal: AbortSignal.timeout(15000) });
       }
 
       if (!res.ok) {
@@ -1807,7 +1939,7 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, providerWriteLimit,
     }, `Berhasil menemukan ${uniqueModels.length} model`);
   } catch (e: any) {
     console.error('Fetch AI provider models error:', e);
-    return c.json({ success: false, error: { code: 'FETCH_MODELS_FAILED', message: e.message || 'Gagal mengambil daftar model dari server' } }, 500);
+    return c.json({ success: false, error: { code: 'FETCH_MODELS_FAILED', message: 'Gagal mengambil daftar model dari server provider' } }, 500);
   }
 });
 
@@ -1835,8 +1967,8 @@ admin.put('/ai-providers/:id/toggle', requireStrictAdmin, providerWriteLimit, as
   }
 });
 
-// GET /admin/ai-providers/presets — Get preset provider templates
-admin.get('/ai-providers/presets', async (c) => {
+// GET /admin/ai-providers/presets — Get preset provider templates (Strict Admin only)
+admin.get('/ai-providers/presets', requireStrictAdmin, async (c) => {
   const presets = [
     { name: 'OpenAI GPT-4o', slug: 'openai-gpt4o', api_type: 'openai_compat', base_url: 'https://api.openai.com/v1', model: 'gpt-4o', max_tokens: 8192 },
     { name: 'OpenAI GPT-4o Mini', slug: 'openai-gpt4o-mini', api_type: 'openai_compat', base_url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', max_tokens: 16384 },
@@ -1942,64 +2074,79 @@ admin.get('/cp/:id', async (c) => {
   }
 });
 
-// POST /cp — Create new CP
-admin.post('/cp', async (c) => {
+// POST /cp — Create new CP (Strict Admin)
+admin.post('/cp', requireStrictAdmin, writeRateLimit, async (c) => {
   try {
     const currentUser: any = c.get('user');
     const body = await c.req.json();
     const { mata_pelajaran, fase, teks_cp, elemen_json, regulasi } = body;
 
-    if (!mata_pelajaran || !fase || !teks_cp) {
-      return Errors.badRequest(c, 'Mata Pelajaran, Fase, dan Teks CP wajib diisi');
+    if (typeof mata_pelajaran !== 'string' || typeof fase !== 'string' || typeof teks_cp !== 'string' || !mata_pelajaran.trim() || !fase.trim() || !teks_cp.trim()) {
+      return Errors.badRequest(c, 'Mata Pelajaran, Fase, dan Teks CP wajib diisi berupa teks');
+    }
+
+    const cleanMapel = mata_pelajaran.trim();
+    const cleanFase = fase.trim();
+    if (!['Fase A', 'Fase B', 'Fase C'].includes(cleanFase)) {
+      return Errors.validation(c, 'Fase harus berupa Fase A, Fase B, atau Fase C');
     }
 
     let serializedElements = '{}';
-    if (typeof elemen_json === 'object') {
-      serializedElements = JSON.stringify(elemen_json);
-    } else if (typeof elemen_json === 'string') {
-      serializedElements = elemen_json;
+    if (elemen_json !== undefined) {
+      if (elemen_json && typeof elemen_json === 'object' && !Array.isArray(elemen_json)) {
+        serializedElements = JSON.stringify(elemen_json);
+      } else if (typeof elemen_json === 'string') {
+        try {
+          const parsedEl = JSON.parse(elemen_json);
+          if (!parsedEl || typeof parsedEl !== 'object' || Array.isArray(parsedEl)) {
+            return Errors.validation(c, 'Format elemen_json harus berupa objek JSON');
+          }
+          serializedElements = JSON.stringify(parsedEl);
+        } catch {
+          return Errors.validation(c, 'Format elemen_json bukan JSON yang valid');
+        }
+      } else {
+        return Errors.validation(c, 'Format elemen_json harus berupa objek JSON');
+      }
     }
 
-    const reg = regulasi || 'BSKAP No. 046 Tahun 2025';
+    const reg = (typeof regulasi === 'string' && regulasi.trim() ? regulasi : 'BSKAP No. 046 Tahun 2025').trim();
 
-    await c.env.DB.prepare(`
-      INSERT INTO capaian_pembelajaran (mata_pelajaran, fase, teks_cp, elemen_json, regulasi, updated_by)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(mata_pelajaran, fase) DO UPDATE SET
-        teks_cp = excluded.teks_cp,
-        elemen_json = excluded.elemen_json,
-        regulasi = excluded.regulasi,
-        updated_by = excluded.updated_by,
-        updated_at = CURRENT_TIMESTAMP
-    `).bind(
-      mata_pelajaran.trim(),
-      fase.trim(),
-      teks_cp.trim(),
-      serializedElements,
-      reg.trim(),
-      currentUser?.id || null
-    ).run();
+    const existingCp = await c.env.DB.prepare(
+      'SELECT id FROM capaian_pembelajaran WHERE mata_pelajaran = ? AND fase = ?'
+    ).bind(cleanMapel, cleanFase).first();
+    if (existingCp) {
+      return Errors.conflict(c, `CP untuk "${cleanMapel}" (${cleanFase}) sudah ada. Gunakan fitur Edit CP untuk mengubahnya.`);
+    }
 
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser?.id || null,
-      action: 'ADMIN_ACTION',
-      entity_type: 'capaian_pembelajaran',
-      details: { action: 'CREATE_OR_UPDATE_CP', mata_pelajaran, fase }
-    });
+    await c.env.DB.batch([
+      c.env.DB.prepare(`
+        INSERT INTO capaian_pembelajaran (mata_pelajaran, fase, teks_cp, elemen_json, regulasi, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(cleanMapel, cleanFase, teks_cp.trim(), serializedElements, reg, currentUser?.id || null),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser?.id || null,
+        action: 'ADMIN_ACTION',
+        entity_type: 'capaian_pembelajaran',
+        details: { action: 'CREATE_CP', mata_pelajaran: cleanMapel, fase: cleanFase },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
-    return successResponse(c, null, 'Capaian Pembelajaran berhasil disimpan');
+    return successResponse(c, null, 'Capaian Pembelajaran berhasil disimpan', 201);
   } catch (err: any) {
     console.error('Error creating CP:', err);
     return Errors.internal(c, 'Gagal menyimpan Capaian Pembelajaran');
   }
 });
 
-// PUT /cp/:id — Update existing CP
-admin.put('/cp/:id', async (c) => {
+// PUT /cp/:id — Update existing CP (Strict Admin)
+admin.put('/cp/:id', requireStrictAdmin, writeRateLimit, async (c) => {
   try {
     const currentUser: any = c.get('user');
     const id = parseInt(c.req.param('id'));
-    if (!id) return Errors.badRequest(c, 'ID tidak valid');
+    if (!id || id <= 0) return Errors.badRequest(c, 'ID tidak valid');
 
     const existing: any = await c.env.DB.prepare('SELECT * FROM capaian_pembelajaran WHERE id = ?').bind(id).first();
     if (!existing) return Errors.notFound(c, 'Data CP tidak ditemukan');
@@ -2009,39 +2156,69 @@ admin.put('/cp/:id', async (c) => {
 
     let serializedElements = existing.elemen_json;
     if (elemen_json !== undefined) {
-      if (typeof elemen_json === 'object') {
+      if (elemen_json && typeof elemen_json === 'object' && !Array.isArray(elemen_json)) {
         serializedElements = JSON.stringify(elemen_json);
       } else if (typeof elemen_json === 'string') {
-        serializedElements = elemen_json;
+        try {
+          const parsedEl = JSON.parse(elemen_json);
+          if (!parsedEl || typeof parsedEl !== 'object' || Array.isArray(parsedEl)) {
+            return Errors.validation(c, 'Format elemen_json harus berupa objek JSON');
+          }
+          serializedElements = JSON.stringify(parsedEl);
+        } catch {
+          return Errors.validation(c, 'Format elemen_json bukan JSON yang valid');
+        }
+      } else {
+        return Errors.validation(c, 'Format elemen_json harus berupa objek JSON');
       }
     }
 
-    const updatedMapel = mata_pelajaran ? mata_pelajaran.trim() : existing.mata_pelajaran;
-    const updatedFase = fase ? fase.trim() : existing.fase;
-    const updatedCp = teks_cp ? teks_cp.trim() : existing.teks_cp;
-    const updatedRegulasi = regulasi ? regulasi.trim() : existing.regulasi;
+    if (mata_pelajaran !== undefined && typeof mata_pelajaran !== 'string') return Errors.validation(c, 'Mata pelajaran tidak valid');
+    if (fase !== undefined && typeof fase !== 'string') return Errors.validation(c, 'Fase tidak valid');
+    if (teks_cp !== undefined && typeof teks_cp !== 'string') return Errors.validation(c, 'Teks CP tidak valid');
+    if (regulasi !== undefined && typeof regulasi !== 'string') return Errors.validation(c, 'Regulasi tidak valid');
 
-    await c.env.DB.prepare(`
-      UPDATE capaian_pembelajaran
-      SET mata_pelajaran = ?, fase = ?, teks_cp = ?, elemen_json = ?, regulasi = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).bind(
-      updatedMapel,
-      updatedFase,
-      updatedCp,
-      serializedElements,
-      updatedRegulasi,
-      currentUser?.id || null,
-      id
-    ).run();
+    const updatedMapel = mata_pelajaran?.trim() || existing.mata_pelajaran;
+    const updatedFase = fase?.trim() || existing.fase;
+    if (!['Fase A', 'Fase B', 'Fase C'].includes(updatedFase)) {
+      return Errors.validation(c, 'Fase harus berupa Fase A, Fase B, atau Fase C');
+    }
+    const updatedCp = teks_cp?.trim() || existing.teks_cp;
+    const updatedRegulasi = regulasi?.trim() || existing.regulasi;
 
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser?.id || null,
-      action: 'ADMIN_ACTION',
-      entity_type: 'capaian_pembelajaran',
-      entity_id: id,
-      details: { action: 'UPDATE_CP', mata_pelajaran: updatedMapel, fase: updatedFase }
-    });
+    if (updatedMapel !== existing.mata_pelajaran || updatedFase !== existing.fase) {
+      const conflictCp = await c.env.DB.prepare(
+        'SELECT id FROM capaian_pembelajaran WHERE mata_pelajaran = ? AND fase = ? AND id != ?'
+      ).bind(updatedMapel, updatedFase, id).first();
+      if (conflictCp) {
+        return Errors.conflict(c, `CP untuk "${updatedMapel}" (${updatedFase}) sudah ada.`);
+      }
+    }
+
+    await c.env.DB.batch([
+      c.env.DB.prepare(`
+        UPDATE capaian_pembelajaran
+        SET mata_pelajaran = ?, fase = ?, teks_cp = ?, elemen_json = ?, regulasi = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).bind(
+        updatedMapel,
+        updatedFase,
+        updatedCp,
+        serializedElements,
+        updatedRegulasi,
+        currentUser?.id || null,
+        id
+      ),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser?.id || null,
+        action: 'ADMIN_ACTION',
+        entity_type: 'capaian_pembelajaran',
+        entity_id: id,
+        details: { action: 'UPDATE_CP', mata_pelajaran: updatedMapel, fase: updatedFase },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
     return successResponse(c, null, 'Capaian Pembelajaran berhasil diperbarui');
   } catch (err: any) {
@@ -2051,24 +2228,27 @@ admin.put('/cp/:id', async (c) => {
 });
 
 // DELETE /cp/:id — Delete CP (Strict Admin)
-admin.delete('/cp/:id', requireStrictAdmin, async (c) => {
+admin.delete('/cp/:id', requireStrictAdmin, writeRateLimit, async (c) => {
   try {
     const currentUser: any = c.get('user');
     const id = parseInt(c.req.param('id'));
-    if (!id) return Errors.badRequest(c, 'ID tidak valid');
+    if (!id || id <= 0) return Errors.badRequest(c, 'ID tidak valid');
 
     const existing: any = await c.env.DB.prepare('SELECT mata_pelajaran, fase FROM capaian_pembelajaran WHERE id = ?').bind(id).first();
     if (!existing) return Errors.notFound(c, 'Data CP tidak ditemukan');
 
-    await c.env.DB.prepare('DELETE FROM capaian_pembelajaran WHERE id = ?').bind(id).run();
-
-    await createAuditLog(c.env.DB, {
-      user_id: currentUser?.id || null,
-      action: 'ADMIN_ACTION',
-      entity_type: 'capaian_pembelajaran',
-      entity_id: id,
-      details: { action: 'DELETE_CP', mata_pelajaran: existing.mata_pelajaran, fase: existing.fase }
-    });
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM capaian_pembelajaran WHERE id = ?').bind(id),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser?.id || null,
+        action: 'ADMIN_ACTION',
+        entity_type: 'capaian_pembelajaran',
+        entity_id: id,
+        details: { action: 'DELETE_CP', mata_pelajaran: existing.mata_pelajaran, fase: existing.fase },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
 
     return successResponse(c, null, 'Capaian Pembelajaran berhasil dihapus');
   } catch (err: any) {
@@ -2077,18 +2257,28 @@ admin.delete('/cp/:id', requireStrictAdmin, async (c) => {
   }
 });
 
-// POST /cp/reset — Reset CP to default BSKAP No. 046 Tahun 2025 constants
-admin.post('/cp/reset', async (c) => {
+// POST /cp/reset — Reset CP to default BSKAP No. 046 Tahun 2025 constants (Strict Admin)
+admin.post('/cp/reset', requireStrictAdmin, bulkRateLimit, async (c) => {
   try {
     const currentUser: any = c.get('user');
     const body = await c.req.json().catch(() => ({}));
     const { mata_pelajaran, fase, reset_all } = body;
 
+    const upsertCpSql = `
+      INSERT INTO capaian_pembelajaran (mata_pelajaran, fase, teks_cp, elemen_json, regulasi, updated_by)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(mata_pelajaran, fase) DO UPDATE SET
+        teks_cp = excluded.teks_cp,
+        elemen_json = excluded.elemen_json,
+        regulasi = excluded.regulasi,
+        updated_by = excluded.updated_by,
+        updated_at = CURRENT_TIMESTAMP
+    `;
+
     if (reset_all) {
-      // Re-seed all from static memory
       const phases = ['Fase A', 'Fase B', 'Fase C'];
-      const subjects = Object.keys(cpData);
-      let count = 0;
+      const subjects = Object.keys(cpData).filter((s) => !CP_DUPLICATE_ALIAS_KEYS.has(s));
+      const statements: D1PreparedStatement[] = [];
 
       for (const subject of subjects) {
         for (const f of phases) {
@@ -2101,48 +2291,39 @@ admin.post('/cp/reset', async (c) => {
               ? 'Kepka BKPDM No. 020 Tahun 2026'
               : 'BSKAP No. 046 Tahun 2025';
 
-          await c.env.DB.prepare(`
-            INSERT INTO capaian_pembelajaran (mata_pelajaran, fase, teks_cp, elemen_json, regulasi, updated_by)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(mata_pelajaran, fase) DO UPDATE SET
-              teks_cp = excluded.teks_cp,
-              elemen_json = excluded.elemen_json,
-              regulasi = excluded.regulasi,
-              updated_by = excluded.updated_by,
-              updated_at = CURRENT_TIMESTAMP
-          `).bind(
-            subject,
-            f,
-            defaultCp,
-            JSON.stringify(defaultElements),
-            reg,
-            currentUser?.id || null
-          ).run();
-          count++;
+          statements.push(c.env.DB.prepare(upsertCpSql).bind(
+            subject, f, defaultCp, JSON.stringify(defaultElements), reg, currentUser?.id || null
+          ));
         }
       }
 
-      await createAuditLog(c.env.DB, {
+      const count = statements.length;
+      statements.push(buildAuditStatement(c.env.DB, {
         user_id: currentUser?.id || null,
         action: 'ADMIN_ACTION',
         entity_type: 'capaian_pembelajaran',
-        details: { action: 'RESET_ALL_CP_TO_BSKAP_DEFAULT', count }
-      });
+        details: { action: 'RESET_ALL_CP_TO_BSKAP_DEFAULT', count },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      }));
 
+      await c.env.DB.batch(statements);
       return successResponse(c, { resetCount: count }, 'Semua Capaian Pembelajaran berhasil direset ke standar resmi BSKAP No. 046 Tahun 2025');
     }
 
     if (mata_pelajaran) {
       const phases = fase ? [fase] : ['Fase A', 'Fase B', 'Fase C'];
-      let count = 0;
+      const matchedKey = Object.keys(cpData)
+        .filter((k) => !CP_DUPLICATE_ALIAS_KEYS.has(k))
+        .find(k => k.toLowerCase() === String(mata_pelajaran).toLowerCase().trim());
+      if (!matchedKey) {
+        return Errors.notFound(c, `Standar BSKAP untuk mata pelajaran "${mata_pelajaran}"`);
+      }
 
-      // Cari key mata pelajaran di static cpData
-      const matchedKey = Object.keys(cpData).find(k => k.toLowerCase() === mata_pelajaran.toLowerCase().trim()) || mata_pelajaran;
-
+      const statements: D1PreparedStatement[] = [];
       for (const f of phases) {
         const defaultCp = cpData[matchedKey]?.[f];
         if (!defaultCp) continue;
-
         const defaultElements = cpElementsData[matchedKey]?.[f] || {};
         const reg = (matchedKey === 'B.Sunda' || matchedKey === 'Tatanen di Bale Atikan' || matchedKey === 'AKPK')
           ? 'Muatan Lokal Kurikulum Merdeka'
@@ -2150,33 +2331,26 @@ admin.post('/cp/reset', async (c) => {
             ? 'Kepka BKPDM No. 020 Tahun 2026'
             : 'BSKAP No. 046 Tahun 2025';
 
-        await c.env.DB.prepare(`
-          INSERT INTO capaian_pembelajaran (mata_pelajaran, fase, teks_cp, elemen_json, regulasi, updated_by)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(mata_pelajaran, fase) DO UPDATE SET
-            teks_cp = excluded.teks_cp,
-            elemen_json = excluded.elemen_json,
-            regulasi = excluded.regulasi,
-            updated_by = excluded.updated_by,
-            updated_at = CURRENT_TIMESTAMP
-        `).bind(
-          matchedKey,
-          f,
-          defaultCp,
-          JSON.stringify(defaultElements),
-          reg,
-          currentUser?.id || null
-        ).run();
-        count++;
+        statements.push(c.env.DB.prepare(upsertCpSql).bind(
+          matchedKey, f, defaultCp, JSON.stringify(defaultElements), reg, currentUser?.id || null
+        ));
       }
 
-      await createAuditLog(c.env.DB, {
+      const count = statements.length;
+      if (count === 0) {
+        return Errors.notFound(c, `Standar BSKAP untuk "${matchedKey}" (${fase || 'semua fase'})`);
+      }
+
+      statements.push(buildAuditStatement(c.env.DB, {
         user_id: currentUser?.id || null,
         action: 'ADMIN_ACTION',
         entity_type: 'capaian_pembelajaran',
-        details: { action: 'RESET_SUBJECT_CP', mata_pelajaran: matchedKey, fase, count }
-      });
+        details: { action: 'RESET_SUBJECT_CP', mata_pelajaran: matchedKey, fase, count },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      }));
 
+      await c.env.DB.batch(statements);
       return successResponse(c, { resetCount: count }, `CP untuk ${matchedKey} berhasil direset ke standar resmi`);
     }
 

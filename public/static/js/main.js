@@ -567,6 +567,10 @@ async function render() {
 
   let content = '';
   const page = state.currentPage;
+  if (page !== 'admin') {
+    window.stopDashboardAutoRefresh?.();
+    window.cancelUndoActionBar?.();
+  }
 
   try {
     // Check authentication for protected pages
@@ -683,7 +687,7 @@ async function render() {
         <h2 class="text-3xl font-display font-bold text-[var(--color-text-primary)] mb-3">Terjadi Kesalahan</h2>
         <p class="text-[var(--color-text-secondary)] mb-8 max-w-md leading-relaxed">
           Maaf, kami tidak dapat memuat halaman yang Anda minta. <br>
-          <span class="text-xs font-mono bg-[var(--color-bg-tertiary)] px-2 py-1 rounded mt-2 inline-block shadow-sm">${e.message || 'Unknown Error'}</span>
+          <span class="text-xs font-mono bg-[var(--color-bg-tertiary)] px-2 py-1 rounded mt-2 inline-block shadow-sm">${escapeHtml(e?.message || 'Unknown Error')}</span>
         </p>
         
         <div class="flex gap-4">
@@ -794,8 +798,7 @@ async function render() {
   }
 }
 
-// Initialize Router with Render function
-initRouter(render);
+// Router initialized once inside init()
 
 // Register Service Worker for PWA
 async function registerServiceWorker() {
@@ -897,12 +900,8 @@ async function init() {
   initA11y();
   registerServiceWorker();
 
-  document.addEventListener('settings-updated', (e) => {
-    if (e.detail?.theme_color) applyThemeColor(e.detail.theme_color, true);
-  });
-
-  // Parse initial URL
-  const path = window.location.pathname.slice(1);
+  // Parse initial URL (strip leading/trailing slashes)
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
   const validPages = Object.keys(pages);
 
   if (path && validPages.includes(path)) {
@@ -1005,10 +1004,7 @@ async function init() {
   // skeleton can never get stuck on screen.
   teardownBootShell();
 
-  // Background tasks after first render
-  if (state.user) {
-    setInterval(() => fetchUnreadCount(), 60000);
-  }
+  // Background notification polling handled by single guarded interval below
 
   document.addEventListener('notifications-updated', () => {
     const topNav = document.getElementById('workspace-top-navigation');
@@ -1027,10 +1023,17 @@ async function init() {
   });
 
   document.addEventListener('settings-updated', (e) => {
-    const newTa = e.detail?.tahun_ajaran || state.settings?.tahun_ajaran || '2026/2027';
+    const detail = e.detail || {};
+    const newTa = detail.tahun_ajaran || state.settings?.tahun_ajaran || '2026/2027';
     document.querySelectorAll('.current-tahun-ajaran-display').forEach(el => {
       el.textContent = `T.A ${newTa}`;
     });
+    const nextOrgName = detail.nama_kkg || state.settings?.nama_kkg || state.tenant?.nama || 'Portal KKG';
+    const nextAppName = detail.app_name || state.settings?.app_name || 'RuangKKG';
+    if (state.tenant && detail.nama_kkg) {
+      state.tenant.nama = detail.nama_kkg;
+    }
+    document.title = `${nextAppName} | ${nextOrgName}`;
   });
 
   console.log('✅ KKG Portal initialized');
@@ -1040,7 +1043,7 @@ async function init() {
 
 // Logout handler
 window.logout = async function () {
-  if (!confirm('Apakah Anda yakin ingin keluar?')) return;
+  if (!await confirm('Apakah Anda yakin ingin keluar?')) return;
 
   try {
     await api('/auth/logout', { method: 'POST' });
@@ -1048,10 +1051,13 @@ window.logout = async function () {
     console.warn('Logout server error:', e);
   }
 
+  window.stopDashboardAutoRefresh?.();
+  window.resetAdminSessionState?.();
   state.user = null;
   showToast('Logout berhasil', 'success');
 
-  // Clear any local storage (including per-user program drafts)
+  // Clear any local storage (including admin mode & per-user program drafts)
+  localStorage.removeItem('admin_panel_mode');
   if (localStorage.getItem('user')) {
     localStorage.removeItem('user');
   }
@@ -1067,8 +1073,9 @@ window.logout = async function () {
   navigate('home');
 };
 
-// Poll notifications every 30s
+// Poll notifications every 30s (paused when tab is hidden)
 setInterval(() => {
+  if (typeof document !== 'undefined' && document.hidden) return;
   if (typeof state !== 'undefined' && state.user) fetchUnreadCount();
 }, 30000);
 

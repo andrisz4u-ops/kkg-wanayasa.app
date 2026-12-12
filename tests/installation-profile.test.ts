@@ -94,7 +94,7 @@ describe('Independent installation profiles', () => {
         expect(publicProfile.nama_kkg).toBe("KKG Gugus O'Baru");
         expect(JSON.stringify(publicProfile)).not.toContain(fixturePassword);
         expect(db.sqlite.prepare('SELECT konten FROM surat_templates').get()).toMatchObject({ konten: expect.stringContaining('{{nama_kkg}}') });
-        const preview = await templates.request('/1/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"data":{}}' }, { DB: db as any });
+        const preview = await templates.request('/1/preview', { method: 'POST', headers: { Cookie: 'session=installation-fixture', 'Content-Type': 'application/json' }, body: '{"data":{}}' }, { DB: db as any });
         expect((await preview.json() as any).data.preview).toContain("KKG Gugus O'Baru");
         expect(() => db.sqlite.exec(makeBootstrapSql(parseInstallation(template), fixturePassword))).toThrow();
         expect(db.sqlite.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 1 });

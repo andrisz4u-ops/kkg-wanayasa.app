@@ -1,31 +1,33 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
-import { debounce, escapeHtml, formatDate, formatDateTime, formatRelativeTime } from '../../utils.js';
+import { debounce, escapeHtml, formatDate, formatDateTime, formatRelativeTime, sanitizeCsvCell } from '../../utils.js';
 import {
   dashboardRefreshInterval, setDashboardRefreshInterval,
   dashboardPeriodDays,
   dashboardTrendPeriod,
   dashboardActivityDays,
   slaPendingThreshold,
+  isOperatorMode,
   getDateNDaysAgo,
 } from './shared-state.js';
 
 const moduleToast = (section, message, type = 'info') => window.showToast?.(message, type);
 
-// Auto-refresh dashboard every 30 seconds
+let dashboardLoadInFlight = false;
+
+// Auto-refresh dashboard every 30 seconds (paused when tab is hidden or left)
 window.startDashboardAutoRefresh = function startDashboardAutoRefresh() {
-  // Clear any existing interval
   if (dashboardRefreshInterval) {
     clearInterval(dashboardRefreshInterval);
+    setDashboardRefreshInterval(null);
   }
 
-  // Only auto-refresh if dashboard panel is visible
   const dashboardPanel = document.getElementById('panel-dashboard');
   if (dashboardPanel && !dashboardPanel.classList.contains('hidden')) {
     setDashboardRefreshInterval(setInterval(() => {
-      // Silently refresh data without showing loading states
+      if (document.hidden || state.currentPage !== 'admin' || state.currentAdminTab !== 'dashboard') return;
       refreshDashboardData();
-    }, 30000)); // 30 seconds
+    }, 30000));
   }
 }
 
@@ -37,15 +39,13 @@ window.stopDashboardAutoRefresh = function stopDashboardAutoRefresh() {
   }
 }
 
-// Silent refresh (no loading indicators)
+// Silent refresh (no loading indicators, no duplicate activity fetch)
 async function refreshDashboardData() {
+  if (dashboardLoadInFlight) return;
   try {
     await window.loadAdminDashboard(true);
-    // Update recent activity
-    await window.loadDashboardActivity();
   } catch (e) {
     console.error('Silent dashboard refresh failed:', e);
-    // Don't show error for auto-refresh
   }
 }
 
@@ -94,48 +94,55 @@ function updateSlaOverview(stats, approvalStats) {
   }).join('');
 }
 
-// Load Dashboard Data - Sequential to avoid rate limiting
+// Load Dashboard Data — in-flight guarded, queues explicit reloads so period clicks are never dropped
+let dashboardReloadQueued = false;
 window.loadAdminDashboard = async function loadAdminDashboard(isSilent = false) {
+  if (dashboardLoadInFlight) {
+    if (!isSilent) dashboardReloadQueued = true;
+    return;
+  }
+  dashboardLoadInFlight = true;
   try {
-    // Load main dashboard data first
-    const res = await api(`/admin/dashboard?period=${dashboardPeriodDays}`);
-    const stats = res.data;
-
-    // Small delay before next request
-    await new Promise(resolve => setTimeout(resolve, 200));
-
-    // Load approval stats
-    const approvalRes = await api('/admin/users/approval-stats');
+    const [res, approvalRes] = await Promise.all([
+      api(`/admin/dashboard?period=${dashboardPeriodDays}`),
+      api('/admin/users/approval-stats').catch(() => ({ data: {} })),
+    ]);
+    const stats = res.data || {};
     const approvalStats = approvalRes?.data || {};
 
     updateDashboardMetrics(stats, approvalStats);
 
-    // Load widgets sequentially
-    await loadPendingUsersWidget();
-    await new Promise(resolve => setTimeout(resolve, 100));
-    await loadDashboardTaskList(stats, approvalStats);
+    const selectedMonth = document.getElementById('school-analytics-month')?.value || '';
+    await Promise.all([
+      loadPendingUsersWidget(),
+      loadDashboardTaskList(stats, approvalStats),
+      window.loadDashboardActivity(),
+      window.loadSchoolAiAnalytics(selectedMonth),
+    ]);
 
-    // Load activity
-    await new Promise(resolve => setTimeout(resolve, 100));
-    await window.loadDashboardActivity();
-
-    // Load School AI Usage Analytics Leaderboard
-    await new Promise(resolve => setTimeout(resolve, 100));
-    await window.loadSchoolAiAnalytics();
-
-    // Initialize charts if panel is visible
-    if (!isSilent && !document.getElementById('panel-dashboard').classList.contains('hidden')) {
-      setTimeout(() => window.initDashboardCharts(), 100);
+    const dashboardPanel = document.getElementById('panel-dashboard');
+    if (!isSilent && dashboardPanel && !dashboardPanel.classList.contains('hidden')) {
+      await window.initDashboardCharts();
     }
-
   } catch (e) {
     console.error('Failed to load dashboard:', e);
+  } finally {
+    dashboardLoadInFlight = false;
+    if (dashboardReloadQueued) {
+      dashboardReloadQueued = false;
+      window.loadAdminDashboard(false);
+    }
   }
 }
 
 window.loadDashboardActivity = async function loadDashboardActivity() {
   const container = document.getElementById('dashboard-recent-logs');
   if (!container) return;
+
+  if (isOperatorMode()) {
+    container.innerHTML = '<div class="text-sm text-slate-500 italic">Log audit sistem hanya tersedia pada mode Admin.</div>';
+    return;
+  }
 
   try {
     const params = new URLSearchParams({
@@ -153,7 +160,7 @@ window.loadDashboardActivity = async function loadDashboardActivity() {
     }
 
     container.innerHTML = logs.map(log => `
-       <div class="flex gap-3 items-start p-3 rounded-xl bg-slate-900/50 backdrop-blur-xl border border-slate-200/70 hover:border-blue-300 transition-colors">
+       <div class="flex gap-3 items-start p-3 rounded-xl bg-white border border-slate-200/80 hover:border-blue-300 transition-colors shadow-2xs">
           <div class="flex-shrink-0 w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-500 flex items-center justify-center text-xs">
              <i class="fas ${getActionIcon(log.action)}"></i>
           </div>
@@ -193,6 +200,7 @@ async function loadPendingUsersWidget() {
   try {
     const res = await api('/admin/users/pending');
     const pendingUsers = (res.data || []).slice(0, 5);
+    window.__dashboardPendingMap = new Map(pendingUsers.map((u) => [String(u.id), u]));
 
     if (pendingUsers.length === 0) {
       container.innerHTML = '<div class="text-sm text-slate-500">Tidak ada user yang menunggu persetujuan.</div>';
@@ -200,7 +208,7 @@ async function loadPendingUsersWidget() {
     }
 
     container.innerHTML = pendingUsers.map((u) => `
-      <div class="rounded-xl border border-slate-200/70 p-3 bg-slate-900/50 backdrop-blur-xl">
+      <div class="rounded-xl border border-slate-200/80 p-3 bg-white shadow-xs">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="font-semibold text-slate-900 truncate">${escapeHtml(u.nama)}</p>
@@ -208,8 +216,8 @@ async function loadPendingUsersWidget() {
             <p class="text-[11px] text-slate-500 mt-1">${escapeHtml(u.sekolah || 'Sekolah belum diisi')}</p>
           </div>
           <div class="flex items-center gap-1.5">
-            <button onclick="approvePendingUserDashboard(${u.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">Setujui</button>
-            <button onclick="rejectPendingUserDashboard(${u.id}, '${escapeHtml(u.nama)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">Tolak</button>
+            <button onclick="approvePendingUserDashboard(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">Setujui</button>
+            <button onclick="rejectPendingUserDashboard(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">Tolak</button>
           </div>
         </div>
       </div>
@@ -233,7 +241,7 @@ async function loadDashboardTaskList(stats, approvalStats) {
     });
   }
 
-  if (Number(stats.analytics?.error_logs_24h || 0) > 0) {
+  if (!isOperatorMode() && Number(stats.analytics?.error_logs_24h || 0) > 0) {
     tasks.push({
       tone: 'rose',
       text: `Terdapat ${stats.analytics.error_logs_24h} error log dalam 24 jam`,
@@ -281,7 +289,8 @@ window.approvePendingUserDashboard = async function (userId) {
 }
 
 window.rejectPendingUserDashboard = async function (userId, userName = '') {
-  await window.rejectPendingUser(userId, userName);
+  const resolvedName = userName || window.__dashboardPendingMap?.get(String(userId))?.nama || '';
+  await window.rejectPendingUser(userId, resolvedName);
 }
 
 
@@ -294,41 +303,47 @@ let memberChart = null;
 
 window.initDashboardCharts = async function () {
   try {
-    const trendsRes = await api(`/dashboard/trends?period=${dashboardTrendPeriod}`);
+    const [trendsRes, memberRes] = await Promise.all([
+      api(`/dashboard/trends?period=${dashboardTrendPeriod}`),
+      api('/dashboard/members'),
+    ]);
     const trends = trendsRes.data;
-    const memberRes = await api('/dashboard/members');
     const memberData = memberRes.data;
 
-    // Activity Chart
+    // Activity Chart — aligned union X-axis across surat & absensi
     const activityCtx = document.getElementById('activity-chart');
     if (activityCtx && window.Chart) {
       if (activityChart) activityChart.destroy();
-      const labels = trends.surat?.map(d => d.period) || [];
+      const suratMap = new Map((trends?.surat || []).map(d => [d.period, Number(d.count || 0)]));
+      const absensiMap = new Map((trends?.absensi || []).map(d => [d.period, Number(d.count || 0)]));
+      const labels = Array.from(new Set([...suratMap.keys(), ...absensiMap.keys()])).sort();
 
       activityChart = new Chart(activityCtx, {
         type: 'line',
         data: {
-          labels: labels.length > 0 ? labels : ['No Data'],
+          labels: labels.length > 0 ? labels : ['Belum Ada Data'],
           datasets: [
-            { label: 'Surat', data: trends.surat?.map(d => d.count) || [], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', tension: 0.4, fill: true },
-            { label: 'Absensi', data: trends.absensi?.map(d => d.count) || [], borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.4, fill: true }
+            { label: 'Surat', data: labels.length > 0 ? labels.map(p => suratMap.get(p) || 0) : [0], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', tension: 0.4, fill: true },
+            { label: 'Absensi', data: labels.length > 0 ? labels.map(p => absensiMap.get(p) || 0) : [0], borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.4, fill: true }
           ]
         },
         options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
       });
     }
 
-    // Member Chart
+    // Member Chart — safe empty fallback & 10-color palette
     const memberCtx = document.getElementById('member-chart');
     if (memberCtx && window.Chart) {
       if (memberChart) memberChart.destroy();
+      const bySchool = Array.isArray(memberData?.bySchool) ? memberData.bySchool : [];
+      const hasSchools = bySchool.length > 0;
       memberChart = new Chart(memberCtx, {
         type: 'doughnut',
         data: {
-          labels: memberData?.bySchool?.map(s => s.sekolah) || ['No Data'],
+          labels: hasSchools ? bySchool.map(s => s.sekolah) : ['Belum Ada Data'],
           datasets: [{
-            data: memberData?.bySchool?.map(s => s.count) || [1],
-            backgroundColor: ['#3b82f6', '#10b981', '#a855f7', '#f59e0b', '#ef4444', '#06b6d4'],
+            data: hasSchools ? bySchool.map(s => s.count) : [1],
+            backgroundColor: ['#3b82f6', '#10b981', '#a855f7', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#6366f1', '#14b8a6'],
             borderWidth: 0
           }]
         },
@@ -358,9 +373,9 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
 
     if (!data) return;
 
-    // Populate month dropdown if empty or needed
-    if (monthSelect && data.available_months && (monthSelect.options.length <= 1 || !month)) {
-      const currentSelected = month || data.selected_month;
+    // Populate month dropdown without resetting user's selected month on auto-refresh
+    if (monthSelect && data.available_months) {
+      const currentSelected = month || monthSelect.value || data.selected_month;
       monthSelect.innerHTML = data.available_months.map(m => {
         const [y, mo] = m.split('-');
         const monthNames = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -521,9 +536,9 @@ window.exportLeaderboardCsv = function() {
   const pengawasInstansi = settings.pengawas_instansi || `Pengawas Pembina SD`;
 
   let csv = '\uFEFF'; // UTF-8 BOM for Excel
-  csv += `"LAPORAN REKAPITULASI PEMANFAATAN AI SEKOLAH - ${namaKkg.toUpperCase()}"\n`;
-  csv += `"Periode: ${monthLabel}"\n`;
-  csv += `"Dicetak Pada: ${new Date().toLocaleString('id-ID')}"\n\n`;
+  csv += `${sanitizeCsvCell(`LAPORAN REKAPITULASI PEMANFAATAN AI SEKOLAH - ${namaKkg.toUpperCase()}`)}\n`;
+  csv += `${sanitizeCsvCell(`Periode: ${monthLabel}`)}\n`;
+  csv += `${sanitizeCsvCell(`Dicetak Pada: ${new Date().toLocaleString('id-ID')}`)}\n\n`;
 
   csv += `"Peringkat","Nama Sekolah","NPSN","Status Penggerak","Total RPP","Total Asesmen","Total Slide","Fitur Lain","Total Proses AI","Guru Paling Aktif","Jumlah Proses Guru","Tingkat Keaktifan"\n`;
 
@@ -533,10 +548,23 @@ window.exportLeaderboardCsv = function() {
     else if (s.total_all < 5) statusText = 'Cukup Aktif';
     else if (s.total_all < 15) statusText = 'Aktif';
 
-    const teacherName = s.top_teacher?.nama ? `"${s.top_teacher.nama.replace(/"/g, '""')}"` : `"-"`;
+    const teacherName = s.top_teacher?.nama ? sanitizeCsvCell(s.top_teacher.nama) : '"-"';
     const teacherCount = s.top_teacher?.count || 0;
 
-    csv += `"${i + 1}","${s.nama.replace(/"/g, '""')}","${s.npsn || '-'}","${s.is_sekolah_penggerak ? 'Ya' : 'Bukan'}","${s.total_rpp}","${s.total_asesmen}","${s.total_slide}","${s.total_other || 0}","${s.total_all}",${teacherName},"${teacherCount}","${statusText}"\n`;
+    csv += [
+      sanitizeCsvCell(i + 1),
+      sanitizeCsvCell(s.nama),
+      sanitizeCsvCell(s.npsn || '-'),
+      sanitizeCsvCell(s.is_sekolah_penggerak ? 'Ya' : 'Bukan'),
+      sanitizeCsvCell(s.total_rpp),
+      sanitizeCsvCell(s.total_asesmen),
+      sanitizeCsvCell(s.total_slide),
+      sanitizeCsvCell(s.total_other || 0),
+      sanitizeCsvCell(s.total_all),
+      teacherName,
+      sanitizeCsvCell(teacherCount),
+      sanitizeCsvCell(statusText)
+    ].join(',') + '\n';
   });
 
   const summary = data.summary || {};
@@ -686,9 +714,55 @@ window.printLeaderboardReport = function() {
 
   document.body.appendChild(modal);
 
-  document.getElementById('btn-close-print-report')?.addEventListener('click', () => modal.remove());
+  const closeModal = () => {
+    document.removeEventListener('keydown', onEsc);
+    modal.remove();
+  };
+  const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEsc);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+  document.getElementById('btn-close-print-report')?.addEventListener('click', closeModal);
   document.getElementById('btn-do-print-report')?.addEventListener('click', () => {
-    window.print();
+    const canvasEl = document.getElementById('official-report-canvas');
+    if (!canvasEl) { window.print(); return; }
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc) { iframe.remove(); window.print(); return; }
+
+    let printed = false;
+    let cleaned = false;
+    const cleanupIframe = () => {
+      if (cleaned) return;
+      cleaned = true;
+      iframe.remove();
+    };
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        const win = iframe.contentWindow;
+        if (!win) { cleanupIframe(); return; }
+        win.addEventListener('afterprint', cleanupIframe, { once: true });
+        win.focus();
+        win.print();
+      } finally {
+        setTimeout(cleanupIframe, 15000);
+      }
+    };
+
+    iframe.onload = triggerPrint;
+    doc.open();
+    doc.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Resmi AI KKG</title><link rel="stylesheet" href="/static/style.css"><style>@page{size:A4 portrait;margin:14mm;}body{background:#fff;color:#0f172a;margin:0;padding:0;}</style></head><body>${canvasEl.outerHTML}</body></html>`);
+    doc.close();
+    if (doc.readyState === 'complete') {
+      setTimeout(triggerPrint, 120);
+    }
   });
 };
 

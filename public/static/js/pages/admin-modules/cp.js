@@ -156,10 +156,13 @@ function renderCPList() {
             Diperbarui: ${item.updated_at ? new Date(item.updated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
           </span>
           <div class="flex items-center gap-1.5">
-            <button onclick="confirmResetSingleCP('${escapeHtml(item.mata_pelajaran)}', '${escapeHtml(item.fase)}')" class="p-2 rounded-xl text-slate-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors text-xs font-semibold" title="Reset ke Standar BSKAP">
+            <button data-admin-only="true" onclick="confirmResetSingleCPById(${Number(item.id)})" class="p-2 rounded-xl text-slate-600 hover:text-amber-700 hover:bg-amber-50 transition-colors text-xs font-semibold" title="Reset ke Standar BSKAP">
               <i class="fas fa-rotate-left mr-1"></i>Reset
             </button>
-            <button onclick="openEditCPModal(${item.id})" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm shadow-indigo-500/20 hover:shadow-md transition-all active:scale-95 flex items-center gap-1.5">
+            <button data-admin-only="true" onclick="deleteCPById(${Number(item.id)})" class="p-2 rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition-colors text-xs font-semibold" title="Hapus CP" aria-label="Hapus CP">
+              <i class="fas fa-trash-alt"></i>
+            </button>
+            <button data-admin-only="true" onclick="openEditCPModal(${Number(item.id)})" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm shadow-indigo-500/20 hover:shadow-md transition-all active:scale-95 flex items-center gap-1.5">
               <i class="fas fa-pen-to-square text-[11px]"></i> Edit CP
             </button>
           </div>
@@ -167,6 +170,7 @@ function renderCPList() {
       </div>
     `;
   }).join('');
+  window.applyAdminModeUI?.();
 }
 
 // ============================================
@@ -325,13 +329,13 @@ window.saveCPEdit = async function () {
   try {
     const res = await api(`/admin/cp/${id}`, {
       method: 'PUT',
-      body: JSON.stringify({
+      body: {
         teks_cp,
         regulasi,
         mata_pelajaran,
         fase,
         elemen_json
-      })
+      }
     });
 
     if (res.success) {
@@ -357,11 +361,33 @@ window.openAddCPModal = function () {
   const modal = document.getElementById('modal-add-cp');
   if (!modal) return;
 
+  const mapelSelect = document.getElementById('add-cp-mapel');
+  if (mapelSelect) mapelSelect.selectedIndex = 0;
+  const faseSelect = document.getElementById('add-cp-fase');
+  if (faseSelect) faseSelect.value = 'Fase A';
+  const customInput = document.getElementById('add-cp-custom-mapel');
+  if (customInput) customInput.value = '';
+  const customWrap = document.getElementById('add-cp-custom-mapel-wrapper');
+  if (customWrap) customWrap.classList.add('hidden');
+
   document.getElementById('add-cp-teks').value = '';
   document.getElementById('add-cp-regulasi').value = 'BSKAP No. 046 Tahun 2025';
   currentEditingElements = [];
   renderAddModalElementsList();
   openAdminModal('modal-add-cp');
+};
+
+window.deleteCPById = async function (id) {
+  const item = cpList.find((c) => String(c.id) === String(id));
+  const label = item ? `"${item.mata_pelajaran}" (${item.fase})` : `#${id}`;
+  if (!await confirm(`Hapus permanen data Capaian Pembelajaran ${label}?`)) return;
+  try {
+    await api(`/admin/cp/${Number(id)}`, { method: 'DELETE' });
+    showToast(`CP ${label} berhasil dihapus`, 'success');
+    await window.loadAdminCPData();
+  } catch (err) {
+    showToast(err.message || 'Gagal menghapus CP', 'error');
+  }
 };
 
 function renderAddModalElementsList() {
@@ -463,13 +489,13 @@ window.saveNewCP = async function () {
   try {
     const res = await api('/admin/cp', {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         mata_pelajaran,
         fase,
         teks_cp,
         elemen_json,
         regulasi
-      })
+      }
     });
 
     if (res.success) {
@@ -502,15 +528,24 @@ window.onAddMapelSelectChange = function (val) {
 // Reset Handlers
 // ============================================
 
+window.confirmResetSingleCPById = async function (id) {
+  const item = cpList.find((c) => String(c.id) === String(id));
+  if (!item) {
+    showToast('Data CP tidak ditemukan', 'error');
+    return;
+  }
+  return window.confirmResetSingleCP(item.mata_pelajaran, item.fase);
+};
+
 window.confirmResetSingleCP = async function (mataPelajaran, fase) {
-  if (!confirm(`Apakah Anda yakin ingin mereset Capaian Pembelajaran "${mataPelajaran}" (${fase}) ke standar baku resmi BSKAP No. 046 Tahun 2025?\n\nPerubahan teks yang pernah Anda lakukan pada mata pelajaran ini akan dikembalikan ke teks awal.`)) {
+  if (!await confirm(`Apakah Anda yakin ingin mereset Capaian Pembelajaran "${mataPelajaran}" (${fase}) ke standar baku resmi BSKAP No. 046 Tahun 2025?\n\nPerubahan teks yang pernah Anda lakukan pada mata pelajaran ini akan dikembalikan ke teks awal.`)) {
     return;
   }
 
   try {
     const res = await api('/admin/cp/reset', {
       method: 'POST',
-      body: JSON.stringify({ mata_pelajaran: mataPelajaran, fase })
+      body: { mata_pelajaran: mataPelajaran, fase }
     });
 
     if (res.success) {
@@ -526,14 +561,14 @@ window.confirmResetSingleCP = async function (mataPelajaran, fase) {
 };
 
 window.confirmResetAllCP = async function () {
-  if (!confirm('PERINGATAN: Apakah Anda yakin ingin mereset SEMUA Capaian Pembelajaran ke standar resmi BSKAP No. 046 Tahun 2025?\n\nSeluruh 12 mata pelajaran dan muatan lokal akan dikembalikan ke teks baku resmi. Tindakan ini tidak dapat dibatalkan.')) {
+  if (!await confirm('PERINGATAN: Apakah Anda yakin ingin mereset SEMUA Capaian Pembelajaran ke standar resmi BSKAP No. 046 Tahun 2025?\n\nSeluruh mata pelajaran baku dan muatan lokal akan dikembalikan ke teks resmi. Tindakan ini tidak dapat dibatalkan.')) {
     return;
   }
 
   try {
     const res = await api('/admin/cp/reset', {
       method: 'POST',
-      body: JSON.stringify({ reset_all: true })
+      body: { reset_all: true }
     });
 
     if (res.success) {

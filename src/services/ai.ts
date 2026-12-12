@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { decrypt, isEncrypted } from '../lib/crypto';
+import { validateOutboundAiUrl } from '../lib/url-safety';
 
 // ═══════════════════════════════════════════════════════════════════
 // Types
@@ -204,7 +205,7 @@ export class AIService {
     async loadProviders(db: D1Database): Promise<void> {
         this.db = db;
         const result = await db.prepare(
-            `SELECT * FROM ai_providers WHERE is_active = 1 AND capability != 'image' ORDER BY priority ASC`
+            `SELECT * FROM ai_providers WHERE is_active = 1 AND COALESCE(capability, 'text') != 'image' ORDER BY priority ASC`
         ).all();
 
         const loaded: DBProvider[] = [];
@@ -506,6 +507,10 @@ CRITICAL JSON RULES:
                 try {
                     const response = await this.callProvider(specificProvider, prompt, jsonMode);
 
+                    if (specificProvider.last_check_ok !== 1) {
+                        this.recordRuntimeHealth(specificProvider, true).catch(() => {});
+                    }
+
                     // Asynchronously record token usage in background
                     if (response.usage?.total_tokens && this.db) {
                         this.recordUsage(specificProvider.id, response.usage.total_tokens).catch(e => {
@@ -516,6 +521,7 @@ CRITICAL JSON RULES:
                     return response;
                 } catch (err: any) {
                     const errMsg = err?.message || String(err);
+                    this.recordRuntimeHealth(specificProvider, false, errMsg).catch(() => {});
                     console.error(`[AI-LOCKED] Provider "${specificProvider.name}" (${specificProvider.slug}) failed:`, errMsg);
                     throw new Error(`Provider "${specificProvider.name}" tidak dapat merespons: ${errMsg}. Silakan ganti model AI yang lain di menu pilihan AI Engine.`);
                 }
@@ -537,6 +543,10 @@ CRITICAL JSON RULES:
                     (response as any).failover_errors = failoverLog;
                 }
 
+                if (provider.last_check_ok !== 1) {
+                    this.recordRuntimeHealth(provider, true).catch(() => {});
+                }
+
                 // Asynchronously record token usage in background
                 if (response.usage?.total_tokens && this.db) {
                     this.recordUsage(provider.id, response.usage.total_tokens).catch(e => {
@@ -548,6 +558,7 @@ CRITICAL JSON RULES:
             } catch (e: any) {
                 const errMsg = e?.message || String(e);
                 console.error(`[AI-FAILOVER] ${provider.slug} FAILED:`, errMsg);
+                this.recordRuntimeHealth(provider, false, errMsg).catch(() => {});
                 failoverLog.push(`${provider.slug}: ${errMsg.substring(0, 200)}`);
                 previousFailedSlug = provider.slug;
             }
@@ -568,6 +579,9 @@ CRITICAL JSON RULES:
             if (specificProvider) {
                 try {
                     const response = await this.callProviderStream(specificProvider, prompt, jsonMode, onToken);
+                    if (specificProvider.last_check_ok !== 1) {
+                        this.recordRuntimeHealth(specificProvider, true).catch(() => {});
+                    }
                     if (response.usage?.total_tokens && this.db) {
                         this.recordUsage(specificProvider.id, response.usage.total_tokens).catch(e => {
                             console.warn('[AI-USAGE] Failed to record usage:', e);
@@ -577,6 +591,7 @@ CRITICAL JSON RULES:
                 } catch (err: any) {
                     const errMsg = err?.message || String(err);
                     this.abortSignal?.throwIfAborted();
+                    this.recordRuntimeHealth(specificProvider, false, errMsg).catch(() => {});
                     console.error(`[AI-LOCKED] Provider "${specificProvider.name}" (${specificProvider.slug}) failed in stream:`, errMsg);
                     throw new Error(`Provider "${specificProvider.name}" tidak dapat merespons: ${errMsg}. Silakan ganti model AI yang lain di menu pilihan AI Engine.`);
                 }
@@ -597,6 +612,10 @@ CRITICAL JSON RULES:
                     (response as any).failover_errors = failoverLog;
                 }
 
+                if (provider.last_check_ok !== 1) {
+                    this.recordRuntimeHealth(provider, true).catch(() => {});
+                }
+
                 if (response.usage?.total_tokens && this.db) {
                     this.recordUsage(provider.id, response.usage.total_tokens).catch(e => {
                         console.warn('[AI-USAGE] Failed to record usage:', e);
@@ -609,12 +628,58 @@ CRITICAL JSON RULES:
                 this.abortSignal?.throwIfAborted();
                 await this.resetStream();
                 console.error(`[AI-FAILOVER] ${provider.slug} FAILED in stream:`, errMsg);
+                this.recordRuntimeHealth(provider, false, errMsg).catch(() => {});
                 failoverLog.push(`${provider.slug}: ${errMsg.substring(0, 200)}`);
                 previousFailedSlug = provider.slug;
             }
         }
 
         throw new Error(`Semua provider AI gagal dipanggil. Detail: ${failoverLog.join(' | ')}`);
+    }
+
+    private assertSafeEndpoint(url: string): void {
+        const check = validateOutboundAiUrl(url, this.env as any);
+        if (!check.ok) {
+            throw new Error(`Endpoint AI ditolak oleh kebijakan keamanan: ${check.reason}`);
+        }
+    }
+
+    private resolveBedrockRegion(p: DBProvider): string {
+        const raw = String(p.extra_body?.region || this.env?.BEDROCK_REGION || 'us-east-1').trim();
+        if (!/^[a-z]{2}(?:-[a-z]+)+-\d$/i.test(raw)) {
+            throw new Error('Konfigurasi region AWS Bedrock tidak valid');
+        }
+        return raw.toLowerCase();
+    }
+
+    /**
+     * Persist runtime failure/recovery so the 10-minute Circuit Breaker
+     * actively demotes failing providers across requests and isolates.
+     */
+    private async recordRuntimeHealth(provider: DBProvider, ok: boolean, errorMsg?: string): Promise<void> {
+        const nextStatus = ok ? 1 : -1;
+        const nowIso = new Date().toISOString();
+        const prevStatus = provider.last_check_ok;
+        const normalizedPrev = provider.last_check_at
+            ? (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(provider.last_check_at)
+                ? provider.last_check_at.replace(' ', 'T') + 'Z'
+                : provider.last_check_at)
+            : '';
+        const prevAtMs = normalizedPrev ? new Date(normalizedPrev).getTime() : 0;
+        const throttled = prevStatus === nextStatus && prevAtMs > 0 && (Date.now() - prevAtMs) < 30_000;
+
+        provider.last_check_ok = nextStatus;
+        provider.last_check_at = nowIso;
+
+        if (!this.db || !provider.id || throttled) return;
+        const truncatedError = ok ? null : String(errorMsg || 'Runtime error').slice(0, 500);
+        try {
+            await this.db.prepare(
+                'UPDATE ai_providers SET last_check_ok = ?, last_check_at = ?, last_error = ? WHERE id = ?'
+            ).bind(nextStatus, nowIso, truncatedError, provider.id).run();
+        } catch {
+            // Non-fatal: runtime circuit breaker stays active in-memory
+        }
     }
 
     /**
@@ -628,7 +693,9 @@ CRITICAL JSON RULES:
         // Partition into healthy vs recently failed (Circuit Breaker)
         const isHealthy = (p: DBProvider) => {
             if (p.last_check_ok === -1 && p.last_check_at) {
-                const checkTime = new Date(p.last_check_at).getTime();
+                const rawTs = String(p.last_check_at).trim();
+                const isoTs = rawTs.includes('T') || rawTs.endsWith('Z') ? rawTs : rawTs.replace(' ', 'T') + 'Z';
+                const checkTime = new Date(isoTs).getTime();
                 if (now - checkTime < TEN_MINUTES_MS) {
                     return false; // Still within penalty cooldown
                 }
@@ -995,8 +1062,10 @@ CRITICAL JSON RULES:
         };
 
         try {
+            this.assertSafeEndpoint(url);
             const response = await fetch(url, {
                 method: 'POST',
+                redirect: 'error',
                 headers,
                 body: JSON.stringify(body),
                 signal: this.requestSignal(controller.signal),
@@ -1296,8 +1365,10 @@ CRITICAL JSON RULES:
             if (!headers['X-Title']) headers['X-Title'] = this.env.APP_NAME || 'RuangKKG';
         }
 
+        this.assertSafeEndpoint(url);
         const response = await fetch(url, {
             method: 'POST',
+            redirect: 'error',
             headers,
             body: JSON.stringify(body),
             signal: this.requestSignal(AbortSignal.timeout(timeoutMs)),
@@ -1361,8 +1432,10 @@ CRITICAL JSON RULES:
             ...(p.extra_headers && typeof p.extra_headers === 'object' && !Array.isArray(p.extra_headers) ? p.extra_headers : {}),
         };
 
+        this.assertSafeEndpoint(url);
         const response = await fetch(url, {
             method: 'POST',
+            redirect: 'error',
             headers,
             body: JSON.stringify(body),
             signal: this.requestSignal(AbortSignal.timeout(timeoutMs)),
@@ -1475,8 +1548,10 @@ CRITICAL JSON RULES:
         };
 
         try {
+            this.assertSafeEndpoint(url);
             const response = await fetch(url, {
                 method: 'POST',
+                redirect: 'error',
                 headers,
                 body: JSON.stringify(body),
                 signal: this.requestSignal(controller.signal),
@@ -1597,12 +1672,13 @@ CRITICAL JSON RULES:
     // ─── AWS Bedrock ──────────────────────────────────────────────
 
     private async callBedrock(p: DBProvider, prompt: string, jsonMode: boolean, timeoutMs: number = DEFAULT_SUBREQUEST_TIMEOUT_MS, onToken?: (token: string) => void): Promise<AIResponse> {
-        const region = p.extra_body?.region || this.env?.BEDROCK_REGION || 'us-east-1';
+        const region = this.resolveBedrockRegion(p);
         let endpoint = `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(p.model)}/invoke`;
         if (p.base_url && !p.base_url.includes('bedrock-runtime') && !p.base_url.includes('amazonaws.com')) {
             const cleanBase = p.base_url.replace(/\/+$/, '');
             endpoint = `${cleanBase}/model/${encodeURIComponent(p.model)}/invoke`;
         }
+        this.assertSafeEndpoint(endpoint);
 
         const userContent = jsonMode
             ? `${prompt}\n\nRespond with valid JSON only. No markdown, no explanation.`
@@ -1636,6 +1712,7 @@ CRITICAL JSON RULES:
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             const response = await fetch(endpoint, {
                 method: 'POST',
+                redirect: 'error',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${p.api_key}`,
@@ -1709,12 +1786,13 @@ CRITICAL JSON RULES:
     // ─── AWS Bedrock Stream API ───────────────────────────────────
 
     private async callBedrockStream(p: DBProvider, prompt: string, jsonMode: boolean, onToken?: (token: string) => void): Promise<AIResponse> {
-        const region = p.extra_body?.region || this.env?.BEDROCK_REGION || 'us-east-1';
+        const region = this.resolveBedrockRegion(p);
         let endpoint = `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(p.model)}/invoke-with-response-stream`;
         if (p.base_url && !p.base_url.includes('bedrock-runtime') && !p.base_url.includes('amazonaws.com')) {
             const cleanBase = p.base_url.replace(/\/+$/, '');
             endpoint = `${cleanBase}/model/${encodeURIComponent(p.model)}/invoke-with-response-stream`;
         }
+        this.assertSafeEndpoint(endpoint);
 
         const userContent = jsonMode
             ? `${prompt}\n\nRespond with valid JSON only. No markdown, no explanation.`
@@ -1760,6 +1838,7 @@ CRITICAL JSON RULES:
         try {
             const response = await fetch(endpoint, {
                 method: 'POST',
+                redirect: 'error',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${p.api_key}`,
@@ -1859,8 +1938,10 @@ CRITICAL JSON RULES:
             );
         }
 
+        this.assertSafeEndpoint(p.base_url);
         const response = await fetch(p.base_url, {
             method: 'POST',
+            redirect: 'error',
             headers: {
                 'Content-Type': 'application/json',
                 'x-api-key': apiKey,
@@ -1953,13 +2034,15 @@ CRITICAL JSON RULES:
         const testExtraBody = { ...(provider.extra_body || {}) };
         delete testExtraBody.thinking;
 
-        const isImageModel = /z-image|image|flux|diffusion/i.test(provider.model || '') || /vultr/i.test(provider.slug || '');
+        const isImageModel = row.capability === 'image' || /z-image|image|flux|diffusion/i.test(provider.model || '') || /vultr/i.test(provider.slug || '');
 
         const pingKey = async (apiKey: string) => {
             if (isImageModel) {
                 let cleanBaseUrl = (provider.base_url || 'https://api.vultrinference.com/v1').replace(/\/+$/, '');
                 const modelsUrl = cleanBaseUrl.endsWith('/models') ? cleanBaseUrl : `${cleanBaseUrl}/models`;
+                this.assertSafeEndpoint(modelsUrl);
                 const res = await fetch(modelsUrl, {
+                    redirect: 'error',
                     headers: {
                         'Authorization': `Bearer ${apiKey}`,
                         'Accept': 'application/json'

@@ -1,7 +1,9 @@
 
 import { state } from './state.js';
+import { closeUiDialog } from './ui-dialog.js';
 
 let _render;
+let _routerBound = false;
 const adminPanels = new Set(['dashboard', 'users', 'sekolah', 'cp', 'ai-providers', 'logs', 'templates', 'profil']);
 
 export function readAdminPanelLocation() {
@@ -9,29 +11,46 @@ export function readAdminPanelLocation() {
     return adminPanels.has(panel) ? panel : 'dashboard';
 }
 
-export function updateAdminPanelLocation(panel) {
+export function updateAdminPanelLocation(panel, { replace = false } = {}) {
     if (state.currentPage !== 'admin' || !adminPanels.has(panel)) return;
     const url = `/admin?panel=${encodeURIComponent(panel)}`;
-    if (`${window.location.pathname}${window.location.search}` !== url) {
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current !== url) {
         const params = { ...state.pageParams, panel };
         state.pageParams = params;
-        window.history.pushState({ page: 'admin', params }, '', url);
+        const shouldReplace = replace || (window.location.pathname === '/admin' && !window.location.search);
+        if (shouldReplace) {
+            window.history.replaceState({ page: 'admin', params }, '', url);
+        } else {
+            window.history.pushState({ page: 'admin', params }, '', url);
+        }
     }
 }
 
 export function initRouter(renderFunc) {
     _render = renderFunc;
+    if (_routerBound) return;
+    _routerBound = true;
 
     window.addEventListener('popstate', (e) => {
+        const wasAdmin = state.currentPage === 'admin';
         if (e.state) {
             state.currentPage = e.state.page || 'home';
             state.pageParams = e.state.params || {};
         } else {
-            const path = window.location.pathname.slice(1) || 'home';
+            const path = window.location.pathname.replace(/^\/+|\/+$/g, '') || 'home';
             state.currentPage = path;
             state.pageParams = {};
         }
-        if (state.currentPage === 'admin') state.currentAdminTab = readAdminPanelLocation();
+        if (state.currentPage === 'admin') {
+            const nextTab = readAdminPanelLocation();
+            state.currentAdminTab = nextTab;
+            if (wasAdmin && document.getElementById('panel-dashboard') && typeof window.switchAdminTab === 'function') {
+                closeUiDialog();
+                window.switchAdminTab(nextTab, { pushHistory: false });
+                return;
+            }
+        }
         if (_render) _render();
     });
 }
@@ -44,7 +63,12 @@ export function navigate(page, params = {}) {
     state.currentPage = page;
     state.pageParams = params;
     const url = `/${page === 'home' ? '' : page}${page === 'admin' ? `?panel=${encodeURIComponent(params.panel)}` : ''}`;
-    window.history.pushState({ page, params }, '', url);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== url) {
+        window.history.pushState({ page, params }, '', url);
+    } else {
+        window.history.replaceState({ page, params }, '', url);
+    }
     const rendered = _render?.();
     window.scrollTo(0, 0);
     return rendered;

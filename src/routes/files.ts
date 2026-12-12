@@ -299,6 +299,7 @@ files.get('/:key{.+}', async (c) => {
                     if (object.httpEtag) {
                         headers.set('etag', object.httpEtag);
                     }
+                    headers.set('x-content-type-options', 'nosniff');
                     headers.set('cache-control', metadata?.visibility === 'private' ? 'private, no-store' : 'public, max-age=86400');
                     if (metadata?.visibility !== 'private') {
                         headers.set('cross-origin-resource-policy', 'cross-origin');

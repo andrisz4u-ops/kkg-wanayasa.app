@@ -22,40 +22,38 @@ export async function renderAdmin() {
     return renderAdminLayout('', 'access-denied');
   }
 
-  // Trigger data loading
+  // Trigger single coordinated admin initialization (no double-fetch; guarded if user navigated away)
   setTimeout(() => {
-    if (window.initAdminData) window.initAdminData();
-    // Re-initialize specific tab data if needed
-    const tab = state.currentAdminTab || 'dashboard';
-    switchAdminTab(tab);
-  }, 100);
+    if (state.currentPage !== 'admin') return;
+    if (window.initAdminData) {
+      window.initAdminData();
+    } else if (window.switchAdminTab) {
+      window.switchAdminTab(state.currentAdminTab || 'dashboard', { replaceHistory: true });
+    }
+  }, 50);
 
   const innerContent = `
     <!--Dashboard Tab -->
       <div id="panel-dashboard" class="animate-fade-in space-y-6">
-        <div class="ui-admin-actions rounded-3xl border border-slate-200/70 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 px-6 md:px-8 py-4 shadow-[0_12px_24px_rgba(99,102,241,0.12)] relative overflow-hidden">
-          <!-- Subtle subtle geometric accents -->
-          <div class="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-bl-full pointer-events-none"></div>
-          <div class="absolute bottom-0 left-0 w-32 h-32 bg-indigo-600/10 blur-3xl rounded-tr-full pointer-events-none"></div>
-
+        <div class="ui-admin-actions rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-white to-slate-50 text-slate-900 px-6 md:px-8 py-5 shadow-sm relative overflow-hidden">
           <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 relative z-10">
             <div>
-              <h2 class="text-xl font-display font-semibold tracking-tight">Tindakan cepat</h2>
-              <p class="text-slate-900/60 mt-2 max-w-2xl leading-relaxed">Kelola anggota, sekolah, dan pengaturan KKG.</p>
-              <span id="dashboard-mode-label" class="inline-flex mt-4 px-2.5 py-1 rounded border border-white/20 bg-white/5 text-[10px] tracking-wide">Mode Admin Utama</span>
+              <h2 class="text-xl font-display font-semibold tracking-tight text-slate-900">Tindakan cepat</h2>
+              <p class="text-slate-600 mt-1.5 max-w-2xl leading-relaxed text-sm">Kelola anggota, sekolah, dan pengaturan KKG.</p>
+              <span id="dashboard-mode-label" class="inline-flex mt-3 px-2.5 py-1 rounded-full border border-indigo-200 bg-indigo-100/70 text-indigo-800 text-[11px] font-semibold tracking-wide">Mode Admin Utama</span>
             </div>
-            <div class="flex flex-wrap gap-3 text-xs">
-              <button onclick="showAddUserModal()" class="px-5 py-3 rounded-2xl bg-white/95 backdrop-blur-xl text-slate-900 hover:bg-gray-100 transition-colors font-semibold tracking-tight shadow-sm shadow-slate-200/50 hover:shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 active:scale-95 duration-300">
+            <div class="flex flex-wrap gap-2.5 text-xs">
+              <button data-admin-only="true" onclick="showAddUserModal()" class="px-4 py-2.5 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors font-semibold tracking-tight shadow-sm hover:-translate-y-0.5 active:scale-95 duration-200">
                 <i class="fas fa-user-plus mr-2"></i>User Baru
               </button>
-              <button onclick="showAddSekolahModal()" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-slate-800/60/20 text-slate-900 border border-white/10 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-300">
-                <i class="fas fa-school mr-2"></i>Data Sekolah
+              <button onclick="showAddSekolahModal()" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-200">
+                <i class="fas fa-school mr-2 text-indigo-600"></i>Data Sekolah
               </button>
-              <button data-admin-only="true" onclick="switchAdminTab('profil')" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-slate-800/60/20 text-slate-900 border border-white/10 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-300">
-                <i class="fas fa-building mr-2"></i>Profil KKG
+              <button data-admin-only="true" onclick="switchAdminTab('profil')" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-200">
+                <i class="fas fa-building mr-2 text-indigo-600"></i>Profil KKG
               </button>
-              <button data-admin-only="true" onclick="switchAdminTab('logs')" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-slate-800/60/20 text-slate-900 border border-white/10 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-300">
-                <i class="fas fa-history mr-2"></i>Audit Log
+              <button data-admin-only="true" onclick="switchAdminTab('logs')" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-200">
+                <i class="fas fa-history mr-2 text-indigo-600"></i>Audit Log
               </button>
             </div>
           </div>
@@ -64,7 +62,7 @@ export async function renderAdmin() {
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors duration-300"><i class="fas fa-chalkboard-teacher text-lg"></i></span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-chalkboard-teacher text-lg"></i></span>
               <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Anggota Aktif</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Guru</p>
@@ -73,7 +71,7 @@ export async function renderAdmin() {
 
           <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors duration-300"><i class="fas fa-file-signature text-lg"></i></span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-file-signature text-lg"></i></span>
               <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Dokumen</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Surat Dibuat</p>
@@ -82,7 +80,7 @@ export async function renderAdmin() {
 
           <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors duration-300"><i class="fas fa-tasks text-lg"></i></span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-tasks text-lg"></i></span>
               <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Perencanaan</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Program Kerja</p>
@@ -91,7 +89,7 @@ export async function renderAdmin() {
 
           <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors duration-300"><i class="fas fa-calendar-check text-lg"></i></span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-calendar-check text-lg"></i></span>
               <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Agenda</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Kegiatan</p>
@@ -127,8 +125,8 @@ export async function renderAdmin() {
           </div>
           <div class="flex items-center gap-2 text-xs">
             <span class="text-slate-600 font-semibold uppercase tracking-widest text-[10px] mr-2">Kepadatan Tabel</span>
-            <button id="density-comfort-btn" onclick="setAdminDensity('comfortable')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 hover:text-slate-900 transition-colors font-medium">Nyaman</button>
-            <button id="density-compact-btn" onclick="setAdminDensity('compact')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 hover:text-slate-900 transition-colors font-medium">Ringkas</button>
+            <button id="density-comfort-btn" onclick="setAdminDensity('comfortable')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-indigo-600 hover:text-white transition-colors font-medium">Nyaman</button>
+            <button id="density-compact-btn" onclick="setAdminDensity('compact')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-indigo-600 hover:text-white transition-colors font-medium">Ringkas</button>
           </div>
         </div>
 
@@ -138,7 +136,7 @@ export async function renderAdmin() {
             <div class="flex items-center gap-3">
               <label class="text-[10px] uppercase font-semibold text-slate-500 tracking-widest">Ambang pending</label>
               <input id="sla-threshold-input" type="number" min="1" class="w-20 px-3 py-1.5 rounded-xl border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-xs font-medium focus:ring-1 focus:ring-[#111111]" />
-              <button onclick="setSlaPendingThreshold()" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 hover:bg-black transition-colors">Terapkan</button>
+              <button onclick="setSlaPendingThreshold()" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white hover:bg-black transition-colors">Terapkan</button>
             </div>
             <div id="sla-overview" class="flex flex-wrap gap-2"></div>
           </div>
@@ -155,43 +153,43 @@ export async function renderAdmin() {
                 <button onclick="navigate('home')" class="text-sm text-slate-900 font-semibold flex items-center group">Buka Situs Publik <i class="fas fa-arrow-right ml-2 group-hover:translate-x-1 transition-transform"></i></button>
               </div>
               <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <button onclick="navigate('surat')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-100 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-slate-800/60 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors">
+                <button onclick="navigate('surat')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
+                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     <i class="fas fa-magic text-sm"></i>
                   </div>
                   <p class="font-semibold text-slate-900 tracking-tight mb-1">Buat Surat</p>
                   <p class="text-xs text-slate-600 font-light leading-relaxed">Generator undangan & dokumen</p>
                 </button>
-                <button onclick="navigate('proker')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-100 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-slate-800/60 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors">
+                <button onclick="navigate('proker')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
+                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     <i class="fas fa-project-diagram text-sm"></i>
                   </div>
                   <p class="font-semibold text-slate-900 tracking-tight mb-1">Kelola Proker</p>
                   <p class="text-xs text-slate-600 font-light leading-relaxed">Perbarui status program</p>
                 </button>
-                <button onclick="switchAdminTab('users')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-100 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-slate-800/60 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors">
+                <button onclick="switchAdminTab('users')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
+                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     <i class="fas fa-users-cog text-sm"></i>
                   </div>
                   <p class="font-semibold text-slate-900 tracking-tight mb-1">Manajemen User</p>
                   <p class="text-xs text-slate-600 font-light leading-relaxed">Atur role dan hak akses akun</p>
                 </button>
-                <button onclick="switchAdminTab('sekolah')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-100 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-slate-800/60 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors">
+                <button onclick="switchAdminTab('sekolah')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
+                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     <i class="fas fa-school text-sm"></i>
                   </div>
                   <p class="font-semibold text-slate-900 tracking-tight mb-1">Data Sekolah</p>
                   <p class="text-xs text-slate-600 font-light leading-relaxed">Master data sekolah anggota</p>
                 </button>
-                <button onclick="navigate('laporan')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-100 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-slate-800/60 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors">
+                <button onclick="navigate('laporan')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
+                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     <i class="fas fa-file-contract text-sm"></i>
                   </div>
                   <p class="font-semibold text-slate-900 tracking-tight mb-1">Laporan KKG</p>
                   <p class="text-xs text-slate-600 font-light leading-relaxed">Rekap dan hasil dokumentasi</p>
                 </button>
-                <button data-admin-only="true" onclick="switchAdminTab('profil')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-100 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-slate-800/60 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 group-hover:text-slate-900 transition-colors">
+                <button data-admin-only="true" onclick="switchAdminTab('profil')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
+                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     <i class="fas fa-sliders-h text-sm"></i>
                   </div>
                   <p class="font-semibold text-slate-900 tracking-tight mb-1">Profil Organisasi</p>
@@ -251,7 +249,7 @@ export async function renderAdmin() {
                     <option value="7" selected>7 Hari</option>
                     <option value="30">30 Hari</option>
                   </select>
-                  <button data-admin-only="true" onclick="switchAdminTab('logs')" class="w-8 h-8 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 hover:text-slate-900 transition-colors flex items-center justify-center text-slate-600" title="Audit Log Lengkap"><i class="fas fa-external-link-alt text-[10px]"></i></button>
+                  <button data-admin-only="true" onclick="switchAdminTab('logs')" class="w-8 h-8 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl hover:bg-indigo-600 hover:text-white transition-colors flex items-center justify-center text-slate-600" title="Audit Log Lengkap"><i class="fas fa-external-link-alt text-[10px]"></i></button>
                 </div>
               </div>
               <div id="dashboard-recent-logs" class="space-y-4">
@@ -359,7 +357,6 @@ export async function renderAdmin() {
           </div>
         </div>
       </div>
-    </div >
 
     <!-- ============================================
     PROFIL ORGANISASI TAB - HANYA DATA ORGANISASI
@@ -386,16 +383,22 @@ export async function renderAdmin() {
         
         <div class="flex flex-col md:flex-row gap-8">
           <div class="flex-shrink-0 text-center">
-            <div id="logo-preview" class="w-48 h-48 bg-slate-100/50 backdrop-blur-md rounded-3xl flex items-center justify-center border border-dashed border-slate-200/70 overflow-hidden mx-auto relative group transition-all hover:border-indigo-100">
+            <div id="logo-preview" class="w-48 h-48 bg-slate-50 rounded-3xl flex items-center justify-center border border-dashed border-slate-300 overflow-hidden mx-auto relative group transition-all hover:border-indigo-400">
                 <span class="text-slate-500 text-sm font-medium tracking-tight group-hover:hidden">Pratinjau Logo</span>
-                <div class="absolute inset-0 bg-black/40 backdrop-blur-sm items-center justify-center hidden group-hover:flex text-slate-900 font-medium text-xs tracking-widest uppercase">Ubah Logo</div>
+                <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-xs items-center justify-center hidden group-hover:flex text-white font-semibold text-xs tracking-widest uppercase">Ubah Logo</div>
             </div>
-            <label class="mt-6 inline-block cursor-pointer w-full">
-              <input type="file" id="logo-input" accept="image/*" class="hidden" onchange="uploadLogo(this)">
-              <span class="px-5 py-2.5 bg-white/95 backdrop-blur-xl text-slate-900 border border-slate-200/70 rounded-full text-xs font-semibold tracking-wide uppercase hover:bg-slate-100/50 backdrop-blur-md transition-colors shadow-sm shadow-slate-200/50 flex items-center justify-center">
-                <i class="fas fa-upload mr-2"></i>Upload
-              </span>
-            </label>
+            <div class="mt-4 flex flex-col gap-2">
+              <label class="inline-block cursor-pointer w-full">
+                <input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadLogo(this)">
+                <span class="px-5 py-2.5 bg-white text-slate-900 border border-slate-200 rounded-full text-xs font-semibold tracking-wide uppercase hover:bg-slate-100 transition-colors shadow-xs flex items-center justify-center">
+                  <i class="fas fa-upload mr-2 text-indigo-600"></i>Upload Logo
+                </span>
+              </label>
+              <button type="button" onclick="removeLogo()" class="px-4 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded-full border border-transparent hover:border-rose-200 transition-colors">
+                <i class="fas fa-trash-alt mr-1"></i>Hapus Logo
+              </button>
+              <p class="text-[10px] text-slate-400">PNG/JPG/WebP · Maks. 2MB</p>
+            </div>
           </div>
           
           <div class="flex-1 grid gap-6">
@@ -403,12 +406,12 @@ export async function renderAdmin() {
               <label class="label">Nama Organisasi (KKG)</label>
                <input type="text" id="profil-nama_kkg" class="input-field" placeholder="Contoh: KKG Gugus 1" autocomplete="off" data-lpignore="true">
              </div>
-             <div class="grid grid-cols-2 gap-6">
+             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
                <div><label class="label" for="profil-app_name">Nama Aplikasi</label><input type="text" id="profil-app_name" class="input-field" placeholder="RuangKKG" autocomplete="off" data-lpignore="true"></div>
                <div><label class="label" for="profil-app_url">Alamat Website Aplikasi</label><input type="url" id="profil-app_url" class="input-field" placeholder="https://gugus-anda.pages.dev" autocomplete="off" data-lpignore="true"></div>
              </div>
              <div><label class="label" for="profil-gugus">Nomor / Nama Gugus</label><input type="text" id="profil-gugus" class="input-field" placeholder="1" autocomplete="off" data-lpignore="true"></div>
-            <div class="grid grid-cols-2 gap-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
                 <label class="label">Tahun Ajaran Aktif</label>
                 <input type="text" id="profil-tahun_ajaran" class="input-field" placeholder="2026/2027" autocomplete="off" data-lpignore="true">
@@ -423,6 +426,17 @@ export async function renderAdmin() {
               <input type="text" id="profil-nama_sekolah_induk" class="input-field" placeholder="Contoh: SDN 1 Binaan" autocomplete="off" data-lpignore="true">
             </div>
           </div>
+        </div>
+
+        <!-- Live Preview Kop Surat & Tanda Tangan -->
+        <div class="mt-8 pt-6 border-t border-slate-200/80">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2">
+              <i class="fas fa-eye text-indigo-600"></i>Pratinjau Langsung Kop Surat &amp; Pengesahan
+            </h3>
+            <span class="text-[11px] text-slate-400">Otomatis berubah saat form diketik</span>
+          </div>
+          <div id="kop-surat-live-preview" class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 font-serif text-slate-900 shadow-inner"></div>
         </div>
       </div>
 
@@ -642,7 +656,7 @@ export async function renderAdmin() {
        <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] relative overflow-hidden">
           <div class="absolute top-0 right-0 w-64 h-64 bg-slate-100/50 backdrop-blur-md rounded-bl-full pointer-events-none opacity-50"></div>
           <h2 class="font-display text-2xl font-semibold text-slate-900 mb-8 flex items-center gap-4 tracking-tighter relative z-10">
-             <span class="w-10 h-10 rounded-2xl bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-indigo-600 flex items-center justify-center text-sm shadow-sm shadow-slate-200/50"><i class="fas fa-robot"></i></span>
+             <span class="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center text-sm shadow-sm shadow-slate-200/50"><i class="fas fa-robot"></i></span>
              Konfigurasi AI & Sistem
           </h2>
           <div class="space-y-6">
@@ -686,21 +700,19 @@ export async function renderAdmin() {
               </div>
              
               <div class="pt-8 border-t border-slate-200/70 mt-8 relative z-10">
-                 <h3 class="font-bold text-slate-900 mb-5 text-xs uppercase tracking-widest">Zona Bahaya</h3>
+                 <h3 class="font-bold text-slate-900 mb-3 text-xs uppercase tracking-widest">Pemeliharaan Cache</h3>
+                 <p class="text-xs text-slate-500 mb-4">Bersihkan cache browser dan service worker lokal bila perubahan tampilan belum terlihat.</p>
                  <div class="flex flex-wrap gap-4">
-                     <button type="button" onclick="clearAllCaches()" class="px-5 py-2.5 rounded-full text-xs font-semibold tracking-wide uppercase bg-white/95 backdrop-blur-xl border border-indigo-100 text-slate-900 hover:bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 hover:text-slate-900 transition-colors duration-300 shadow-sm shadow-slate-200/50 flex items-center">
+                     <button type="button" onclick="clearAllCaches()" class="px-5 py-2.5 rounded-full text-xs font-semibold tracking-wide uppercase bg-white border border-slate-300 text-slate-800 hover:bg-slate-900 hover:text-white transition-colors duration-200 shadow-sm flex items-center">
                        <i class="fas fa-broom mr-2"></i>Clear Cache
-                     </button>
-                     <button type="button" onclick="initDb()" class="px-5 py-2.5 rounded-full text-xs font-semibold tracking-wide uppercase bg-red-50 border border-red-200 text-red-600 hover:bg-red-600 hover:text-slate-900 transition-colors duration-300 shadow-sm shadow-slate-200/50 flex items-center">
-                       <i class="fas fa-database mr-2"></i>Reset Database
                      </button>
                  </div>
              </div>
           </div>
        </div>
 
-       <div class="flex justify-end sticky bottom-6 z-20">
-         <button onclick="saveProfilKKG()" class="px-8 py-3.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center">
+       <div class="flex justify-end sticky bottom-20 md:bottom-6 z-20">
+         <button type="button" onclick="saveProfilKKG()" class="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex items-center">
            <i class="fas fa-save mr-2.5"></i>Simpan Konfigurasi
          </button>
        </div>
@@ -710,7 +722,7 @@ export async function renderAdmin() {
     <!-- ============================================
     AI PROVIDERS TAB - PENGELOLAAN PROVIDER AI DINAMIS
     ============================================ -->
-    <div id="panel-ai-providers" class="hidden animate-fade-in" data-tab-content="ai-providers">
+    <div id="panel-ai-providers" data-admin-only="true" class="hidden animate-fade-in" data-tab-content="ai-providers">
       <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] min-h-[500px]">
         <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>
@@ -783,34 +795,57 @@ export async function renderAdmin() {
             <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Data Sekolah</h2>
             <p class="text-slate-600 font-light tracking-tight">Kelola daftar sekolah anggota gugus</p>
           </div>
-          <button onclick="showAddSekolahModal()" class="px-6 py-2.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center">
+          <button onclick="showAddSekolahModal()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center">
             <i class="fas fa-plus mr-2.5 opacity-80"></i>Tambah Sekolah
           </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-5">
+          <div class="relative md:col-span-2">
+            <input type="text" id="sekolah-search-input" oninput="filterSekolahTable()" placeholder="Cari nama sekolah, NPSN, atau kepala sekolah..." class="w-full pl-9 pr-3 py-2 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500">
+            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+          </div>
+          <div>
+            <select id="sekolah-tipe-filter" onchange="filterSekolahTable()" class="w-full px-3 py-2 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500">
+              <option value="">Semua Tipe</option>
+              <option value="negeri">Negeri</option>
+              <option value="swasta">Swasta</option>
+            </select>
+          </div>
+          <div>
+            <select id="sekolah-kop-filter" onchange="filterSekolahTable()" class="w-full px-3 py-2 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500">
+              <option value="">Semua Status Kop</option>
+              <option value="has">Sudah Ada Kop Surat</option>
+              <option value="missing">Belum Ada Kop Surat</option>
+            </select>
+          </div>
         </div>
 
         <div class="overflow-hidden rounded-xl border border-slate-200/70">
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-              <thead class="bg-slate-100/50 backdrop-blur-md border-b border-slate-200/70">
+              <thead class="bg-slate-100/70 border-b border-slate-200/70">
                 <tr>
                   <th class="px-4 py-4 text-center"><input id="sekolah-check-all" type="checkbox" onchange="toggleAllSekolahRows(this.checked)"></th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">No</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Nama Sekolah</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Tipe</th>
+                  <th class="px-4 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">No</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Nama Sekolah &amp; NPSN</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Tipe &amp; Kop</th>
                   <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Kepala Sekolah</th>
                   <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Guru</th>
                   <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="sekolah-table-body" class="divide-y divide-[var(--color-border-subtle)] bg-white/95 backdrop-blur-xl">
+              <tbody id="sekolah-table-body" class="divide-y divide-[var(--color-border-subtle)] bg-white">
                 <tr><td colspan="7" class="text-center py-12 text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat data sekolah...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
-        <div id="sekolah-selection-toolbar" class="hidden mt-3 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 flex items-center justify-between">
-          <span id="sekolah-selected-count" class="text-xs font-semibold text-primary-700">0 sekolah terpilih</span>
-          <span class="text-xs text-slate-500">Siap untuk bulk action tahap berikutnya</span>
+        <div id="sekolah-selection-toolbar" class="hidden mt-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 flex items-center justify-between">
+          <span id="sekolah-selected-count" class="text-xs font-semibold text-indigo-800">0 sekolah terpilih</span>
+          <button type="button" onclick="exportSelectedSekolahCsv()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors">
+            <i class="fas fa-file-csv mr-1.5"></i>Ekspor Terpilih CSV
+          </button>
         </div>
       </div>
     </div>
@@ -839,10 +874,10 @@ export async function renderAdmin() {
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
-            <button onclick="confirmResetAllCP()" class="px-4 py-2.5 rounded-2xl bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all flex items-center gap-2">
+            <button data-admin-only="true" onclick="confirmResetAllCP()" class="px-4 py-2.5 rounded-2xl bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition-all flex items-center gap-2">
               <i class="fas fa-rotate-left text-xs"></i>Reset Semua ke Standar BSKAP
             </button>
-            <button onclick="openAddCPModal()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-md shadow-indigo-500/20 transition-all active:scale-95 flex items-center gap-2">
+            <button data-admin-only="true" onclick="openAddCPModal()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-md shadow-indigo-500/20 transition-all active:scale-95 flex items-center gap-2">
               <i class="fas fa-plus text-xs"></i>Tambah Mapel/CP
             </button>
           </div>
@@ -917,8 +952,8 @@ export async function renderAdmin() {
              <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Manajemen Pengguna</h2>
              <p class="text-slate-600 font-light tracking-tight">Kelola akun dan hak akses pengguna portal</p>
           </div>
-          <button data-admin-only="true" onclick="showAddUserModal()" class="px-6 py-2.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center">
-            <i class="fas fa-user-plus mr-2.5 opacity-80"></i>Tambah User
+          <button data-admin-only="true" onclick="showAddUserModal()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-sm hover:-translate-y-0.5 transition-all duration-200 flex items-center">
+            <i class="fas fa-user-plus mr-2.5"></i>Tambah User
           </button>
         </div>
 
@@ -927,62 +962,71 @@ export async function renderAdmin() {
           Anda menggunakan mode operator. Fokuskan pekerjaan pada persetujuan pengguna, data sekolah, dan operasional harian.
         </div>
 
-        <div class="mb-6 rounded-2xl border border-slate-200/70 bg-slate-50 backdrop-blur-xl/50 p-4">
+        <div class="mb-6 rounded-2xl border border-slate-200/80 bg-slate-50/90 p-4">
           <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-3">
             <div>
               <h3 class="font-semibold text-slate-900">Approval Queue</h3>
               <p class="text-xs text-slate-500">Persetujuan pendaftaran pengguna baru</p>
             </div>
-            <div class="flex items-center gap-2">
-              <button id="bulk-approve-btn" onclick="bulkApprovePendingUsers()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-slate-900 hover:bg-emerald-700">Setujui Terpilih</button>
-              <button id="bulk-reject-btn" onclick="bulkRejectPendingUsers()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-slate-900 hover:bg-rose-700">Tolak Terpilih</button>
-              <button onclick="exportPendingApprovalsCsv()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200/70 hover:bg-slate-900/50 backdrop-blur-xl">Export CSV</button>
-              <button onclick="loadPendingApprovals()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200/70 hover:bg-slate-900/50 backdrop-blur-xl">Muat Ulang</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="bulk-approve-btn" onclick="bulkApprovePendingUsers()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors">Setujui Terpilih</button>
+              <button id="bulk-reject-btn" onclick="bulkRejectPendingUsers()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 transition-colors">Tolak Terpilih</button>
+              <button onclick="exportPendingApprovalsCsv()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition-colors">Export CSV</button>
+              <button onclick="loadPendingApprovals()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition-colors">Muat Ulang</button>
             </div>
           </div>
-          <p class="text-[11px] text-slate-500 mb-2">Shortcut: tekan <kbd class="px-1.5 py-0.5 border rounded">A</kbd> untuk setujui dan <kbd class="px-1.5 py-0.5 border rounded">R</kbd> untuk tolak saat ada item terpilih.</p>
-          <div class="mb-3">
+          <p class="text-[11px] text-slate-500 mb-2">Shortcut: tekan <kbd class="px-1.5 py-0.5 border rounded bg-white">A</kbd> untuk setujui dan <kbd class="px-1.5 py-0.5 border rounded bg-white">R</kbd> untuk tolak saat ada item terpilih.</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-3">
+            <input id="pending-search-input" type="text" oninput="filterPendingApprovals()" class="input-field text-xs" placeholder="Filter antrean berdasarkan nama, email, NIP, atau sekolah...">
             <input id="bulk-reject-reason" type="text" class="input-field text-xs" placeholder="Alasan penolakan massal (opsional)">
           </div>
           <div id="pending-selection-toolbar" class="hidden sticky top-20 z-10 mb-3 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 flex items-center justify-between">
             <span id="pending-selected-count" class="text-xs font-semibold text-primary-700">0 user terpilih</span>
             <div class="flex items-center gap-2">
-              <button onclick="bulkApprovePendingUsers()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-slate-900 hover:bg-emerald-700">Setujui</button>
-              <button onclick="bulkRejectPendingUsers()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-slate-900 hover:bg-rose-700">Tolak</button>
+              <button onclick="bulkApprovePendingUsers()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700">Setujui</button>
+              <button onclick="bulkRejectPendingUsers()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700">Tolak</button>
             </div>
           </div>
-          <div class="overflow-x-auto rounded-xl border border-slate-200/70 bg-slate-900/50 backdrop-blur-xl">
+          <div class="overflow-x-auto rounded-xl border border-slate-200/80 bg-white">
             <table class="w-full text-sm text-left">
               <thead class="bg-slate-100/50 backdrop-blur-md border-b border-slate-200/70">
                 <tr>
                   <th class="px-4 py-3 w-10 text-center"><input id="pending-check-all" type="checkbox" onchange="toggleAllPendingUsers(this.checked)"></th>
-                  <th class="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Nama</th>
+                  <th class="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Nama &amp; NIP</th>
                   <th class="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Email</th>
                   <th class="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Sekolah</th>
+                  <th class="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Daftar</th>
                   <th class="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="pending-users-tbody" class="bg-white/95 backdrop-blur-xl">
-                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">Memuat antrean persetujuan...</td></tr>
+              <tbody id="pending-users-tbody" class="bg-white">
+                <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">Memuat antrean persetujuan...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
 
         <!-- Filter & Search -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6">
             <div class="relative md:col-span-2">
-                <input type="text" id="user-search-input" onkeyup="filterAdminUsers()" placeholder="Cari nama, email, atau sekolah..." class="w-full pl-10 pr-4 py-2 bg-slate-900/50 backdrop-blur-xl border border-slate-200/70 rounded-xl focus:ring-2 focus:ring-primary-500 transition-shadow">
+                <input type="text" id="user-search-input" oninput="filterAdminUsers()" placeholder="Cari nama, email, NIP, atau sekolah..." class="w-full pl-10 pr-4 py-2 bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 transition-shadow">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <i class="fas fa-search text-slate-500"></i>
                 </div>
             </div>
             <div>
-                <select id="user-role-filter" onchange="filterAdminUsers()" class="w-full px-4 py-2 bg-slate-900/50 backdrop-blur-xl border border-slate-200/70 rounded-xl focus:ring-2 focus:ring-primary-500 transition-shadow">
+                <select id="user-role-filter" onchange="filterAdminUsers()" class="w-full px-4 py-2 bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 transition-shadow">
                     <option value="">Semua Role</option>
                     <option value="admin">Admin</option>
                     <option value="operator">Operator</option>
                     <option value="user">User</option>
+                </select>
+            </div>
+            <div>
+                <select id="user-status-filter" onchange="filterAdminUsers()" class="w-full px-4 py-2 bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 transition-shadow">
+                    <option value="">Semua Status</option>
+                    <option value="approved">Aktif / Disetujui</option>
+                    <option value="pending">Menunggu Persetujuan</option>
                 </select>
             </div>
         </div>
@@ -1007,9 +1051,11 @@ export async function renderAdmin() {
               </table>
             </div>
           </div>
-          <div id="users-selection-toolbar" class="hidden mt-3 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 flex items-center justify-between">
-            <span id="users-selected-count" class="text-xs font-semibold text-primary-700">0 pengguna terpilih</span>
-            <span class="text-xs text-slate-500">Siap untuk bulk action tahap berikutnya</span>
+          <div id="users-selection-toolbar" class="hidden mt-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 flex items-center justify-between">
+            <span id="users-selected-count" class="text-xs font-semibold text-indigo-800">0 pengguna terpilih</span>
+            <button type="button" onclick="exportSelectedUsersCsv()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors">
+              <i class="fas fa-file-csv mr-1.5"></i>Ekspor Terpilih CSV
+            </button>
           </div>
          
          <!-- Pagination -->
@@ -1030,15 +1076,19 @@ export async function renderAdmin() {
               <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Template Surat</h2>
               <p class="text-slate-600 font-light tracking-tight">Kelola format surat resmi KKG</p>
             </div>
-            <button onclick="showTemplateModal()" class="px-6 py-2.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center">
-              <i class="fas fa-plus mr-2.5 opacity-80"></i>Buat Template
+            <button type="button" onclick="showTemplateModal()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-sm hover:-translate-y-0.5 transition-all duration-200 flex items-center">
+              <i class="fas fa-plus mr-2"></i>Buat Template
             </button>
          </div>
          
-         <div class="flex gap-2 mb-6 overflow-x-auto pb-2 no-scrollbar">
-            <button onclick="filterTemplates('')" class="template-filter-btn px-4 py-2 rounded-lg text-sm font-medium bg-primary-50 dark:bg-primary-900/20 text-primary-600 border border-primary-100 dark:border-primary-800">Semua</button>
-            <button onclick="filterTemplates('undangan')" class="template-filter-btn px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 backdrop-blur-xl text-slate-600 transition-colors">Undangan</button>
-            <button onclick="filterTemplates('tugas')" class="template-filter-btn px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 backdrop-blur-xl text-slate-600 transition-colors">Tugas</button>
+         <div class="flex flex-wrap gap-2 mb-6 pb-2">
+            <button type="button" data-template-filter="" onclick="filterTemplates('')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white border border-indigo-600 transition-colors">Semua</button>
+            <button type="button" data-template-filter="undangan" onclick="filterTemplates('undangan')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Undangan</button>
+            <button type="button" data-template-filter="tugas" onclick="filterTemplates('tugas')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Tugas</button>
+            <button type="button" data-template-filter="keterangan" onclick="filterTemplates('keterangan')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Keterangan</button>
+            <button type="button" data-template-filter="edaran" onclick="filterTemplates('edaran')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Edaran</button>
+            <button type="button" data-template-filter="permohonan" onclick="filterTemplates('permohonan')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Permohonan</button>
+            <button type="button" data-template-filter="lainnya" onclick="filterTemplates('lainnya')" class="template-filter-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Lainnya</button>
          </div>
 
          <div id="templates-list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1052,39 +1102,79 @@ export async function renderAdmin() {
           TIDAK ADA: Identitas, Alamat, Struktur, Template, Users, AI Config
     ============================================ -->
     <div id="panel-logs" data-admin-only="true" class="hidden animate-fade-in" data-tab-content="logs">
-        <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] min-h-[500px]">
-             <div class="flex justify-between items-center mb-8">
+        <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 md:p-8 border border-slate-200/70 shadow-sm min-h-[500px]">
+             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                 <div>
-                  <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Log Audit Sistem</h2>
-                  <p class="text-slate-600 font-light tracking-tight">Riwayat aktivitas pengguna</p>
+                  <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Log Audit &amp; Forensik Sistem</h2>
+                  <p class="text-slate-600 text-sm">Pantau jejak aktivitas, filter rentang tanggal, inspeksi detail JSON, dan kelola retensi log.</p>
                 </div>
-                <div id="log-stats" class="text-xs font-semibold tracking-wider px-4 py-1.5 bg-slate-100/50 backdrop-blur-md border border-slate-200/70 rounded-full uppercase text-slate-900 shadow-sm shadow-slate-200/50"></div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <div id="log-stats" class="text-xs font-semibold tracking-wide px-3.5 py-1.5 bg-slate-100 border border-slate-200 rounded-full text-slate-800"></div>
+                  <button type="button" onclick="exportAuditLogsCsv()" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"><i class="fas fa-file-csv mr-1.5 text-emerald-600"></i>Export CSV</button>
+                  <button type="button" onclick="loadAuditLogs(1); loadAuditStats();" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"><i class="fas fa-rotate mr-1.5"></i>Muat Ulang</button>
+                </div>
              </div>
-             <div class="grid md:grid-cols-4 gap-4 mb-6">
-                <div class="md:col-span-1">
-                  <select id="log-filter-action" onchange="loadAuditLogs()" class="input-field text-sm"><option value="">Semua Aksi</option></select>
+             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-5">
+                <div>
+                  <select id="log-filter-action" onchange="loadAuditLogs(1)" class="input-field text-xs"><option value="">Semua Aksi</option></select>
                 </div>
-                <div class="md:col-span-3">
-                  <input type="text" id="log-filter-search" placeholder="Cari log..." class="input-field text-sm" onkeyup="debounceLogSearch()">
+                <div>
+                  <select id="log-filter-entity" onchange="loadAuditLogs(1)" class="input-field text-xs"><option value="">Semua Entitas</option></select>
+                </div>
+                <div>
+                  <input type="date" id="log-filter-start" onchange="loadAuditLogs(1)" class="input-field text-xs" title="Tanggal Mulai">
+                </div>
+                <div>
+                  <input type="date" id="log-filter-end" onchange="loadAuditLogs(1)" class="input-field text-xs" title="Tanggal Akhir">
+                </div>
+                <div>
+                  <select id="log-filter-limit" onchange="loadAuditLogs(1)" class="input-field text-xs">
+                    <option value="10">10 baris</option>
+                    <option value="25" selected>25 baris</option>
+                    <option value="50">50 baris</option>
+                    <option value="100">100 baris</option>
+                  </select>
+                </div>
+                <div>
+                  <input type="text" id="log-filter-search" placeholder="Cari log / detail..." class="input-field text-xs" oninput="debounceLogSearch()">
                 </div>
              </div>
              
              <div class="overflow-hidden rounded-xl border border-slate-200/70">
                  <div class="overflow-x-auto">
                    <table class="w-full text-sm text-left">
-                      <thead class="bg-slate-100/50 backdrop-blur-md border-b border-slate-200/70">
+                      <thead class="bg-slate-100/70 border-b border-slate-200/70">
                           <tr>
-                              <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Waktu</th>
-                              <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">User</th>
-                              <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Aksi</th>
-                              <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Detail</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Waktu (WIB)</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Aktor &amp; IP</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Aksi &amp; Entitas</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Ringkasan Detail</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Inspeksi</th>
                           </tr>
                       </thead>
-                      <tbody id="audit-log-body" class="divide-y divide-[var(--color-border-subtle)] bg-white/95 backdrop-blur-xl"></tbody>
+                      <tbody id="audit-log-body" class="divide-y divide-[var(--color-border-subtle)] bg-white"></tbody>
                    </table>
                  </div>
              </div>
-             <div id="log-pagination" class="flex justify-end mt-4 gap-2"></div>
+             <div id="log-pagination" class="flex flex-wrap items-center justify-end mt-4 gap-2"></div>
+
+             <!-- Retention & Cleanup Bar -->
+             <div class="mt-6 pt-5 border-t border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+               <div class="text-xs text-slate-600">
+                 <strong class="text-slate-800">Retensi Log Audit:</strong> Bersihkan arsip log lawas agar query D1 tetap ringan.
+               </div>
+               <div class="flex items-center gap-2">
+                 <select id="log-cleanup-days" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800">
+                   <option value="30">Simpan 30 hari terakhir</option>
+                   <option value="60">Simpan 60 hari terakhir</option>
+                   <option value="90" selected>Simpan 90 hari terakhir</option>
+                   <option value="180">Simpan 180 hari terakhir</option>
+                 </select>
+                 <button id="log-cleanup-btn" type="button" onclick="cleanupAuditLogs()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-600 hover:text-white transition-colors">
+                   <i class="fas fa-trash-can mr-1.5"></i>Bersihkan Log Lama
+                 </button>
+               </div>
+             </div>
         </div>
     </div>
 
@@ -1095,7 +1185,7 @@ export async function renderAdmin() {
         <div class="bg-white/95 backdrop-blur-xl w-full max-w-lg rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] overflow-hidden relative z-10 animate-slide-up flex flex-col max-h-[90vh] border border-slate-200/70">
             <div class="px-8 py-6 border-b border-slate-200/70 flex justify-between items-center bg-slate-100/50 backdrop-blur-md">
                 <h3 id="sekolah-modal-title" class="font-display text-xl font-semibold text-slate-900 tracking-tight">Tambah Sekolah</h3>
-                <button type="button" onclick="closeSekolahModal()" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50"><i class="fas fa-times text-xs"></i></button>
+                <button aria-label="Tutup modal" type="button" onclick="closeSekolahModal()" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50"><i class="fas fa-times text-xs"></i></button>
             </div>
             <div class="overflow-y-auto p-6">
               <form id="sekolah-form" autocomplete="off" onsubmit="saveSekolah(event)" class="space-y-4">
@@ -1167,7 +1257,7 @@ export async function renderAdmin() {
                     </label>
                   </div>
                   
-                  <button id="sekolah-submit-btn" type="submit" class="w-full mt-6 px-6 py-3 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300">Simpan Data Sekolah</button>
+                  <button id="sekolah-submit-btn" type="submit" class="w-full mt-6 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300">Simpan Data Sekolah</button>
               </form>
             </div>
         </div>
@@ -1179,7 +1269,7 @@ export async function renderAdmin() {
          <div class="bg-white/95 backdrop-blur-xl w-full max-w-lg rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] overflow-hidden relative z-10 animate-slide-up border border-slate-200/70">
             <div class="px-8 py-6 border-b border-slate-200/70 bg-slate-100/50 backdrop-blur-md flex justify-between items-center">
                 <h3 id="add-user-modal-title" class="font-display text-xl font-semibold text-slate-900 tracking-tight">Tambah User Baru</h3>
-                <button type="button" onclick="closeAdminModal('add-user-modal')" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50"><i class="fas fa-times text-xs"></i></button>
+                <button aria-label="Tutup modal" type="button" onclick="closeAdminModal('add-user-modal')" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50"><i class="fas fa-times text-xs"></i></button>
             </div>
             <form onsubmit="saveNewUser(event)" class="p-6 space-y-4">
                 <div>
@@ -1193,8 +1283,8 @@ export async function renderAdmin() {
                 </div>
                 <div>
                   <label class="label">Password <span class="text-red-500">*</span></label>
-                  <input type="password" name="password" class="input-field" required minlength="6" oninput="validateUserForm('add')">
-                  <p id="add-user-password-hint" class="text-xs text-slate-500 mt-1">Minimal 6 karakter.</p>
+                  <input type="password" name="password" class="input-field" required minlength="8" oninput="validateUserForm('add')">
+                  <p id="add-user-password-hint" class="text-xs text-slate-500 mt-1">Minimal 8 karakter, kombinasi huruf dan angka.</p>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
                     <div>
@@ -1210,7 +1300,7 @@ export async function renderAdmin() {
                 </div>
                 <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
                     <button type="button" onclick="closeAdminModal('add-user-modal')" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>
-                    <button id="add-user-submit" type="submit" class="px-5 py-2.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300">Simpan User</button>
+                    <button id="add-user-submit" type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-sm transition-all">Simpan User</button>
                 </div>
             </form>
          </div>
@@ -1222,7 +1312,7 @@ export async function renderAdmin() {
       <div class="bg-white/95 backdrop-blur-xl w-full max-w-lg rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] overflow-hidden relative z-10 animate-slide-up border border-slate-200/70">
         <div class="px-8 py-6 border-b border-slate-200/70 bg-slate-100/50 backdrop-blur-md flex justify-between items-center">
           <h3 id="edit-user-modal-title" class="font-display text-xl font-semibold text-slate-900 tracking-tight">Edit User</h3>
-          <button type="button" onclick="closeAdminModal('edit-user-modal')" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50"><i class="fas fa-times text-xs"></i></button>
+          <button aria-label="Tutup modal" type="button" onclick="closeAdminModal('edit-user-modal')" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50"><i class="fas fa-times text-xs"></i></button>
         </div>
         <form onsubmit="saveUser(event)" class="p-6 space-y-4">
           <input type="hidden" name="id">
@@ -1249,7 +1339,7 @@ export async function renderAdmin() {
             </div>
             <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
               <button type="button" onclick="closeAdminModal('edit-user-modal')" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>
-              <button id="edit-user-submit" type="submit" class="px-5 py-2.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300">Simpan Perubahan</button>
+              <button id="edit-user-submit" type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-sm transition-all">Simpan Perubahan</button>
             </div>
         </form>
       </div>
@@ -1264,7 +1354,7 @@ export async function renderAdmin() {
             <h3 id="reject-user-modal-title" class="font-display text-xl font-semibold text-slate-900 tracking-tight">Tolak Pendaftaran User</h3>
             <p id="reject-user-modal-subtitle" class="text-xs text-slate-500 mt-1.5"></p>
           </div>
-          <button type="button" onclick="closeRejectUserModal()" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50 shrink-0"><i class="fas fa-times text-xs"></i></button>
+          <button aria-label="Tutup modal" type="button" onclick="closeRejectUserModal()" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50 shrink-0"><i class="fas fa-times text-xs"></i></button>
         </div>
         <form onsubmit="submitRejectUser(event)" class="p-6 space-y-4">
           <input type="hidden" id="reject-user-id">
@@ -1274,7 +1364,7 @@ export async function renderAdmin() {
           </div>
           <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
             <button type="button" onclick="closeRejectUserModal()" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>
-            <button type="submit" class="px-5 py-2.5 bg-rose-600 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300 hover:bg-rose-700">Tolak User</button>
+            <button type="submit" class="px-5 py-2.5 bg-rose-600 text-white rounded-full font-semibold text-sm shadow-sm hover:bg-rose-700 transition-all">Tolak User</button>
           </div>
         </form>
       </div>
@@ -1287,20 +1377,30 @@ export async function renderAdmin() {
         <div class="px-8 py-6 border-b border-slate-200/70 bg-slate-100/50 backdrop-blur-md flex justify-between items-start">
           <div>
             <h3 id="reset-password-modal-title" class="font-display text-xl font-semibold text-slate-900 tracking-tight">Reset Password User</h3>
-            <p class="text-xs text-slate-500 mt-1.5">Password baru minimal 6 karakter.</p>
+            <p id="reset-password-target" class="text-xs font-semibold text-indigo-700 mt-1"></p>
+            <p class="text-xs text-slate-500 mt-0.5">Password baru minimal 8 karakter, kombinasi huruf dan angka.</p>
           </div>
-          <button type="button" onclick="closeResetPasswordModal()" class="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-indigo-100 transition-all shadow-sm shadow-slate-200/50 shrink-0"><i class="fas fa-times text-xs"></i></button>
+          <button aria-label="Tutup modal" type="button" onclick="closeResetPasswordModal()" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 shrink-0"><i class="fas fa-times text-xs"></i></button>
         </div>
         <form onsubmit="submitResetPassword(event)" class="p-6 space-y-4">
           <input type="hidden" id="reset-password-user-id">
             <div>
-              <label class="label">Password Baru</label>
-              <input id="reset-password-input" type="password" class="input-field" minlength="6" required oninput="validateResetPassword()">
-                <p id="reset-password-hint" class="text-xs text-slate-500 mt-1">Masukkan password baru untuk pengguna.</p>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="label mb-0">Password Baru</label>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="generateTempPassword()" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"><i class="fas fa-wand-magic-sparkles mr-1"></i>Generate</button>
+                  <button type="button" onclick="copyResetPassword()" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors"><i class="fas fa-copy mr-1"></i>Salin</button>
+                </div>
+              </div>
+              <div class="relative">
+                <input id="reset-password-input" type="password" class="input-field pr-10 font-mono" minlength="8" required oninput="validateResetPassword()">
+                <button type="button" aria-label="Tampilkan password" onclick="toggleResetPasswordVisibility()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"><i id="reset-password-eye" class="fas fa-eye text-xs"></i></button>
+              </div>
+              <p id="reset-password-hint" class="text-xs text-slate-500 mt-1">Password baru minimal 8 karakter, kombinasi huruf dan angka.</p>
             </div>
             <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
               <button type="button" onclick="closeResetPasswordModal()" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>
-              <button id="reset-password-submit" type="submit" class="px-5 py-2.5 bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 rounded-full font-medium text-sm shadow-[0_12px_24px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300">Simpan Password</button>
+              <button id="reset-password-submit" type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-sm transition-all">Simpan Password</button>
             </div>
         </form>
       </div>
@@ -1315,7 +1415,7 @@ export async function renderAdmin() {
             <h3 id="ai-provider-modal-title" class="font-display text-xl font-semibold text-slate-900 tracking-tight">Tambah Provider AI</h3>
             <p class="text-xs text-slate-500 mt-1">Konfigurasi endpoint, model, dan autentikasi provider AI.</p>
           </div>
-          <button type="button" onclick="closeAiProviderModal()" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
+          <button type="button" aria-label="Tutup modal" onclick="closeAiProviderModal()" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
             <i class="fas fa-times text-xs"></i>
           </button>
         </div>
@@ -1504,7 +1604,7 @@ export async function renderAdmin() {
               </div>
             </div>
           </div>
-          <button type="button" onclick="closeAdminModal('ai-key-diagnostics-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
+          <button type="button" aria-label="Tutup modal" onclick="closeAdminModal('ai-key-diagnostics-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
             <i class="fas fa-times text-xs"></i>
           </button>
         </div>
@@ -1561,7 +1661,7 @@ export async function renderAdmin() {
     </div>
 
     <!-- Live Image Generation Test Modal -->
-    <div id="ai-image-test-modal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div id="ai-image-test-modal" role="dialog" aria-modal="true" aria-labelledby="ai-img-test-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeAdminModal('ai-image-test-modal')"></div>
       <div class="bg-white/95 backdrop-blur-xl w-full max-w-md overflow-hidden rounded-3xl shadow-2xl relative z-10 animate-slide-up border border-slate-200/70">
         <div class="px-6 py-5 border-b border-slate-200/70 bg-slate-50/80 flex justify-between items-center">
@@ -1574,7 +1674,7 @@ export async function renderAdmin() {
               <p id="ai-img-test-subtitle" class="text-xs text-slate-500 font-mono">Vultr Serverless (z-image-turbo)</p>
             </div>
           </div>
-          <button type="button" onclick="closeAdminModal('ai-image-test-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 shadow-sm cursor-pointer">
+          <button type="button" aria-label="Tutup modal" onclick="closeAdminModal('ai-image-test-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 shadow-sm cursor-pointer">
             <i class="fas fa-times text-xs"></i>
           </button>
         </div>
@@ -1616,7 +1716,7 @@ export async function renderAdmin() {
               </div>
             </div>
           </div>
-          <button type="button" onclick="closeAdminModal('modal-edit-cp')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
+          <button type="button" aria-label="Tutup modal" onclick="closeAdminModal('modal-edit-cp')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
             <i class="fas fa-times text-xs"></i>
           </button>
         </div>
@@ -1705,7 +1805,7 @@ export async function renderAdmin() {
               </div>
             </div>
           </div>
-          <button type="button" onclick="closeAdminModal('modal-add-cp')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
+          <button type="button" aria-label="Tutup modal" onclick="closeAdminModal('modal-add-cp')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm">
             <i class="fas fa-times text-xs"></i>
           </button>
         </div>
@@ -1789,6 +1889,101 @@ export async function renderAdmin() {
             <button id="btn-save-new-cp" type="button" onclick="saveNewCP()" class="px-6 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-md shadow-indigo-500/20 transition-all active:scale-95 flex items-center gap-2">
               <i class="fas fa-check text-xs"></i> Simpan Capaian Pembelajaran
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Template Surat Create / Edit Modal -->
+    <div id="template-modal" role="dialog" aria-modal="true" aria-labelledby="template-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeAdminModal('template-modal')"></div>
+      <div class="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl relative z-10 border border-slate-200">
+        <div class="px-6 py-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center sticky top-0 z-10">
+          <h3 id="template-modal-title" class="font-display text-lg font-semibold text-slate-900">Buat Template Surat</h3>
+          <button type="button" aria-label="Tutup modal" onclick="closeAdminModal('template-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900"><i class="fas fa-times text-xs"></i></button>
+        </div>
+        <form id="template-form" onsubmit="saveTemplate(event)" class="p-6 space-y-4">
+          <input type="hidden" name="id">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="label">Nama Template <span class="text-rose-500">*</span></label>
+              <input type="text" name="nama" class="input-field" required placeholder="Contoh: Undangan Rapat Rutin KKG">
+            </div>
+            <div>
+              <label class="label">Jenis Surat <span class="text-rose-500">*</span></label>
+              <select name="jenis" class="input-field" required>
+                <option value="undangan">Undangan</option>
+                <option value="tugas">Tugas</option>
+                <option value="keterangan">Keterangan</option>
+                <option value="edaran">Edaran</option>
+                <option value="permohonan">Permohonan</option>
+                <option value="lainnya">Lainnya</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="label">Deskripsi Singkat</label>
+            <input type="text" name="deskripsi" class="input-field" placeholder="Keterangan kegunaan template ini (opsional)">
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label class="label mb-0">Isi Konten Template <span class="text-rose-500">*</span></label>
+              <div class="flex flex-wrap gap-1">
+                <button type="button" onclick="insertTemplateVariable('nama_kkg')" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">+{{nama_kkg}}</button>
+                <button type="button" onclick="insertTemplateVariable('nomor_surat')" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">+{{nomor_surat}}</button>
+                <button type="button" onclick="insertTemplateVariable('tanggal')" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">+{{tanggal}}</button>
+                <button type="button" onclick="insertTemplateVariable('perihal')" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">+{{perihal}}</button>
+                <button type="button" onclick="insertTemplateVariable('tempat')" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">+{{tempat}}</button>
+              </div>
+            </div>
+            <textarea name="konten" rows="8" class="input-field font-mono text-xs" required placeholder="Gunakan {{nama_variabel}} untuk bagian yang diisi otomatis..."></textarea>
+          </div>
+          <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" name="is_active" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+            <span>Template aktif (tampil untuk digunakan pada generator surat)</span>
+          </label>
+          <div class="flex justify-end gap-3 pt-4 border-t border-slate-200">
+            <button type="button" onclick="closeAdminModal('template-modal')" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">Batal</button>
+            <button id="template-submit-btn" type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-semibold text-sm shadow-sm">Simpan Template</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Audit Log Detail Modal -->
+    <div id="audit-log-detail-modal" role="dialog" aria-modal="true" aria-labelledby="audit-log-detail-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeAdminModal('audit-log-detail-modal')"></div>
+      <div class="bg-white w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl shadow-2xl relative z-10 border border-slate-200">
+        <div class="px-6 py-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center sticky top-0 z-10">
+          <h3 id="audit-log-detail-title" class="font-display text-lg font-semibold text-slate-900">Detail Forensik Log Audit</h3>
+          <button type="button" aria-label="Tutup detail log" onclick="closeAdminModal('audit-log-detail-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900"><i class="fas fa-times text-xs"></i></button>
+        </div>
+        <div class="p-6 space-y-4">
+          <div id="audit-log-detail-meta"></div>
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Payload Detail (JSON)</div>
+            <pre id="audit-log-detail-json" class="whitespace-pre-wrap break-all font-mono text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-2xl p-4 max-h-72 overflow-y-auto"></pre>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="closeAdminModal('audit-log-detail-modal')" class="px-5 py-2 rounded-full text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">Tutup</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Template Surat Preview Modal -->
+    <div id="template-preview-modal" role="dialog" aria-modal="true" aria-labelledby="template-preview-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeAdminModal('template-preview-modal')"></div>
+      <div class="bg-white w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl shadow-2xl relative z-10 border border-slate-200">
+        <div class="px-6 py-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center sticky top-0 z-10">
+          <h3 id="template-preview-title" class="font-display text-lg font-semibold text-slate-900">Pratinjau Template</h3>
+          <button type="button" aria-label="Tutup pratinjau" onclick="closeAdminModal('template-preview-modal')" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900"><i class="fas fa-times text-xs"></i></button>
+        </div>
+        <div class="p-6 space-y-4">
+          <div id="template-preview-vars" class="flex flex-wrap gap-1.5"></div>
+          <pre id="template-preview-body" class="whitespace-pre-wrap font-serif text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-2xl p-5 leading-relaxed"></pre>
+          <div class="flex justify-end">
+            <button type="button" onclick="closeAdminModal('template-preview-modal')" class="px-5 py-2 rounded-full text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">Tutup</button>
           </div>
         </div>
       </div>

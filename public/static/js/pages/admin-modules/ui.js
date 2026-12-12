@@ -49,11 +49,11 @@ function setControlButtonState(activeId, ids) {
     const el = document.getElementById(id);
     if (!el) return;
     if (id === activeId) {
-      el.classList.add('bg-primary-600', 'text-slate-900', 'border-primary-600');
-      el.classList.remove('bg-slate-50', 'backdrop-blur-xl', 'text-slate-600', 'border-slate-200/70');
+      el.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+      el.classList.remove('bg-slate-50', 'bg-white/95', 'backdrop-blur-xl', 'text-slate-600', 'text-slate-900', 'border-slate-200/70');
     } else {
-      el.classList.remove('bg-primary-600', 'text-slate-900', 'border-primary-600');
-      el.classList.add('bg-slate-50', 'backdrop-blur-xl', 'text-slate-600', 'border-slate-200/70');
+      el.classList.remove('bg-indigo-600', 'bg-primary-600', 'text-white', 'border-indigo-600', 'border-primary-600');
+      el.classList.add('bg-white', 'text-slate-600', 'border-slate-200/70');
     }
   });
 }
@@ -75,6 +75,7 @@ function syncDashboardControlState() {
 // Re-export closeAdminModal to window (for inline onclick handlers)
 // ============================================
 
+window.openAdminModal = openAdminModal;
 window.closeAdminModal = closeAdminModal;
 
 // ============================================
@@ -112,7 +113,16 @@ function initApprovalShortcuts() {
       activeEl.isContentEditable
     );
 
-    if (isTyping || state.currentAdminTab !== 'users' || pendingApprovalState.selectedIds.size === 0) {
+    if (
+      isTyping ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      getActiveAdminModalId() ||
+      state.currentPage !== 'admin' ||
+      state.currentAdminTab !== 'users' ||
+      pendingApprovalState.selectedIds.size === 0
+    ) {
       return;
     }
 
@@ -148,10 +158,13 @@ window.validateUserForm = function (mode = 'add') {
   if (mode === 'add') {
     const passwordInput = modal.querySelector('input[name="password"]');
     const passwordHint = document.getElementById('add-user-password-hint');
-    const passOk = !passwordInput || !passwordInput.value || passwordInput.value.length >= 6;
+    const pwVal = passwordInput?.value || '';
+    const passOk = !pwVal || (pwVal.length >= 8 && /[a-zA-Z]/.test(pwVal) && /[0-9]/.test(pwVal));
     if (passwordHint) {
       passwordHint.className = `text-xs mt-1 ${passOk ? 'text-slate-500' : 'text-rose-600'}`;
-      passwordHint.textContent = passOk ? 'Minimal 6 karakter.' : 'Password terlalu pendek.';
+      passwordHint.textContent = passOk
+        ? 'Minimal 8 karakter, kombinasi huruf dan angka.'
+        : 'Password harus minimal 8 karakter serta mengandung huruf dan angka.';
     }
   }
 }
@@ -198,9 +211,61 @@ window.submitRejectUser = async function (e) {
 
 window.openResetPasswordModal = function (userId) {
   document.getElementById('reset-password-user-id').value = userId;
-  document.getElementById('reset-password-input').value = '';
+  const input = document.getElementById('reset-password-input');
+  if (input) {
+    input.value = '';
+    input.type = 'password';
+  }
+  const eye = document.getElementById('reset-password-eye');
+  if (eye) eye.className = 'fas fa-eye text-xs';
+  const targetUser = adminUsersPagination.users.find((u) => String(u.id) === String(userId));
+  const targetEl = document.getElementById('reset-password-target');
+  if (targetEl) {
+    targetEl.textContent = targetUser ? `Target: ${targetUser.nama} (${targetUser.email})` : `Target User #${userId}`;
+  }
   openAdminModal('reset-password-modal', '#reset-password-input');
   validateResetPassword();
+}
+
+window.generateTempPassword = function () {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const all = letters + digits;
+  let pw = 'Kkg' + digits[Math.floor(Math.random() * digits.length)];
+  for (let i = 0; i < 6; i++) {
+    pw += all[Math.floor(Math.random() * all.length)];
+  }
+  const input = document.getElementById('reset-password-input');
+  if (input) {
+    input.value = pw;
+    input.type = 'text';
+  }
+  const eye = document.getElementById('reset-password-eye');
+  if (eye) eye.className = 'fas fa-eye-slash text-xs';
+  window.validateResetPassword();
+}
+
+window.copyResetPassword = async function () {
+  const val = document.getElementById('reset-password-input')?.value || '';
+  if (!val) {
+    moduleToast('Users', 'Belum ada password untuk disalin', 'warning');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(val);
+    moduleToast('Users', 'Password sementara disalin ke clipboard', 'success');
+  } catch {
+    moduleToast('Users', 'Gagal menyalin otomatis, silakan salin manual', 'warning');
+  }
+}
+
+window.toggleResetPasswordVisibility = function () {
+  const input = document.getElementById('reset-password-input');
+  const eye = document.getElementById('reset-password-eye');
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  if (eye) eye.className = show ? 'fas fa-eye-slash text-xs' : 'fas fa-eye text-xs';
 }
 
 window.closeResetPasswordModal = function () {
@@ -212,9 +277,12 @@ window.validateResetPassword = function () {
   const hint = document.getElementById('reset-password-hint');
   const submitBtn = document.getElementById('reset-password-submit');
   if (!input || !hint || !submitBtn) return;
-  const ok = input.value.length >= 6;
-  hint.className = `text-xs mt-1 ${ok || !input.value ? 'text-slate-500' : 'text-rose-600'}`;
-  hint.textContent = ok || !input.value ? 'Password baru minimal 6 karakter.' : 'Password terlalu pendek.';
+  const val = input.value || '';
+  const ok = val.length >= 8 && /[a-zA-Z]/.test(val) && /[0-9]/.test(val);
+  hint.className = `text-xs mt-1 ${ok || !val ? 'text-slate-500' : 'text-rose-600'}`;
+  hint.textContent = ok || !val
+    ? 'Password baru minimal 8 karakter, kombinasi huruf dan angka.'
+    : 'Password harus minimal 8 karakter serta mengandung huruf dan angka.';
   submitBtn.disabled = !ok;
 }
 
@@ -222,13 +290,20 @@ window.submitResetPassword = async function (e) {
   e.preventDefault();
   const userId = document.getElementById('reset-password-user-id').value;
   const newPw = document.getElementById('reset-password-input').value;
-  if (!newPw || newPw.length < 6) return;
+  if (!newPw || newPw.length < 8 || !/[a-zA-Z]/.test(newPw) || !/[0-9]/.test(newPw)) {
+    moduleToast('Users', 'Password harus minimal 8 karakter, kombinasi huruf dan angka.', 'warning');
+    return;
+  }
+  const submitBtn = document.getElementById('reset-password-submit');
+  const restore = setBusyButton(submitBtn, true, 'Menyimpan...');
   try {
     await api(`/admin/users/${userId}/reset-password`, { method: 'POST', body: { new_password: newPw } });
-    moduleToast('Users', 'Password berhasil direset', 'success');
+    moduleToast('Users', 'Password berhasil direset dan sesi lama dicabut', 'success');
     closeResetPasswordModal();
   } catch (e2) {
     moduleToast('Users', e2.message || 'Gagal reset password', 'error');
+  } finally {
+    restore();
   }
 }
 
@@ -266,36 +341,40 @@ function applyAdminModeUI() {
     modeLabel.textContent = isOperatorMode() ? 'Mode Operator' : 'Mode Admin Utama';
   }
 }
+window.applyAdminModeUI = applyAdminModeUI;
 
 // ============================================
 // Table Density
 // ============================================
 
-window.setAdminDensity = function (mode) {
+window.setAdminDensity = function (mode, { reload = true } = {}) {
   const newDensity = mode === 'compact' ? 'compact' : 'comfortable';
   setAdminTableDensityValue(newDensity);
   localStorage.setItem('admin_table_density', newDensity);
+  const ws = document.querySelector('.feature-workspace');
+  if (ws) ws.setAttribute('data-admin-density', newDensity);
 
   const compactBtn = document.getElementById('density-compact-btn');
   const comfortBtn = document.getElementById('density-comfort-btn');
 
   if (compactBtn && comfortBtn) {
     if (newDensity === 'compact') {
-      compactBtn.classList.add('bg-primary-600', 'text-slate-900');
-      compactBtn.classList.remove('bg-slate-50', 'backdrop-blur-xl', 'text-slate-600');
-      comfortBtn.classList.remove('bg-primary-600', 'text-slate-900');
-      comfortBtn.classList.add('bg-slate-50', 'backdrop-blur-xl', 'text-slate-600');
+      compactBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+      compactBtn.classList.remove('bg-slate-50', 'bg-white/95', 'backdrop-blur-xl', 'text-slate-600', 'text-slate-900');
+      comfortBtn.classList.remove('bg-indigo-600', 'bg-primary-600', 'text-white', 'border-indigo-600');
+      comfortBtn.classList.add('bg-white', 'text-slate-600');
     } else {
-      comfortBtn.classList.add('bg-primary-600', 'text-slate-900');
-      comfortBtn.classList.remove('bg-slate-50', 'backdrop-blur-xl', 'text-slate-600');
-      compactBtn.classList.remove('bg-primary-600', 'text-slate-900');
-      compactBtn.classList.add('bg-slate-50', 'backdrop-blur-xl', 'text-slate-600');
+      comfortBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+      comfortBtn.classList.remove('bg-slate-50', 'bg-white/95', 'backdrop-blur-xl', 'text-slate-600', 'text-slate-900');
+      compactBtn.classList.remove('bg-indigo-600', 'bg-primary-600', 'text-white', 'border-indigo-600');
+      compactBtn.classList.add('bg-white', 'text-slate-600');
     }
   }
 
+  if (!reload) return;
   if (state.currentAdminTab === 'users' && window.loadAdminUsers) window.loadAdminUsers(adminUsersPagination.page || 1);
   if (state.currentAdminTab === 'sekolah' && window.loadSekolah) window.loadSekolah();
-  if (state.currentAdminTab === 'logs' && window.loadAuditLogs) window.loadAuditLogs();
+  if (state.currentAdminTab === 'logs' && !isOperatorMode() && window.loadAuditLogs) window.loadAuditLogs();
 }
 
 // ============================================
@@ -338,63 +417,26 @@ window.setSlaPendingThreshold = function () {
 // ============================================
 
 window.initAdminData = async function () {
+  if (state.currentPage !== 'admin') return;
+  const resolvedMode = (state.user?.role === 'operator')
+    ? 'operator'
+    : (localStorage.getItem('admin_panel_mode') === 'operator' ? 'operator' : 'admin');
+  setAdminPanelModeValue(resolvedMode);
+
   initApprovalShortcuts();
   initModalAccessibility();
 
-  // Sequential loading to avoid rate limiting (429 errors)
-  // Load dashboard first
-  if (window.loadAdminDashboard) {
-    try {
-      await window.loadAdminDashboard();
-    } catch (e) {
-      console.error('Dashboard load error:', e);
-    }
-  }
-
-  // Small delay before loading settings
-  await new Promise(resolve => setTimeout(resolve, 500));
-
-  if (!isOperatorMode() && window.loadAdminSettings) {
-    try {
-      await window.loadAdminSettings();
-    } catch (e) {
-      console.error('Settings load error:', e);
-    }
-  }
-
-  // Sync panel visibility with the active tab (don't force-reset if user switched tab)
   const activeTab = state.currentAdminTab || 'dashboard';
-  const allPanels = ['dashboard', 'profil', 'sekolah', 'templates', 'users', 'logs', 'ai-providers', 'cp'];
-  allPanels.forEach(tabName => {
-    const panel = document.getElementById(`panel-${tabName}`);
-    if (panel) {
-      if (tabName === activeTab) {
-        panel.classList.remove('hidden');
-        panel.style.display = 'block';
-        panel.style.visibility = 'visible';
-      } else {
-        panel.classList.add('hidden');
-        panel.style.display = 'none';
-      }
-    }
-  });
-
-  window.setAdminDensity(adminTableDensity);
+  window.setAdminDensity(adminTableDensity, { reload: false });
   syncDashboardControlState();
-  applyAdminModeUI();
-  syncAdminContext(activeTab);
-
-  // Start auto-refresh if on dashboard tab
-  if (window.startDashboardAutoRefresh) {
-    window.startDashboardAutoRefresh();
-  }
+  window.switchAdminTab(activeTab, { replaceHistory: true });
 }
 
 // ============================================
 // Tab Switching
 // ============================================
 
-window.switchAdminTab = function (tab) {
+window.switchAdminTab = function (tab, opts = {}) {
   const tabs = ['dashboard', 'profil', 'sekolah', 'templates', 'users', 'logs', 'ai-providers', 'cp'];
   const restrictedInOperator = ['profil', 'templates', 'logs', 'ai-providers'];
 
@@ -403,40 +445,16 @@ window.switchAdminTab = function (tab) {
   }
 
   if (!tabs.includes(tab)) tab = 'dashboard';
+  state.currentAdminTab = tab;
+
   tabs.forEach(t => {
-    const tabBtn = document.getElementById(`tab-${t}`);
     const panel = document.getElementById(`panel-${t}`);
-    if (t === tab) {
-      state.currentAdminTab = tab;
-
-      if (tabBtn) {
-        // Set outer button as active
-        tabBtn.className = "w-full text-left px-4 py-3 rounded-2xl flex items-center transition-all duration-300 group relative overflow-hidden bg-indigo-900/40 backdrop-blur-2xl border-indigo-500/20 text-slate-900 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]";
-        // Set inner span icon as active
-        const iconSpan = tabBtn.querySelector('span:first-child');
-        if (iconSpan) {
-          iconSpan.className = "w-8 h-8 flex items-center justify-center rounded-xl mr-3 transition-colors duration-300 relative z-10 bg-white/20 text-slate-900";
-        }
-      }
-
-      // Force show active panel
-      if (panel) {
+    if (panel) {
+      if (t === tab) {
         panel.classList.remove('hidden');
         panel.style.display = 'block';
         panel.style.visibility = 'visible';
-      }
-    } else {
-      if (tabBtn) {
-        // Set outer button as inactive
-        tabBtn.className = "w-full text-left px-4 py-3 rounded-2xl flex items-center transition-all duration-300 group relative overflow-hidden text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900";
-        // Set inner span icon as inactive
-        const iconSpan = tabBtn.querySelector('span:first-child');
-        if (iconSpan) {
-          iconSpan.className = "w-8 h-8 flex items-center justify-center rounded-xl mr-3 transition-colors duration-300 relative z-10 bg-white/95 backdrop-blur-xl border border-slate-200/70 shadow-sm shadow-slate-200/50 group-hover:border-[#e4e4e7] text-slate-500 group-hover:text-indigo-600";
-        }
-      }
-      // Force hide inactive panels
-      if (panel) {
+      } else {
         panel.classList.add('hidden');
         panel.style.display = 'none';
         panel.style.visibility = 'hidden';
@@ -453,33 +471,31 @@ window.switchAdminTab = function (tab) {
 
   if (tab === 'logs') {
     if (window.loadAuditLogsActions) window.loadAuditLogsActions();
-    if (window.loadAuditLogs) window.loadAuditLogs();
+    if (window.loadAuditLogsEntities) window.loadAuditLogsEntities();
+    if (window.loadAuditLogs) window.loadAuditLogs(1);
     if (window.loadAuditStats) window.loadAuditStats();
-  }
-
-  if (tab === 'cp') {
+  } else if (tab === 'profil') {
+    if (!isOperatorMode() && window.loadAdminSettings) window.loadAdminSettings();
+  } else if (tab === 'cp') {
     if (window.loadAdminCPData) window.loadAdminCPData();
-  }
-  else if (tab === 'sekolah') {
+  } else if (tab === 'sekolah') {
     if (window.loadSekolah) window.loadSekolah();
-  }
-  else if (tab === 'templates') {
+  } else if (tab === 'templates') {
     if (window.loadTemplates) window.loadTemplates();
-  }
-  else if (tab === 'users') {
-    if (window.loadAdminUsers) window.loadAdminUsers();
+  } else if (tab === 'users') {
+    if (window.loadAdminUsers) window.loadAdminUsers(adminUsersPagination.page || 1);
     if (window.loadPendingApprovals) window.loadPendingApprovals();
-  }
-  else if (tab === 'dashboard') {
+  } else if (tab === 'dashboard') {
     if (window.loadAdminDashboard) window.loadAdminDashboard();
-  }
-  else if (tab === 'ai-providers') {
+  } else if (tab === 'ai-providers') {
     if (window.loadAdminAiProviders) window.loadAdminAiProviders();
   }
 
   applyAdminModeUI();
   syncAdminContext(tab);
-  updateAdminPanelLocation(tab);
+  if (opts.pushHistory !== false) {
+    updateAdminPanelLocation(tab, { replace: Boolean(opts.replaceHistory) });
+  }
 }
 
 // Global handler for sidebar tab clicks

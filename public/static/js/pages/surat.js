@@ -1891,23 +1891,25 @@ window.loadTemplateForSurat = async function () {
     document.getElementById('template-desc').textContent = selectedTemplate.deskripsi || '';
 
     // Build variable fields
-    const variables = selectedTemplate.variables || [];
+    const orgTokens = new Set(['nama_kkg', 'kecamatan', 'kabupaten', 'alamat_sekretariat']);
+    const variables = (Array.isArray(selectedTemplate.variables) ? selectedTemplate.variables : [])
+      .filter((v) => typeof v === 'string' && /^\w+$/.test(v) && !orgTokens.has(v));
     const fieldsContainer = document.getElementById('template-variables-fields');
 
     if (variables.length === 0) {
       fieldsContainer.innerHTML = '<p class="text-[var(--color-text-tertiary)] text-sm col-span-2 italic">Template ini tidak memerlukan input data tambahan.</p>';
     } else {
       fieldsContainer.innerHTML = variables.map(v => {
-        // Generate user-friendly label
-        const label = v.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        const safeVar = escapeHtml(v);
+        const label = escapeHtml(v.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()));
         const isTextarea = ['isi_edaran', 'acara', 'materi', 'agenda'].includes(v);
 
         return `
           <div class="${isTextarea ? 'md:col-span-2' : ''}">
-            <label class="block text-sm font-bold text-[var(--color-text-secondary)] mb-2">${label}</label>
+            <label for="var-${safeVar}" class="block text-sm font-bold text-[var(--color-text-secondary)] mb-2">${label}</label>
             ${isTextarea
-            ? `<textarea id="var-${v}" name="var-${v}" rows="3" placeholder="Isi ${label.toLowerCase()}..." class="w-full px-4 py-3 bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] rounded-xl focus:ring-2 focus:ring-primary-500 text-[var(--color-text-primary)] transition resize-none"></textarea>`
-            : `<input type="${v.includes('tanggal') ? 'date' : 'text'}" id="var-${v}" name="var-${v}" placeholder="Isi ${label.toLowerCase()}..." class="w-full px-4 py-3 bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] rounded-xl focus:ring-2 focus:ring-primary-500 text-[var(--color-text-primary)] transition">`
+            ? `<textarea id="var-${safeVar}" name="var-${safeVar}" rows="3" placeholder="Isi ${label.toLowerCase()}..." class="w-full px-4 py-3 bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] rounded-xl focus:ring-2 focus:ring-primary-500 text-[var(--color-text-primary)] transition resize-none"></textarea>`
+            : `<input type="${v.includes('tanggal') ? 'date' : 'text'}" id="var-${safeVar}" name="var-${safeVar}" placeholder="Isi ${label.toLowerCase()}..." class="w-full px-4 py-3 bg-[var(--color-bg-primary)] border border-[var(--color-border-default)] rounded-xl focus:ring-2 focus:ring-primary-500 text-[var(--color-text-primary)] transition">`
           }
           </div>
         `;
@@ -1954,7 +1956,8 @@ window.generateFromTemplate = async function () {
     // Replace variables in template content
     let content = selectedTemplate.konten.replace(/\{\{(nama_kkg|kecamatan|kabupaten|alamat_sekretariat)\}\}/g, (_token, key) => state.settings?.[key] || '');
     for (const [key, value] of Object.entries(data)) {
-      content = content.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), value);
+      const escapedKey = String(key).replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+      content = content.replace(new RegExp(`\\{\\{${escapedKey}\\}\\}`, 'g'), () => String(value));
     }
 
     // Store for export

@@ -12,7 +12,7 @@ describe('browser module contracts', () => {
       'getActiveAiProviders', 'getActiveTahunAjaran', 'getAvatarColor', 'getInitials',
       'getQueryParams', 'hasActiveAiJob', 'hideLoading', 'isAiJobRunning', 'moduleToast', 'nl2br',
       'openAiLiveMonitor', 'parseDate', 'populateAiModelSelect', 'renderTahunAjaranOptions',
-      'showLoading', 'showToast', 'skeletonCards', 'skeletonList', 'skeletonTable', 'streamPost',
+      'sanitizeCsvCell', 'sanitizeSafeUrl', 'showLoading', 'showToast', 'skeletonCards', 'skeletonList', 'skeletonTable', 'streamPost',
       'truncate',
     ]);
     expect(utils.detectUserDefaultKelas(null)).toBeTypeOf('number');

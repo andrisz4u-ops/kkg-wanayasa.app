@@ -202,7 +202,7 @@ app.route('/api/assessment-assets', assessmentAssetsRoutes);
 app.get('/api/ai-providers/active', async (c) => {
   try {
     const result = await c.env.DB.prepare(
-      "SELECT id, name, slug, api_type, model, priority, CASE WHEN (api_type = 'custom_proxy' AND TRIM(COALESCE(base_url, '')) <> '') OR (api_key IS NOT NULL AND TRIM(api_key) NOT IN ('', '[]')) THEN 1 ELSE 0 END AS configured FROM ai_providers WHERE is_active = 1 ORDER BY priority ASC"
+      "SELECT id, name, slug, api_type, model, priority, CASE WHEN (api_type = 'custom_proxy' AND TRIM(COALESCE(base_url, '')) <> '') OR (api_key IS NOT NULL AND TRIM(api_key) NOT IN ('', '[]')) THEN 1 ELSE 0 END AS configured FROM ai_providers WHERE is_active = 1 AND COALESCE(capability, 'text') != 'image' ORDER BY priority ASC"
     ).all();
     return successResponse(c, result.results || []);
   } catch (e: any) {
@@ -217,7 +217,7 @@ const requireAdminOnly = async (c: any, next: () => Promise<void>) => {
     || c.req.header('x-session-id')
     || c.req.header('authorization')?.replace('Bearer ', '');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
-  if (!user || (user.role !== 'admin' && user.role !== 'operator' && user.role !== 'super_admin')) {
+  if (!user || (user.role !== 'admin' && user.role !== 'super_admin')) {
     return Errors.forbidden(c, 'Endpoint ini hanya untuk administrator');
   }
   c.set('user', user);
@@ -306,7 +306,7 @@ app.get('/api/ai-diagnostic', requireAdminOnly, requireAIAdmission, async (c) =>
     } else if (typeof val !== 'string') {
       results.env_vars[k] = `⚠️ NOT A STRING (type: ${typeof val})`;
     } else {
-      results.env_vars[k] = `✅ SET (${val.length} chars, starts: ${val.substring(0, 8)}...)`;
+      results.env_vars[k] = `✅ SET (${val.length} chars)`;
     }
   }
 
@@ -318,13 +318,14 @@ app.get('/api/ai-diagnostic', requireAdminOnly, requireAIAdmission, async (c) =>
     results.db_settings = {};
     for (const row of (dbSettings.results || [])) {
       const val = row.value;
-      results.db_settings[row.key] = val ? `SET (${val.length} chars, starts: ${String(val).substring(0, 8)}...)` : 'EMPTY';
+      results.db_settings[row.key] = val ? `SET (${val.length} chars)` : 'EMPTY';
     }
     if (Object.keys(results.db_settings).length === 0) {
       results.db_settings = 'No AI keys found in DB settings';
     }
   } catch (e: any) {
-    results.db_settings = `DB Error: ${e.message}`;
+    console.error('AI diagnostic DB error:', e);
+    results.db_settings = 'DB Error: gagal membaca konfigurasi';
   }
 
   // 3. Actually test Bedrock with a tiny call
@@ -369,14 +370,11 @@ app.get('/api/ai-diagnostic', requireAdminOnly, requireAIAdmission, async (c) =>
         results.bedrock_test.response_text = rawText || '';
         results.bedrock_test.usage = data?.usage || {};
       } else {
-        const errorText = await response.text();
+        await response.text().catch(() => '');
         results.bedrock_test.status = `❌ FAILED (HTTP ${response.status})`;
-        results.bedrock_test.error = errorText.substring(0, 500);
-        results.bedrock_test.headers = Object.fromEntries(response.headers.entries());
       }
     } catch (e: any) {
-      results.bedrock_test.status = `❌ EXCEPTION: ${e.message}`;
-      results.bedrock_test.stack = e.stack?.substring(0, 300);
+      results.bedrock_test.status = '❌ EXCEPTION';
     }
   }
 

@@ -131,13 +131,23 @@ export async function getAuditLogs(
     }
 
     if (startDate) {
-        whereClause += ' AND a.created_at >= ?';
-        params.push(startDate);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+            whereClause += " AND a.created_at >= datetime(? || ' 00:00:00', '-7 hours')";
+            params.push(startDate);
+        } else {
+            whereClause += ' AND a.created_at >= ?';
+            params.push(startDate);
+        }
     }
 
     if (endDate) {
-        whereClause += ' AND a.created_at <= ?';
-        params.push(endDate + ' 23:59:59');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+            whereClause += " AND a.created_at < datetime(? || ' 00:00:00', '+1 day', '-7 hours')";
+            params.push(endDate);
+        } else {
+            whereClause += ' AND a.created_at <= ?';
+            params.push(endDate + ' 23:59:59');
+        }
     }
 
     if (search) {
@@ -178,7 +188,7 @@ export async function getAuditLogs(
         FROM audit_logs a
         LEFT JOIN users u ON a.user_id = u.id
         WHERE ${whereClause}
-        ORDER BY a.created_at DESC
+        ORDER BY a.created_at DESC, a.id DESC
         LIMIT ? OFFSET ?
     `;
 
@@ -229,7 +239,7 @@ export async function getAuditStats(db: D1Database): Promise<{
 }> {
     const [totalResult, todayResult, weekResult, topActionsResult] = await Promise.all([
         db.prepare('SELECT COUNT(*) as cnt FROM audit_logs').first(),
-        db.prepare("SELECT COUNT(*) as cnt FROM audit_logs WHERE DATE(created_at) = DATE('now')").first(),
+        db.prepare("SELECT COUNT(*) as cnt FROM audit_logs WHERE DATE(created_at, '+7 hours') = DATE('now', '+7 hours')").first(),
         db.prepare("SELECT COUNT(*) as cnt FROM audit_logs WHERE created_at >= datetime('now', '-7 days')").first(),
         db.prepare(`
             SELECT action, COUNT(*) as count 
@@ -285,8 +295,25 @@ export function formatAuditAction(action: string): string {
         'USER_REGISTER': 'Registrasi',
         'USER_PASSWORD_RESET': 'Reset Password',
         'USER_PROFILE_UPDATE': 'Update Profil',
-        'USER_DELETE': 'Hapus User',
+        'USER_CREATE': 'Tambah User',
+        'USER_APPROVE': 'Setujui User',
+        'USER_REJECT': 'Tolak Pendaftar',
+        'USER_BULK_APPROVE': 'Setujui Massal',
+        'USER_BULK_REJECT': 'Tolak Massal',
+        'USER_DELETE': 'Nonaktifkan User',
         'USER_ROLE_CHANGE': 'Ubah Role User',
+        'SEKOLAH_CREATE': 'Tambah Sekolah',
+        'SEKOLAH_UPDATE': 'Update Sekolah',
+        'SEKOLAH_DELETE': 'Hapus Sekolah',
+        'SEKOLAH_KOP_UPLOAD': 'Upload Kop Surat',
+        'AI_PROVIDER_CREATE': 'Tambah Provider AI',
+        'AI_PROVIDER_UPDATE': 'Update Provider AI',
+        'AI_PROVIDER_DELETE': 'Hapus Provider AI',
+        'AI_PROVIDER_TOGGLE': 'Toggle Provider AI',
+        'TEMPLATE_CREATE': 'Buat Template Surat',
+        'TEMPLATE_UPDATE': 'Update Template Surat',
+        'TEMPLATE_DELETE': 'Hapus Template Surat',
+        'LOGS_CLEANUP': 'Pembersihan Log Audit',
         'SETTINGS_UPDATE': 'Update Pengaturan',
         'KEGIATAN_CREATE': 'Buat Kegiatan',
         'KEGIATAN_UPDATE': 'Update Kegiatan',

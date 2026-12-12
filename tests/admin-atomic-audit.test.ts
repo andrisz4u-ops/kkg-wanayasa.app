@@ -36,7 +36,7 @@ describe('critical admin mutations and audit are one transaction', () => {
     ['/ai-providers/900', 'PUT', { name: 'Provider Baru' }, 'SELECT name FROM ai_providers WHERE id=900'],
     ['/ai-providers/900', 'DELETE', undefined, 'SELECT name FROM ai_providers WHERE id=900'],
     ['/ai-providers/900/toggle', 'PUT', undefined, 'SELECT is_active FROM ai_providers WHERE id=900'],
-    ['/users/901', 'DELETE', undefined, 'SELECT nama FROM users WHERE id=901'],
+    ['/users/901', 'DELETE', undefined, 'SELECT is_active FROM users WHERE id=901'],
   ] as const)('rolls back %s when its audit insert fails', async (path, method, body, query) => {
     const before = db.sqlite.prepare(query).get(); failAudit();
     expect((await request(path, method, body)).status).toBe(500);

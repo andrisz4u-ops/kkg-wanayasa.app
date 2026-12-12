@@ -1,5 +1,6 @@
 // Utility functions for the KKG Portal
 import { getCsrfToken } from './api.js';
+import { openUiDialog, closeUiDialog } from './ui-dialog.js';
 
 /**
  * Show toast notification
@@ -9,10 +10,10 @@ export function showToast(message, type = 'info', duration = 5000) {
   document.querySelectorAll('.toast-notification').forEach(t => t.remove());
 
   const bgColors = {
-    success: 'bg-gradient-to-r from-green-500 to-emerald-600',
-    error: 'bg-gradient-to-r from-red-500 to-rose-600',
-    warning: 'bg-gradient-to-r from-yellow-500 to-orange-500',
-    info: 'bg-gradient-to-r from-blue-500 to-indigo-600'
+    success: 'bg-gradient-to-r from-emerald-700 to-teal-700',
+    error: 'bg-gradient-to-r from-red-600 to-rose-700',
+    warning: 'bg-gradient-to-r from-amber-700 to-orange-700',
+    info: 'bg-gradient-to-r from-blue-600 to-indigo-700'
   };
 
   const icons = {
@@ -23,14 +24,17 @@ export function showToast(message, type = 'info', duration = 5000) {
   };
 
   const toast = document.createElement('div');
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
   toast.className = `toast-notification fixed top-4 right-4 z-[9999] ${bgColors[type] || bgColors.info} text-white px-6 py-4 rounded-xl shadow-2xl flex items-center space-x-3 transform translate-x-full opacity-0 transition-all duration-300 max-w-md`;
   toast.innerHTML = `
-    <i class="fas ${icons[type] || icons.info} text-xl flex-shrink-0"></i>
+    <i class="fas ${icons[type] || icons.info} text-xl flex-shrink-0" aria-hidden="true"></i>
     <span class="text-sm font-medium">${escapeHtml(message)}</span>
-    <button onclick="this.parentElement.remove()" class="ml-2 text-white/80 hover:text-white flex-shrink-0">
-      <i class="fas fa-times"></i>
+    <button type="button" aria-label="Tutup notifikasi" class="toast-close-btn ml-2 text-white/85 hover:text-white flex-shrink-0">
+      <i class="fas fa-times" aria-hidden="true"></i>
     </button>
   `;
+  toast.querySelector('.toast-close-btn')?.addEventListener('click', () => toast.remove());
 
   document.body.appendChild(toast);
 
@@ -169,14 +173,40 @@ export function formatRelativeTime(dateStr) {
 }
 
 /**
- * Escape HTML to prevent XSS
+ * Escape HTML to prevent XSS (including single & double quotes for attribute contexts)
  */
 export function escapeHtml(str) {
-  if (!str) return '';
-  if (typeof str !== 'string') str = String(str);
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+  if (str === null || str === undefined || str === '') return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Sanitize a cell value for safe CSV export (prevents CSV/DDE formula injection)
+ */
+export function sanitizeCsvCell(val) {
+  let s = val === null || val === undefined ? '' : String(val);
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = "'" + s;
+  }
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+
+/**
+ * Validate URL before placing into img[src] or a[href] (blocks javascript:, vbscript:, data:text/html, svg)
+ */
+export function sanitizeSafeUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(trimmed)) return trimmed;
+  return '';
 }
 
 /**
@@ -352,17 +382,21 @@ export function skeletonTable(cols = 4, rows = 5) {
  */
 export function confirm(message, title = 'Konfirmasi') {
   return new Promise((resolve) => {
+    let settled = false;
+    const uid = `confirm-dialog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const titleId = `${uid}-title`;
     const overlay = document.createElement('div');
-    overlay.className = 'fixed inset-0 bg-black/50 backdrop-blur-sm z-[9999] flex items-center justify-center p-4';
+    overlay.id = uid;
+    overlay.className = 'fixed inset-0 bg-black/60 backdrop-blur-sm z-[10050] flex items-center justify-center p-4';
     overlay.innerHTML = `
-      <div class="bg-white rounded-2xl p-6 shadow-2xl max-w-sm w-full transform scale-95 opacity-0 transition-all duration-200">
-        <h3 class="text-lg font-bold text-gray-800 mb-2">${escapeHtml(title)}</h3>
-        <p class="text-gray-600 mb-6">${escapeHtml(message)}</p>
-        <div class="flex space-x-3">
-          <button id="confirm-cancel" class="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-colors">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-2xl max-w-sm w-full transform scale-95 opacity-0 transition-all duration-150">
+        <h3 id="${titleId}" class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">${escapeHtml(title)}</h3>
+        <p class="text-sm text-slate-600 dark:text-slate-300 mb-6 whitespace-pre-line">${escapeHtml(message)}</p>
+        <div class="flex gap-3">
+          <button type="button" data-confirm-action="cancel" class="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
             Batal
           </button>
-          <button id="confirm-ok" class="flex-1 py-2.5 bg-red-500 text-white rounded-xl font-medium hover:bg-red-600 transition-colors">
+          <button type="button" data-confirm-action="ok" class="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold transition-colors">
             Ya, Lanjutkan
           </button>
         </div>
@@ -370,25 +404,42 @@ export function confirm(message, title = 'Konfirmasi') {
     `;
 
     document.body.appendChild(overlay);
+    const card = overlay.firstElementChild;
 
-    // Animate in
-    requestAnimationFrame(() => {
-      overlay.querySelector('div').classList.remove('scale-95', 'opacity-0');
-    });
-
-    const cleanup = (result) => {
-      overlay.querySelector('div').classList.add('scale-95', 'opacity-0');
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      closeUiDialog(overlay);
+      if (card) card.classList.add('scale-95', 'opacity-0');
       setTimeout(() => {
         overlay.remove();
         resolve(result);
-      }, 200);
+      }, 150);
     };
 
-    overlay.querySelector('#confirm-cancel').onclick = () => cleanup(false);
-    overlay.querySelector('#confirm-ok').onclick = () => cleanup(true);
-    overlay.onclick = (e) => {
-      if (e.target === overlay) cleanup(false);
-    };
+    openUiDialog(overlay, {
+      nested: true,
+      labelledBy: titleId,
+      initialFocus: '[data-confirm-action="cancel"]',
+      onClose: () => {
+        if (!settled) {
+          settled = true;
+          overlay.remove();
+          resolve(false);
+        }
+      }
+    });
+    overlay.setAttribute('role', 'alertdialog');
+
+    requestAnimationFrame(() => {
+      if (card) card.classList.remove('scale-95', 'opacity-0');
+    });
+
+    overlay.querySelector('[data-confirm-action="cancel"]')?.addEventListener('click', () => finish(false));
+    overlay.querySelector('[data-confirm-action="ok"]')?.addEventListener('click', () => finish(true));
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) finish(false);
+    });
   });
 }
 
@@ -449,13 +500,14 @@ export function avatar(name, size = 'md', imageUrl = null) {
     xl: 'w-20 h-20 text-2xl'
   };
 
-  if (imageUrl) {
-    return `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(name)}" class="${sizes[size]} rounded-full object-cover" />`;
+  const safeUrl = sanitizeSafeUrl(imageUrl);
+  if (safeUrl) {
+    return `<img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(name)}" class="${sizes[size] || sizes.md} rounded-full object-cover" />`;
   }
 
   return `
-    <div class="${sizes[size]} ${getAvatarColor(name)} rounded-full flex items-center justify-center text-white font-bold">
-      ${getInitials(name)}
+    <div class="${sizes[size] || sizes.md} ${getAvatarColor(name)} rounded-full flex items-center justify-center text-white font-bold">
+      ${escapeHtml(getInitials(name))}
     </div>
   `;
 }

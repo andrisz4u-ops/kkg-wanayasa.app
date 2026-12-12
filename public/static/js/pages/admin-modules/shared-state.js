@@ -10,6 +10,7 @@
 
 import { state } from '../../state.js';
 import { escapeHtml } from '../../utils.js';
+import { openUiDialog, closeUiDialog } from '../../ui-dialog.js';
 
 // ============================================
 // Selection & Pagination State
@@ -74,33 +75,27 @@ export function isOperatorMode() {
 // ============================================
 
 let activeAdminModalId = null;
-let previousFocusedElement = null;
 
-export function openAdminModal(modalId, focusSelector = 'input, select, textarea, button') {
+export function openAdminModal(modalId, focusSelector = 'input:not([type="hidden"]), select, textarea, button') {
   const modal = document.getElementById(modalId);
   if (!modal) return;
-  previousFocusedElement = document.activeElement;
   activeAdminModalId = modalId;
-  modal.classList.remove('hidden');
+  openUiDialog(modal, {
+    initialFocus: focusSelector,
+    onClose: () => {
+      if (activeAdminModalId === modalId) activeAdminModalId = null;
+    }
+  });
   const scrollContainer = modal.querySelector('.overflow-y-auto');
   if (scrollContainer) scrollContainer.scrollTop = 0;
-  const target = modal.querySelector(focusSelector);
-  if (target) {
-    setTimeout(() => {
-      target.focus({ preventScroll: true });
-      if (scrollContainer) scrollContainer.scrollTop = 0;
-    }, 0);
-  }
 }
 
 export function closeAdminModal(modalId) {
   const modal = document.getElementById(modalId);
   if (!modal) return;
+  closeUiDialog(modal);
   modal.classList.add('hidden');
   if (activeAdminModalId === modalId) activeAdminModalId = null;
-  if (previousFocusedElement && typeof previousFocusedElement.focus === 'function') {
-    setTimeout(() => previousFocusedElement.focus(), 0);
-  }
 }
 
 export function getActiveAdminModalId() { return activeAdminModalId; }
@@ -111,23 +106,43 @@ export function getActiveAdminModalId() { return activeAdminModalId; }
 
 let undoActionState = null;
 
-export function showUndoActionBar(label, onConfirm, onUndo, timeoutMs = 5000) {
+export function cancelUndoActionBar() {
   if (undoActionState?.timer) {
     clearTimeout(undoActionState.timer);
+    undoActionState.cleanup?.();
     undoActionState = null;
   }
+}
+
+export function resetAdminSessionState() {
+  cancelUndoActionBar();
+  adminPanelMode = 'admin';
+  pendingApprovalState.items = [];
+  pendingApprovalState.selectedIds.clear();
+  usersSelectionState.selectedIds.clear();
+  sekolahSelectionState.selectedIds.clear();
+}
+
+if (typeof window !== 'undefined') {
+  window.resetAdminSessionState = resetAdminSessionState;
+  window.cancelUndoActionBar = cancelUndoActionBar;
+}
+
+export function showUndoActionBar(label, onConfirm, onUndo, timeoutMs = 5000) {
+  cancelUndoActionBar();
 
   const existing = document.getElementById('admin-undo-bar');
   if (existing) existing.remove();
 
+  const initialSeconds = Math.max(1, Math.ceil(timeoutMs / 1000));
   const bar = document.createElement('div');
   bar.id = 'admin-undo-bar';
-  bar.className = 'fixed bottom-5 right-5 z-[9999] bg-slate-900 text-slate-900 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3';
+  bar.className = 'fixed bottom-20 md:bottom-5 right-5 z-[9999] bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3';
   bar.innerHTML = `
-    <i class="fas fa-rotate-left"></i>
-    <span class="text-sm">${escapeHtml(label)}</span>
-    <button id="admin-undo-btn" class="text-xs px-3 py-1.5 rounded-lg bg-white/15 hover:bg-slate-800/60/25">Batalkan</button>
-    <span id="admin-undo-countdown" class="text-xs opacity-80">5</span>
+    <i class="fas fa-rotate-left text-indigo-300"></i>
+    <span class="text-sm font-medium text-white">${escapeHtml(label)}</span>
+    <button id="admin-undo-btn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/20 text-white hover:bg-white/30 transition-colors">Batalkan</button>
+    <span id="admin-undo-countdown" class="text-xs text-slate-300 font-mono">${initialSeconds}</span>
   `;
   document.body.appendChild(bar);
 
@@ -175,7 +190,7 @@ export function setBusyButton(button, isBusy, busyLabel = 'Memproses...') {
       button.dataset.originalDisabled = button.disabled ? 'true' : 'false';
     }
     button.disabled = true;
-    button.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i>${busyLabel}`;
+    button.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i>${escapeHtml(busyLabel)}`;
   } else {
     if (button.dataset.originalHtml) {
       button.innerHTML = button.dataset.originalHtml;

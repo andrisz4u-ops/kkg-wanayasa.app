@@ -1,84 +1,231 @@
-import { state } from '../../state.js';
 import { api } from '../../api.js';
-import { debounce, escapeHtml, formatDateTime, skeletonTable } from '../../utils.js';
+import { debounce, escapeHtml, formatDateTime, skeletonTable, sanitizeCsvCell } from '../../utils.js';
+import { openAdminModal, setBusyButton } from './shared-state.js';
+
 const moduleToast = (section, message, type = 'info') => window.showToast?.(message, type);
 const getTableSpacing = () => window.getTableSpacing?.() || { td: 'px-6 py-4 text-sm', row: 'text-sm' };
 
-// Logic Functions
-// ============================================
+let currentAuditLogs = [];
 
-// [Audit Log Functions]
+function getActionBadgeStyle(action) {
+  const upper = String(action || '').toUpperCase();
+  if (/DELETE|REJECT|ERROR|FAIL|CLEANUP|RESET/.test(upper)) {
+    return 'border-rose-200 bg-rose-50 text-rose-700';
+  }
+  if (/CREATE|LOGIN|APPROVE|UPLOAD|REGISTER/.test(upper)) {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  }
+  if (/UPDATE|TOGGLE|CHANGE|EDIT/.test(upper)) {
+    return 'border-blue-200 bg-blue-50 text-blue-700';
+  }
+  return 'border-slate-200 bg-slate-100 text-slate-700';
+}
+
 window.loadAuditLogs = async function (page = 1) {
   const body = document.getElementById('audit-log-body');
   const pagination = document.getElementById('log-pagination');
   if (!body || !pagination) return;
   const spacing = getTableSpacing();
+  const safePage = Math.max(1, Number(page) || 1);
 
-  body.innerHTML = skeletonTable(4, 5);
+  body.innerHTML = skeletonTable(5, 5);
 
   try {
     const action = document.getElementById('log-filter-action')?.value || '';
+    const entity_type = document.getElementById('log-filter-entity')?.value || '';
+    const start_date = document.getElementById('log-filter-start')?.value || '';
+    const end_date = document.getElementById('log-filter-end')?.value || '';
     const search = document.getElementById('log-filter-search')?.value || '';
+    const limit = document.getElementById('log-filter-limit')?.value || '25';
+
     const params = new URLSearchParams({
-      page: String(page),
-      limit: '10',
-      action,
-      search,
+      page: String(safePage),
+      limit: String(limit),
     });
+    if (action) params.set('action', action);
+    if (entity_type) params.set('entity_type', entity_type);
+    if (start_date) params.set('start_date', start_date);
+    if (end_date) params.set('end_date', end_date);
+    if (search) params.set('search', search);
 
     const res = await api(`/admin/logs?${params.toString()}`);
     const logs = res.data?.logs || [];
-    const pageInfo = res.data?.pagination;
+    const pageInfo = res.data?.pagination || {};
+    currentAuditLogs = logs;
 
     if (logs.length === 0) {
-      body.innerHTML = '<tr><td colspan="4" class="text-center py-8 text-slate-500">Tidak ada log data.</td></tr>';
-      pagination.innerHTML = '';
+      body.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-500">Tidak ada log aktivitas yang sesuai filter.</td></tr>';
+      if (safePage > 1) {
+        pagination.innerHTML = `
+          <button onclick="loadAuditLogs(${safePage - 1})" class="btn btn-sm btn-secondary" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
+          <span class="text-sm self-center text-slate-600">Hal ${safePage}</span>
+          <button disabled class="btn btn-sm btn-secondary opacity-50 cursor-not-allowed" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
+        `;
+      } else {
+        pagination.innerHTML = '';
+      }
       return;
     }
 
-    body.innerHTML = logs.map(log => `
-    <tr class="hover:bg-slate-50 backdrop-blur-xl transition-colors border-b border-slate-200/70 last:border-0 ${spacing.row}" >
-        <td class="${spacing.td} text-slate-600 whitespace-nowrap font-mono">${formatDateTime(log.created_at)}</td>
+    body.innerHTML = logs.map((log, idx) => {
+      const detailsText = typeof log.details === 'string' ? log.details : JSON.stringify(log.details || {});
+      const badgeCls = getActionBadgeStyle(log.action);
+      return `
+      <tr class="hover:bg-slate-50 transition-colors border-b border-slate-200/70 last:border-0 ${spacing.row}">
+        <td class="${spacing.td} text-slate-600 whitespace-nowrap font-mono text-xs">${escapeHtml(formatDateTime(log.created_at))}</td>
         <td class="${spacing.td}">
           <div class="flex items-center gap-2">
-            <div class="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 flex items-center justify-center text-xs"><i class="fas fa-user"></i></div>
-            <span class="font-medium text-slate-900">${escapeHtml(log.user_name || 'System')}</span>
+            <div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs shrink-0"><i class="fas fa-user"></i></div>
+            <div class="min-w-0">
+              <div class="font-medium text-slate-900 truncate">${escapeHtml(log.user_name || 'System')}</div>
+              ${log.ip_address ? `<div class="text-[10px] text-slate-400 font-mono">${escapeHtml(log.ip_address)}</div>` : ''}
+            </div>
           </div>
         </td>
         <td class="${spacing.td} text-center">
-          <span class="px-2.5 py-1 rounded-full text-xs font-bold border border-blue-200 bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:border-blue-800 dark:text-blue-300 uppercase tracking-wide">${escapeHtml(log.action)}</span>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls} uppercase tracking-wide whitespace-nowrap">${escapeHtml(log.action)}</span>
+          ${log.entity_type ? `<div class="text-[10px] text-slate-400 mt-1 font-mono">${escapeHtml(log.entity_type)}${log.entity_id ? `#${escapeHtml(log.entity_id)}` : ''}</div>` : ''}
         </td>
         <td class="${spacing.td} text-slate-600">
-          <div class="truncate max-w-xs font-mono text-xs bg-slate-50 backdrop-blur-xl p-1 rounded border border-slate-200/70" title="${escapeHtml(JSON.stringify(log.details || {}))}">${escapeHtml(JSON.stringify(log.details || {})).substring(0, 80)}</div>
+          <div class="truncate max-w-xs font-mono text-xs bg-slate-50 px-2 py-1 rounded border border-slate-200/70" title="${escapeHtml(detailsText)}">${escapeHtml(detailsText.substring(0, 80))}</div>
         </td>
-      </tr >
-    `).join('');
+        <td class="${spacing.td} text-center">
+          <button type="button" onclick="inspectAuditLog(${idx})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors">
+            <i class="fas fa-eye mr-1"></i>Detail
+          </button>
+        </td>
+      </tr>
+      `;
+    }).join('');
 
-    const hasPrev = pageInfo?.hasPrevPage || page > 1;
-    const hasNext = pageInfo?.hasNextPage || logs.length >= 10;
+    const totalPages = Number(pageInfo.totalPages || 0);
+    const totalCount = Number(pageInfo.total || logs.length);
+    const hasPrev = Boolean(pageInfo.hasPrevPage) || safePage > 1;
+    const hasNext = Boolean(pageInfo.hasNextPage);
     pagination.innerHTML = `
-    < button onclick = "loadAuditLogs(${page - 1})" ${hasPrev ? '' : 'disabled'} class="btn btn-sm btn-secondary" > <i class="fas fa-chevron-left"></i></button >
-      <span class="text-sm self-center text-slate-600">Hal ${page}</span>
-      <button onclick="loadAuditLogs(${page + 1})" ${hasNext ? '' : 'disabled'} class="btn btn-sm btn-secondary"><i class="fas fa-chevron-right"></i></button>
-  `;
+      <span class="text-xs text-slate-500 self-center mr-auto">Menampilkan ${logs.length} dari ${totalCount} log</span>
+      <button onclick="loadAuditLogs(${safePage - 1})" ${hasPrev ? '' : 'disabled'} class="btn btn-sm btn-secondary ${hasPrev ? '' : 'opacity-50 cursor-not-allowed'}" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
+      <span class="text-sm self-center text-slate-600">Hal ${safePage}${totalPages > 0 ? ` / ${totalPages}` : ''}</span>
+      <button onclick="loadAuditLogs(${safePage + 1})" ${hasNext ? '' : 'disabled'} class="btn btn-sm btn-secondary ${hasNext ? '' : 'opacity-50 cursor-not-allowed'}" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
+    `;
   } catch (e) {
-    body.innerHTML = `<tr > <td colspan="4" class="text-center text-red-500 py-4">${escapeHtml(e.message || 'Gagal memuat log')}</td></tr> `;
+    body.innerHTML = `<tr><td colspan="5" class="text-center text-rose-600 py-4">${escapeHtml(e.message || 'Gagal memuat log')}</td></tr>`;
   }
-}
+};
+
+window.inspectAuditLog = function (index) {
+  const log = currentAuditLogs[Number(index)];
+  if (!log) return;
+  const metaEl = document.getElementById('audit-log-detail-meta');
+  const jsonEl = document.getElementById('audit-log-detail-json');
+  if (metaEl) {
+    metaEl.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-slate-400 uppercase text-[10px] font-bold">Waktu</div>
+          <div class="font-mono font-semibold text-slate-800 mt-0.5">${escapeHtml(formatDateTime(log.created_at))}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-slate-400 uppercase text-[10px] font-bold">Aktor</div>
+          <div class="font-semibold text-slate-800 mt-0.5">${escapeHtml(log.user_name || 'System')} ${log.user_email ? `<span class="text-slate-500 font-normal">(${escapeHtml(log.user_email)})</span>` : ''}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-slate-400 uppercase text-[10px] font-bold">Aksi &amp; Entitas</div>
+          <div class="font-mono font-semibold text-slate-800 mt-0.5">${escapeHtml(log.action)}${log.entity_type ? ` · ${escapeHtml(log.entity_type)}#${escapeHtml(log.entity_id ?? '-')}` : ''}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-slate-400 uppercase text-[10px] font-bold">IP Address</div>
+          <div class="font-mono text-slate-800 mt-0.5">${escapeHtml(log.ip_address || '-')}</div>
+        </div>
+      </div>
+      ${log.user_agent ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs"><div class="text-slate-400 uppercase text-[10px] font-bold">User Agent</div><div class="font-mono text-slate-600 break-all mt-0.5">${escapeHtml(log.user_agent)}</div></div>` : ''}
+    `;
+  }
+  if (jsonEl) {
+    jsonEl.textContent = JSON.stringify(log.details ?? {}, null, 2);
+  }
+  openAdminModal('audit-log-detail-modal');
+};
+
+window.exportAuditLogsCsv = function () {
+  if (!currentAuditLogs.length) {
+    moduleToast('Audit Log', 'Tidak ada data log untuk diekspor', 'warning');
+    return;
+  }
+  const headers = ['id', 'created_at', 'user_name', 'user_email', 'action', 'entity_type', 'entity_id', 'ip_address', 'details'];
+  const csv = [
+    headers.join(','),
+    ...currentAuditLogs.map((row) => headers.map((h) => {
+      const val = h === 'details' ? JSON.stringify(row.details ?? {}) : (row[h] ?? '');
+      return sanitizeCsvCell(val);
+    }).join(','))
+  ].join('\n');
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  moduleToast('Audit Log', 'Audit log berhasil diekspor ke CSV', 'success');
+};
+
+window.cleanupAuditLogs = async function () {
+  const daysSelect = document.getElementById('log-cleanup-days');
+  const days = Number(daysSelect?.value || 90);
+  if (!await confirm(`Hapus permanen seluruh log audit yang lebih lama dari ${days} hari?\n\nDisarankan ekspor CSV terlebih dahulu sebelum membersihkan log.`)) {
+    return;
+  }
+  const btn = document.getElementById('log-cleanup-btn');
+  const restore = setBusyButton(btn, true, 'Membersihkan...');
+  try {
+    const res = await api('/admin/logs/cleanup', {
+      method: 'POST',
+      body: { days_to_keep: days }
+    });
+    moduleToast('Audit Log', res.message || 'Log lama berhasil dibersihkan', 'success');
+    await Promise.all([window.loadAuditLogs(1), window.loadAuditStats()]);
+  } catch (e) {
+    moduleToast('Audit Log', e.message || 'Gagal membersihkan log lama', 'error');
+  } finally {
+    restore();
+  }
+};
 
 window.debounceLogSearch = debounce(function () {
-  window.loadAuditLogs();
+  window.loadAuditLogs(1);
 }, 500);
 
 window.loadAuditLogsActions = async function () {
   try {
     const res = await api('/admin/logs/actions');
     const s = document.getElementById('log-filter-action');
-    if (s && res.data) {
-      s.innerHTML = '<option value="">Semua Aksi</option>' + res.data.map(a => `< option value = "${escapeHtml(a.value)}" > ${escapeHtml(a.label)}</option > `).join('');
+    if (s && Array.isArray(res.data)) {
+      const prev = s.value;
+      s.innerHTML = '<option value="">Semua Aksi</option>' + res.data.map(a => `<option value="${escapeHtml(a.value)}">${escapeHtml(a.label)}</option>`).join('');
+      if (prev) s.value = prev;
     }
-  } catch (e) { }
-}
+  } catch (e) {
+    console.warn('Failed to load audit log actions:', e);
+  }
+};
+
+window.loadAuditLogsEntities = async function () {
+  try {
+    const res = await api('/admin/logs/entities');
+    const s = document.getElementById('log-filter-entity');
+    if (s && Array.isArray(res.data)) {
+      const prev = s.value;
+      s.innerHTML = '<option value="">Semua Entitas</option>' + res.data.map(ent => `<option value="${escapeHtml(ent)}">${escapeHtml(ent)}</option>`).join('');
+      if (prev) s.value = prev;
+    }
+  } catch (e) {
+    console.warn('Failed to load audit log entities:', e);
+  }
+};
 
 window.loadAuditStats = async function () {
   try {
@@ -86,12 +233,12 @@ window.loadAuditStats = async function () {
     const container = document.getElementById('log-stats');
     if (container && res.data) {
       container.innerHTML = `
-    < span > <i class="fas fa-list mr-1"></i>Total: ${res.data.total}</span >
-      <span class="ml-2"><i class="fas fa-calendar-day mr-1"></i>Hari Ini: ${res.data.today}</span>
-  `;
+        <span><i class="fas fa-list mr-1"></i>Total: ${escapeHtml(res.data.total ?? 0)}</span>
+        <span class="ml-2"><i class="fas fa-calendar-day mr-1"></i>Hari Ini: ${escapeHtml(res.data.today ?? 0)}</span>
+        <span class="ml-2 hidden sm:inline"><i class="fas fa-calendar-week mr-1"></i>7 Hari: ${escapeHtml(res.data.thisWeek ?? 0)}</span>
+      `;
     }
-  } catch (e) { }
-}
-
-// [Template Functions]
-
+  } catch (e) {
+    console.warn('Failed to load audit log stats:', e);
+  }
+};

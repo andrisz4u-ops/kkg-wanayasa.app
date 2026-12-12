@@ -3,16 +3,82 @@ import { getOrganizationSettings, expandOrganizationTokens } from '../lib/organi
 import { getCurrentUser, getCookie } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import { createAuditLog } from '../lib/audit';
+import { rateLimitMiddleware } from '../lib/ratelimit';
 
 type Bindings = { DB: D1Database };
 
 const templates = new Hono<{ Bindings: Bindings }>();
+const templateWriteLimit = rateLimitMiddleware({ windowMs: 60 * 1000, maxRequests: 30, keyPrefix: 'templates-write' });
+const ORG_AUTO_TOKENS = new Set(['nama_kkg', 'kecamatan', 'kabupaten', 'alamat_sekretariat']);
+
+function parsePositiveId(raw: string | undefined): number | null {
+    if (!raw || !/^\d+$/.test(raw.trim())) return null;
+    const n = Number(raw.trim());
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function sanitizeTemplateVariables(raw: unknown): { ok: true; value: string[] } | { ok: false; message: string } {
+    if (!Array.isArray(raw)) {
+        return { ok: false, message: 'Format variables harus berupa array string' };
+    }
+    const clean: string[] = [];
+    for (const item of raw) {
+        if (typeof item !== 'string' || !/^\w{1,64}$/.test(item)) {
+            return { ok: false, message: 'Nama variabel hanya boleh menggunakan huruf, angka, atau underscore (maks 64 karakter)' };
+        }
+        if (!clean.includes(item)) clean.push(item);
+    }
+    return { ok: true, value: clean };
+}
+
+function extractTemplateVariables(konten: string): string[] {
+    const matches = konten.match(/\{\{(\w+)\}\}/g);
+    if (!matches) return [];
+    return [...new Set(matches.map((m) => m.replace(/[{}]/g, '')).filter((name) => !ORG_AUTO_TOKENS.has(name)))];
+}
+
+async function getAuthUser(c: any) {
+    const cookieHeader = c.req.header('Cookie') || c.req.header('cookie');
+    const authHeader = c.req.header('Authorization') || c.req.header('authorization');
+    const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const sessionId = getCookie(cookieHeader, 'session') || bearer;
+    return await getCurrentUser(c.env.DB, sessionId);
+}
+
+function isStrictAdmin(user: any): boolean {
+    return !!user && (user.role === 'admin' || user.role === 'super_admin');
+}
+
+function isPanelUser(user: any): boolean {
+    return !!user && (user.role === 'admin' || user.role === 'super_admin' || user.role === 'operator');
+}
+
+function parseVariablesSafe(raw: any): string[] {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw.map(String);
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+        return [];
+    }
+}
+
+function escapeRegExp(str: string): string {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 // Get all templates (with optional filter)
 templates.get('/', async (c) => {
     try {
         const jenis = c.req.query('jenis') || '';
         const activeOnly = c.req.query('active') !== 'false';
+
+        if (!activeOnly) {
+            const user: any = await getAuthUser(c);
+            if (!user) return Errors.unauthorized(c);
+            if (!isPanelUser(user)) return Errors.forbidden(c, 'Akses ditolak');
+        }
 
         let query = `
       SELECT t.*, u.nama as creator_name
@@ -41,7 +107,7 @@ templates.get('/', async (c) => {
         // Parse variables JSON for each template
         const templatesWithVars = results.results?.map((t: any) => ({
             ...t,
-            variables: t.variables ? JSON.parse(t.variables) : []
+            variables: parseVariablesSafe(t.variables)
         }));
 
         return successResponse(c, templatesWithVars);
@@ -71,8 +137,15 @@ templates.get('/:id', async (c) => {
             return Errors.notFound(c, 'Template');
         }
 
+        if (Number(template.is_active) !== 1) {
+            const sessionId = getCookie(c.req.header('Cookie'), 'session');
+            const user: any = await getCurrentUser(c.env.DB, sessionId);
+            if (!user) return Errors.unauthorized(c);
+            if (!isPanelUser(user)) return Errors.forbidden(c);
+        }
+
         // Parse variables
-        template.variables = template.variables ? JSON.parse(template.variables) : [];
+        template.variables = parseVariablesSafe(template.variables);
 
         return successResponse(c, template);
     } catch (e: any) {
@@ -82,15 +155,14 @@ templates.get('/:id', async (c) => {
 });
 
 // Create template (admin only)
-templates.post('/', async (c) => {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user: any = await getCurrentUser(c.env.DB, sessionId);
+templates.post('/', templateWriteLimit, async (c) => {
+    const user: any = await getAuthUser(c);
 
     if (!user) {
         return Errors.unauthorized(c);
     }
 
-    if (user.role !== 'admin') {
+    if (!isStrictAdmin(user)) {
         return Errors.forbidden(c, 'Hanya admin yang dapat membuat template');
     }
 
@@ -103,6 +175,15 @@ templates.post('/', async (c) => {
         }
 
         const { nama, jenis, deskripsi, konten, variables, is_active } = body;
+        if (typeof nama !== 'string' || !nama.trim() || nama.trim().length > 200) {
+            return Errors.validation(c, 'Nama template wajib diisi (maks 200 karakter)');
+        }
+        if (typeof konten !== 'string' || !konten.trim() || konten.length > 50000) {
+            return Errors.validation(c, 'Konten template wajib diisi (maks 50.000 karakter)');
+        }
+        if (deskripsi !== undefined && deskripsi !== null && typeof deskripsi !== 'string') {
+            return Errors.validation(c, 'Deskripsi template tidak valid');
+        }
 
         // Validate jenis
         const validJenis = ['undangan', 'tugas', 'keterangan', 'edaran', 'permohonan', 'lainnya'];
@@ -110,17 +191,14 @@ templates.post('/', async (c) => {
             return Errors.validation(c, `Jenis tidak valid. Gunakan: ${validJenis.join(', ')}`);
         }
 
-        // Auto-extract variables from content if not provided
+        // Auto-extract or validate variables
         let varsJson = '[]';
-        if (variables && Array.isArray(variables)) {
-            varsJson = JSON.stringify(variables);
+        if (variables !== undefined) {
+            const checkedVars = sanitizeTemplateVariables(variables);
+            if (!checkedVars.ok) return Errors.validation(c, checkedVars.message);
+            varsJson = JSON.stringify(checkedVars.value);
         } else {
-            // Extract {{variable}} patterns from content
-            const matches = konten.match(/\{\{(\w+)\}\}/g);
-            if (matches) {
-                const extracted = [...new Set(matches.map((m: string) => m.replace(/[{}]/g, '')))];
-                varsJson = JSON.stringify(extracted);
-            }
+            varsJson = JSON.stringify(extractTemplateVariables(konten));
         }
 
         const result = await c.env.DB.prepare(`
@@ -159,25 +237,25 @@ templates.post('/', async (c) => {
 });
 
 // Update template (admin only)
-templates.put('/:id', async (c) => {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user: any = await getCurrentUser(c.env.DB, sessionId);
+templates.put('/:id', templateWriteLimit, async (c) => {
+    const user: any = await getAuthUser(c);
 
     if (!user) {
         return Errors.unauthorized(c);
     }
 
-    if (user.role !== 'admin') {
+    if (!isStrictAdmin(user)) {
         return Errors.forbidden(c, 'Hanya admin yang dapat mengubah template');
     }
 
     try {
-        const id = c.req.param('id');
+        const idNum = parsePositiveId(c.req.param('id'));
         const body = await c.req.json();
 
-        if (!id || isNaN(Number(id))) {
+        if (!idNum) {
             return Errors.validation(c, 'ID template tidak valid');
         }
+        const id = String(idNum);
 
         // Check if template exists
         const existing = await c.env.DB.prepare(
@@ -195,6 +273,9 @@ templates.put('/:id', async (c) => {
         const params: any[] = [];
 
         if (nama !== undefined) {
+            if (typeof nama !== 'string' || !nama.trim() || nama.trim().length > 200) {
+                return Errors.validation(c, 'Nama template wajib diisi (maks 200 karakter)');
+            }
             updates.push('nama = ?');
             params.push(nama.trim());
         }
@@ -207,26 +288,30 @@ templates.put('/:id', async (c) => {
             params.push(jenis);
         }
         if (deskripsi !== undefined) {
+            if (deskripsi !== null && typeof deskripsi !== 'string') {
+                return Errors.validation(c, 'Deskripsi template tidak valid');
+            }
             updates.push('deskripsi = ?');
             params.push(deskripsi?.trim() || null);
         }
         if (konten !== undefined) {
+            if (typeof konten !== 'string' || !konten.trim() || konten.length > 50000) {
+                return Errors.validation(c, 'Konten template wajib diisi (maks 50.000 karakter)');
+            }
             updates.push('konten = ?');
             params.push(konten);
 
-            // Auto-extract variables if konten is updated
-            if (!variables) {
-                const matches = konten.match(/\{\{(\w+)\}\}/g);
-                if (matches) {
-                    const extracted = [...new Set(matches.map((m: string) => m.replace(/[{}]/g, '')))];
-                    updates.push('variables = ?');
-                    params.push(JSON.stringify(extracted));
-                }
+            // Auto-extract variables if konten is updated (always refresh, clearing stale variables when none remain)
+            if (variables === undefined) {
+                updates.push('variables = ?');
+                params.push(JSON.stringify(extractTemplateVariables(konten)));
             }
         }
         if (variables !== undefined) {
+            const checkedVars = sanitizeTemplateVariables(variables);
+            if (!checkedVars.ok) return Errors.validation(c, checkedVars.message);
             updates.push('variables = ?');
-            params.push(JSON.stringify(variables));
+            params.push(JSON.stringify(checkedVars.value));
         }
         if (is_active !== undefined) {
             updates.push('is_active = ?');
@@ -263,24 +348,24 @@ templates.put('/:id', async (c) => {
 });
 
 // Delete template (admin only)
-templates.delete('/:id', async (c) => {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user: any = await getCurrentUser(c.env.DB, sessionId);
+templates.delete('/:id', templateWriteLimit, async (c) => {
+    const user: any = await getAuthUser(c);
 
     if (!user) {
         return Errors.unauthorized(c);
     }
 
-    if (user.role !== 'admin') {
+    if (!isStrictAdmin(user)) {
         return Errors.forbidden(c, 'Hanya admin yang dapat menghapus template');
     }
 
     try {
-        const id = c.req.param('id');
+        const idNum = parsePositiveId(c.req.param('id'));
 
-        if (!id || isNaN(Number(id))) {
+        if (!idNum) {
             return Errors.validation(c, 'ID template tidak valid');
         }
+        const id = String(idNum);
 
         // Check if template exists
         const existing: any = await c.env.DB.prepare(
@@ -312,20 +397,25 @@ templates.delete('/:id', async (c) => {
 });
 
 // Toggle template active status
-templates.post('/:id/toggle', async (c) => {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user: any = await getCurrentUser(c.env.DB, sessionId);
+templates.post('/:id/toggle', templateWriteLimit, async (c) => {
+    const user: any = await getAuthUser(c);
 
-    if (!user || user.role !== 'admin') {
+    if (!user) {
+        return Errors.unauthorized(c);
+    }
+    if (!isStrictAdmin(user)) {
         return Errors.forbidden(c);
     }
 
     try {
-        const id = c.req.param('id');
+        const idNum = parsePositiveId(c.req.param('id'));
+        if (!idNum) {
+            return Errors.validation(c, 'ID template tidak valid');
+        }
 
         const template: any = await c.env.DB.prepare(
-            'SELECT id, is_active FROM surat_templates WHERE id = ?'
-        ).bind(id).first();
+            'SELECT id, nama, is_active FROM surat_templates WHERE id = ?'
+        ).bind(idNum).first();
 
         if (!template) {
             return Errors.notFound(c, 'Template');
@@ -334,7 +424,17 @@ templates.post('/:id/toggle', async (c) => {
         const newStatus = template.is_active ? 0 : 1;
         await c.env.DB.prepare(
             "UPDATE surat_templates SET is_active = ?, updated_at = datetime('now') WHERE id = ?"
-        ).bind(newStatus, id).run();
+        ).bind(newStatus, idNum).run();
+
+        await createAuditLog(c.env.DB, {
+            user_id: user.id,
+            action: 'TEMPLATE_TOGGLE',
+            entity_type: 'surat_templates',
+            entity_id: idNum,
+            details: { nama: template.nama, is_active: newStatus === 1 },
+            ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+            user_agent: c.req.header('User-Agent')
+        });
 
         return successResponse(c, {
             is_active: newStatus === 1
@@ -345,27 +445,44 @@ templates.post('/:id/toggle', async (c) => {
     }
 });
 
-// Get template preview with sample data
+// Get template preview with sample data (requires login; inactive templates restricted to admin/operator)
 templates.post('/:id/preview', async (c) => {
+    const user: any = await getAuthUser(c);
+    if (!user) {
+        return Errors.unauthorized(c);
+    }
+
     try {
-        const id = c.req.param('id');
-        const { data } = await c.req.json();
+        const idNum = parsePositiveId(c.req.param('id'));
+        if (!idNum) {
+            return Errors.validation(c, 'ID template tidak valid');
+        }
+        const body: any = await c.req.json().catch(() => ({}));
+        const data = body?.data && typeof body.data === 'object' ? body.data : {};
 
         const template: any = await c.env.DB.prepare(
-            'SELECT konten, variables FROM surat_templates WHERE id = ?'
-        ).bind(id).first();
+            'SELECT konten, variables, is_active FROM surat_templates WHERE id = ?'
+        ).bind(idNum).first();
 
         if (!template) {
             return Errors.notFound(c, 'Template');
         }
 
-        let preview = expandOrganizationTokens(template.konten, await getOrganizationSettings(c.env.DB));
-        const variables = template.variables ? JSON.parse(template.variables) : [];
+        if (Number(template.is_active) !== 1 && !isPanelUser(user)) {
+            return Errors.forbidden(c);
+        }
 
-        // Replace variables with provided data or placeholders
+        let preview = expandOrganizationTokens(template.konten, await getOrganizationSettings(c.env.DB));
+        const variables = parseVariablesSafe(template.variables);
+
+        // Replace variables with provided own-property data or placeholders
         for (const varName of variables) {
-            const value = data?.[varName] || `[${varName}]`;
-            preview = preview.replace(new RegExp(`\\{\\{${varName}\\}\\}`, 'g'), value);
+            const hasOwnVal = Object.prototype.hasOwnProperty.call(data, varName)
+                && data[varName] !== undefined
+                && data[varName] !== null
+                && data[varName] !== '';
+            const value = hasOwnVal ? String(data[varName]) : `[${varName}]`;
+            preview = preview.replace(new RegExp(`\\{\\{${escapeRegExp(varName)}\\}\\}`, 'g'), () => value);
         }
 
         return successResponse(c, {
@@ -380,20 +497,25 @@ templates.post('/:id/preview', async (c) => {
 });
 
 // Duplicate template
-templates.post('/:id/duplicate', async (c) => {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user: any = await getCurrentUser(c.env.DB, sessionId);
+templates.post('/:id/duplicate', templateWriteLimit, async (c) => {
+    const user: any = await getAuthUser(c);
 
-    if (!user || user.role !== 'admin') {
+    if (!user) {
+        return Errors.unauthorized(c);
+    }
+    if (!isStrictAdmin(user)) {
         return Errors.forbidden(c);
     }
 
     try {
-        const id = c.req.param('id');
+        const idNum = parsePositiveId(c.req.param('id'));
+        if (!idNum) {
+            return Errors.validation(c, 'ID template tidak valid');
+        }
 
         const template: any = await c.env.DB.prepare(
             'SELECT nama, jenis, deskripsi, konten, variables FROM surat_templates WHERE id = ?'
-        ).bind(id).first();
+        ).bind(idNum).first();
 
         if (!template) {
             return Errors.notFound(c, 'Template');
@@ -410,6 +532,16 @@ templates.post('/:id/duplicate', async (c) => {
             template.variables,
             user.id
         ).run();
+
+        await createAuditLog(c.env.DB, {
+            user_id: user.id,
+            action: 'TEMPLATE_DUPLICATE',
+            entity_type: 'surat_templates',
+            entity_id: Number(result.meta.last_row_id),
+            details: { source_id: idNum, nama: `${template.nama} (Copy)` },
+            ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+            user_agent: c.req.header('User-Agent')
+        });
 
         return successResponse(c, {
             id: result.meta.last_row_id,

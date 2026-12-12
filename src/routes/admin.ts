@@ -17,7 +17,7 @@ import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { validate, createUserAdminSchema, updateUserAdminSchema, resetPasswordSchema, updateSettingsSchema, listUsersQuerySchema, auditLogsQuerySchema, bulkApproveSchema, cleanupLogsSchema, createAiProviderSchema, updateAiProviderSchema } from '../lib/validation';
 import { AIService, parseKeyPool } from '../services/ai';
 import { requireAIAdmission } from '../lib/ai-admission';
-import { validateOutboundAiUrl, isSafeLogoOrKopUrl } from '../lib/url-safety';
+import { validateOutboundAiUrl, isSafeLogoOrKopUrl, fetchNoRedirect } from '../lib/url-safety';
 import { validateUpload } from '../lib/file-ownership';
 import { cpData, cpElementsData, seedDefaultCPToDatabase, CP_DUPLICATE_ALIAS_KEYS } from '../lib/cp-data';
 
@@ -1743,9 +1743,8 @@ admin.post('/ai-providers/:id/test-image', requireStrictAdmin, requireAIAdmissio
     const endpoint = cleanBaseUrl.endsWith('/images/generations') ? cleanBaseUrl : `${cleanBaseUrl}/images/generations`;
 
     const start = Date.now();
-    const res = await fetch(endpoint, {
+    const res = await fetchNoRedirect(endpoint, {
       method: 'POST',
-      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
@@ -1800,6 +1799,7 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, requireAIAdmission,
     let rawApiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
 
     // Security: when reusing a stored DB key via provider_id, NEVER send it to a different caller-supplied base_url
+    let keyCandidates: string[] = [];
     if (provider_id && (!rawApiKey || rawApiKey.includes('****'))) {
       const existing: any = await c.env.DB.prepare('SELECT api_key, base_url, api_type FROM ai_providers WHERE id = ?').bind(provider_id).first();
       if (!existing) {
@@ -1824,16 +1824,14 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, requireAIAdmission,
         if (isEncrypted(stored)) {
           stored = await decrypt(stored, c.env);
         }
-        const keyList = parseKeyPool(stored);
-        if (keyList.length > 0) {
-          rawApiKey = keyList[0];
-        }
+        keyCandidates = parseKeyPool(stored);
       }
     } else if (rawApiKey) {
-      const keyList = parseKeyPool(rawApiKey);
-      if (keyList.length > 0) {
-        rawApiKey = keyList[0];
-      }
+      keyCandidates = parseKeyPool(rawApiKey);
+    }
+
+    if (keyCandidates.length === 0) {
+      keyCandidates = [''];
     }
 
     if (!effectiveBaseUrl && effectiveApiType !== 'gemini_sdk') {
@@ -1848,36 +1846,40 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, requireAIAdmission,
     }
 
     let models: string[] = [];
+    let lastHttpStatus: number | null = null;
 
-    if (effectiveApiType === 'gemini_sdk' || (effectiveBaseUrl && effectiveBaseUrl.includes('generativelanguage.googleapis.com'))) {
-      const keyParam = rawApiKey ? `?key=${encodeURIComponent(rawApiKey)}` : '';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models${keyParam}`;
-      const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
-      if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(`Google Gemini Error ${res.status}: ${txt.substring(0, 300)}`);
+    const fetchWithKey = async (candidateKey: string): Promise<{ ok: true; models: string[] } | { ok: false; status: number }> => {
+      if (effectiveApiType === 'gemini_sdk' || (effectiveBaseUrl && effectiveBaseUrl.includes('generativelanguage.googleapis.com'))) {
+        const keyParam = candidateKey ? `?key=${encodeURIComponent(candidateKey)}` : '';
+        const url = `https://generativelanguage.googleapis.com/v1beta/models${keyParam}`;
+        const res = await fetchNoRedirect(url, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) return { ok: false, status: res.status };
+        const data: any = await res.json();
+        return {
+          ok: true,
+          models: (data.models || [])
+            .map((m: any) => (m.name || '').replace(/^models\//, ''))
+            .filter((name: string) => name && !name.includes('embedding') && !name.includes('aqa')),
+        };
       }
-      const data: any = await res.json();
-      models = (data.models || [])
-        .map((m: any) => (m.name || '').replace(/^models\//, ''))
-        .filter((name: string) => name && !name.includes('embedding') && !name.includes('aqa'));
-    } else if (effectiveApiType === 'anthropic' || (effectiveBaseUrl && effectiveBaseUrl.includes('api.anthropic.com'))) {
-      const url = 'https://api.anthropic.com/v1/models';
-      const res = await fetch(url, {
-        redirect: 'error',
-        headers: {
-          'x-api-key': rawApiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(`Anthropic Error ${res.status}: ${txt.substring(0, 300)}`);
+
+      if (effectiveApiType === 'anthropic' || (effectiveBaseUrl && effectiveBaseUrl.includes('api.anthropic.com'))) {
+        const url = 'https://api.anthropic.com/v1/models';
+        const res = await fetchNoRedirect(url, {
+          headers: {
+            'x-api-key': candidateKey,
+            'anthropic-version': '2023-06-01',
+          },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) return { ok: false, status: res.status };
+        const data: any = await res.json();
+        return {
+          ok: true,
+          models: (data.data || []).map((m: any) => m.id || m.name).filter(Boolean),
+        };
       }
-      const data: any = await res.json();
-      models = (data.data || []).map((m: any) => m.id || m.name).filter(Boolean);
-    } else {
+
       // OpenAI Compatible (OpenAI, Mistral, Groq, NVIDIA NIM, OpenRouter, SiliconFlow, Ollama, etc.)
       let cleanUrl = effectiveBaseUrl.replace(/\/+$/, '').replace(/\/chat\/completions\/?$/, '');
       let modelsUrl = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
@@ -1889,36 +1891,64 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, requireAIAdmission,
       const headers: Record<string, string> = {
         'Accept': 'application/json',
       };
-      if (rawApiKey) {
-        headers['Authorization'] = `Bearer ${rawApiKey}`;
+      if (candidateKey) {
+        headers['Authorization'] = `Bearer ${candidateKey}`;
       }
       if (cleanUrl.includes('openrouter.ai') || cleanUrl.includes('xkiro.com')) {
         if (c.env.APP_URL) headers['HTTP-Referer'] = c.env.APP_URL;
         headers['X-Title'] = c.env.APP_NAME || 'RuangKKG';
       }
 
-      let res = await fetch(modelsUrl, { redirect: 'error', headers, signal: AbortSignal.timeout(15000) });
+      let res = await fetchNoRedirect(modelsUrl, { headers, signal: AbortSignal.timeout(15000) });
 
       // Fallback: If /v1/models returned 404, try /models directly
       if (res.status === 404 && modelsUrl.includes('/v1/models')) {
         const fallbackUrl = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
-        res = await fetch(fallbackUrl, { redirect: 'error', headers, signal: AbortSignal.timeout(15000) });
+        res = await fetchNoRedirect(fallbackUrl, { headers, signal: AbortSignal.timeout(15000) });
       }
 
-      if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(`Provider Error ${res.status}: ${txt.substring(0, 300)}`);
-      }
+      if (!res.ok) return { ok: false, status: res.status };
 
       const data: any = await res.json();
-
+      let parsedModels: string[] = [];
       if (Array.isArray(data.data)) {
-        models = data.data.map((m: any) => m.id || m.name).filter(Boolean);
+        parsedModels = data.data.map((m: any) => m.id || m.name).filter(Boolean);
       } else if (Array.isArray(data.models)) {
-        models = data.models.map((m: any) => m.name || m.id || m.model).filter(Boolean);
+        parsedModels = data.models.map((m: any) => m.name || m.id || m.model).filter(Boolean);
       } else if (Array.isArray(data)) {
-        models = data.map((m: any) => (typeof m === 'string' ? m : m.id || m.name)).filter(Boolean);
+        parsedModels = data.map((m: any) => (typeof m === 'string' ? m : m.id || m.name)).filter(Boolean);
       }
+      return { ok: true, models: parsedModels };
+    };
+
+    for (let i = 0; i < keyCandidates.length; i++) {
+      const attempt = await fetchWithKey(keyCandidates[i]);
+      if (attempt.ok) {
+        models = attempt.models;
+        lastHttpStatus = null;
+        break;
+      }
+      lastHttpStatus = attempt.status;
+      // Rotate to next key in pool on auth/rate-limit errors; stop immediately on 404/5xx
+      if (attempt.status !== 401 && attempt.status !== 403 && attempt.status !== 429) {
+        break;
+      }
+    }
+
+    if (lastHttpStatus !== null) {
+      const statusHint =
+        lastHttpStatus === 401 ? 'API Key tidak valid atau kedaluwarsa' :
+        lastHttpStatus === 403 ? 'Akses ditolak oleh server provider' :
+        lastHttpStatus === 404 ? 'Endpoint daftar model (/models) tidak tersedia di server provider' :
+        lastHttpStatus === 429 ? 'Rate limit / kuota API key terlampaui' :
+        'Server provider mengembalikan error';
+      return c.json({
+        success: false,
+        error: {
+          code: 'FETCH_MODELS_FAILED',
+          message: `Gagal mengambil daftar model (HTTP ${lastHttpStatus}: ${statusHint})`,
+        }
+      }, lastHttpStatus >= 400 && lastHttpStatus < 500 ? 400 : 502);
     }
 
     // Filter out non-generative / embedding / audio / image models
@@ -1938,8 +1968,19 @@ admin.post('/ai-providers/fetch-models', requireStrictAdmin, requireAIAdmission,
       models: uniqueModels,
     }, `Berhasil menemukan ${uniqueModels.length} model`);
   } catch (e: any) {
+    if (e instanceof EncryptionError) {
+      return c.json({ success: false, error: { code: e.code, message: e.message } }, 503);
+    }
     console.error('Fetch AI provider models error:', e);
-    return c.json({ success: false, error: { code: 'FETCH_MODELS_FAILED', message: 'Gagal mengambil daftar model dari server provider' } }, 500);
+    const errName = String(e?.name || '');
+    const errText = String(e?.message || '');
+    const friendlyMsg =
+      errName === 'TimeoutError' || errName === 'AbortError' || /timeout|aborted/i.test(errText)
+        ? 'Timeout (15 detik): server provider tidak merespons tepat waktu'
+        : /Redirect HTTP \d+/i.test(errText)
+          ? errText
+          : 'Gagal mengambil daftar model dari server provider';
+    return c.json({ success: false, error: { code: 'FETCH_MODELS_FAILED', message: friendlyMsg } }, 502);
   }
 });
 

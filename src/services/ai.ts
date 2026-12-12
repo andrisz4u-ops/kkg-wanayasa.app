@@ -1,6 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { decrypt, isEncrypted } from '../lib/crypto';
-import { validateOutboundAiUrl } from '../lib/url-safety';
+import { validateOutboundAiUrl, fetchNoRedirect } from '../lib/url-safety';
 
 // ═══════════════════════════════════════════════════════════════════
 // Types
@@ -1063,9 +1063,8 @@ CRITICAL JSON RULES:
 
         try {
             this.assertSafeEndpoint(url);
-            const response = await fetch(url, {
+            const response = await fetchNoRedirect(url, {
                 method: 'POST',
-                redirect: 'error',
                 headers,
                 body: JSON.stringify(body),
                 signal: this.requestSignal(controller.signal),
@@ -1366,9 +1365,8 @@ CRITICAL JSON RULES:
         }
 
         this.assertSafeEndpoint(url);
-        const response = await fetch(url, {
+        const response = await fetchNoRedirect(url, {
             method: 'POST',
-            redirect: 'error',
             headers,
             body: JSON.stringify(body),
             signal: this.requestSignal(AbortSignal.timeout(timeoutMs)),
@@ -1433,9 +1431,8 @@ CRITICAL JSON RULES:
         };
 
         this.assertSafeEndpoint(url);
-        const response = await fetch(url, {
+        const response = await fetchNoRedirect(url, {
             method: 'POST',
-            redirect: 'error',
             headers,
             body: JSON.stringify(body),
             signal: this.requestSignal(AbortSignal.timeout(timeoutMs)),
@@ -1549,9 +1546,8 @@ CRITICAL JSON RULES:
 
         try {
             this.assertSafeEndpoint(url);
-            const response = await fetch(url, {
+            const response = await fetchNoRedirect(url, {
                 method: 'POST',
-                redirect: 'error',
                 headers,
                 body: JSON.stringify(body),
                 signal: this.requestSignal(controller.signal),
@@ -1710,9 +1706,8 @@ CRITICAL JSON RULES:
 
         const maxRetries = 2;
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
-            const response = await fetch(endpoint, {
+            const response = await fetchNoRedirect(endpoint, {
                 method: 'POST',
-                redirect: 'error',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${p.api_key}`,
@@ -1836,9 +1831,8 @@ CRITICAL JSON RULES:
         };
 
         try {
-            const response = await fetch(endpoint, {
+            const response = await fetchNoRedirect(endpoint, {
                 method: 'POST',
-                redirect: 'error',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${p.api_key}`,
@@ -1939,9 +1933,8 @@ CRITICAL JSON RULES:
         }
 
         this.assertSafeEndpoint(p.base_url);
-        const response = await fetch(p.base_url, {
+        const response = await fetchNoRedirect(p.base_url, {
             method: 'POST',
-            redirect: 'error',
             headers: {
                 'Content-Type': 'application/json',
                 'x-api-key': apiKey,
@@ -2041,8 +2034,7 @@ CRITICAL JSON RULES:
                 let cleanBaseUrl = (provider.base_url || 'https://api.vultrinference.com/v1').replace(/\/+$/, '');
                 const modelsUrl = cleanBaseUrl.endsWith('/models') ? cleanBaseUrl : `${cleanBaseUrl}/models`;
                 this.assertSafeEndpoint(modelsUrl);
-                const res = await fetch(modelsUrl, {
-                    redirect: 'error',
+                const res = await fetchNoRedirect(modelsUrl, {
                     headers: {
                         'Authorization': `Bearer ${apiKey}`,
                         'Accept': 'application/json'
@@ -2079,15 +2071,15 @@ CRITICAL JSON RULES:
                     let cleanMsg = errMsg;
                     let httpCode: number | undefined;
 
-                    if (errMsg.includes('429') || errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('rate')) {
+                    if (/\b429\b/.test(errMsg) || errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('rate limit')) {
                         status = 'rate_limited';
                         httpCode = 429;
                         cleanMsg = '429 Rate Limit (Batas kuota/rate limit per menit terlewati, coba lagi nanti)';
-                    } else if (errMsg.includes('401') || errMsg.toLowerCase().includes('invalid') || errMsg.toLowerCase().includes('auth')) {
+                    } else if (/\b401\b/.test(errMsg) || /unauthorized|invalid[_ ]?api[_ ]?key|authentication_error/i.test(errMsg)) {
                         status = 'invalid';
                         httpCode = 401;
                         cleanMsg = '401 Unauthorized (Kunci API tidak valid atau kedaluwarsa)';
-                    } else if (errMsg.includes('403')) {
+                    } else if (/\b403\b/.test(errMsg)) {
                         status = 'invalid';
                         httpCode = 403;
                         cleanMsg = '403 Forbidden (Akses ke model atau endpoint ditolak)';
@@ -2144,15 +2136,15 @@ CRITICAL JSON RULES:
                 let cleanMsg = errMsg;
                 let httpCode: number | undefined;
 
-                if (errMsg.includes('429') || errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('rate')) {
+                if (/\b429\b/.test(errMsg) || errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('rate limit')) {
                     status = 'rate_limited';
                     httpCode = 429;
                     cleanMsg = '429 Rate Limit (Batas kuota/rate limit per menit terlewati, coba lagi nanti)';
-                } else if (errMsg.includes('401') || errMsg.toLowerCase().includes('invalid') || errMsg.toLowerCase().includes('auth')) {
+                } else if (/\b401\b/.test(errMsg) || /unauthorized|invalid[_ ]?api[_ ]?key|authentication_error/i.test(errMsg)) {
                     status = 'invalid';
                     httpCode = 401;
                     cleanMsg = '401 Unauthorized (Kunci API tidak valid atau kedaluwarsa)';
-                } else if (errMsg.includes('403')) {
+                } else if (/\b403\b/.test(errMsg)) {
                     status = 'invalid';
                     httpCode = 403;
                     cleanMsg = '403 Forbidden (Akses ke model atau endpoint ditolak)';

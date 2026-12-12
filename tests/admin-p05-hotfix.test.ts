@@ -9,7 +9,7 @@ import sekolah from '../src/routes/sekolah';
 import templates from '../src/routes/templates';
 import dashboard from '../src/routes/dashboard';
 import { resetRateLimits } from '../src/lib/ratelimit';
-import { validateOutboundAiUrl } from '../src/lib/url-safety';
+import { validateOutboundAiUrl, fetchNoRedirect } from '../src/lib/url-safety';
 import { getAuditLogs } from '../src/lib/audit';
 import { encrypt } from '../src/lib/crypto';
 import { AIService } from '../src/services/ai';
@@ -263,5 +263,63 @@ describe('P0.5 Frontend Safety & Static Regression Guards', () => {
     const adminSrc = readFileSync('public/static/js/pages/admin.js', 'utf8');
     expect(adminSrc).not.toContain('hover:bg-slate-800/60');
     expect(adminSrc).toContain('id="ai-image-test-modal" role="dialog" aria-modal="true" aria-labelledby="ai-img-test-title"');
+  });
+
+  it('never uses redirect: "error" in src/ (workerd compatibility_date 2024-09-23 guard) and fetchNoRedirect blocks 3xx', async () => {
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTs(p));
+        else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) out.push(p);
+      }
+      return out;
+    };
+    for (const file of walkTs('src')) {
+      const src = readFileSync(file, 'utf8');
+      expect(src, `Unsupported redirect:'error' in ${file}`).not.toMatch(/redirect\s*:\s*['"]error['"]/);
+    }
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: 'http://169.254.169.254/latest' } }))
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchNoRedirect('https://api.example.com/v1/models')).rejects.toThrow(/Redirect HTTP 302/);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://api.example.com/v1/models', expect.objectContaining({ redirect: 'manual' }));
+
+    const okRes = await fetchNoRedirect('https://api.example.com/v1/models');
+    expect(okRes.status).toBe(200);
+  });
+
+  it('fetch-models rotates past failing key #1 to valid key #2 in multi-key pool and checkLive does not mislabel TypeError as 401', async () => {
+    const encPool = await encrypt(JSON.stringify(['rv_dead_key_1', 'rv_live_key_2']), { ENCRYPTION_KEY: ENC_KEY });
+    db.sqlite.prepare(`
+      INSERT INTO ai_providers(id, name, slug, api_type, base_url, model, api_key, priority, is_active, capability)
+      VALUES (993, 'River Pool', 'river-pool', 'openai_compat', 'https://api.river.ai/v1', 'deepseek-v4', ?, 1, 1, 'text')
+    `).run(encPool);
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('{"error":"bad key 1"}', { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'model-a' }, { id: 'model-b' }] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await req('/api/admin/ai-providers/fetch-models', {
+      method: 'POST',
+      body: { provider_id: 993, base_url: 'https://api.river.ai/v1', api_type: 'openai_compat', api_key: 'rv_d****ey_1\nrv_l****ey_2' },
+    });
+    expect(res.status).toBe(200);
+    const json: any = await res.json();
+    expect(json.data.models).toEqual(['model-a', 'model-b']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // checkLive must NOT misclassify generic TypeError("Invalid redirect value") as 401 Unauthorized
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValue(new TypeError('Invalid redirect value'));
+    const ai = new AIService({ ENCRYPTION_KEY: ENC_KEY, ENVIRONMENT: 'production' });
+    const check = await ai.checkLive(db as any, 993);
+    expect(check.ok).toBe(false);
+    expect(check.keys_detail?.[0]?.status).toBe('error');
+    expect(check.keys_detail?.[0]?.error).not.toContain('401 Unauthorized');
   });
 });

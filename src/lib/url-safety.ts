@@ -146,3 +146,22 @@ export function isSafeLogoOrKopUrl(rawUrl: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * Outbound fetch wrapper compatible with all Cloudflare Workers compatibility dates.
+ * Uses `redirect: 'manual'` (universally supported in workerd without requiring the
+ * `fetch_redirect_error` compatibility flag) and fails closed on any HTTP 3xx redirect
+ * (except 304) so SSRF or Authorization headers are never forwarded to an unvalidated target.
+ */
+export async function fetchNoRedirect(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, { ...init, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400 && res.status !== 304) {
+    try {
+      await res.body?.cancel();
+    } catch (_) {
+      // ignore body cancel error
+    }
+    throw new Error(`Redirect HTTP ${res.status} dari server tujuan diblokir demi keamanan`);
+  }
+  return res;
+}

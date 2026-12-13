@@ -336,12 +336,12 @@ export async function renderAnalisisCp() {
                 <div id="pdf-progress-bar" class="hidden p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                   <div class="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     <span id="pdf-status-text" class="flex items-center gap-1.5 text-[11px]">
-                      <i class="fas fa-spinner fa-spin text-indigo-500"></i> Membaca PDF...
+                      <i class="fas fa-spinner fa-spin text-teal-600"></i> Membaca PDF...
                     </span>
                     <span id="pdf-progress-percent" class="text-[11px]">0%</span>
                   </div>
                   <div class="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
-                    <div id="pdf-progress-fill" class="bg-gradient-to-r from-indigo-500 to-sky-500 h-full w-0 transition-all duration-300"></div>
+                    <div id="pdf-progress-fill" class="bg-gradient-to-r from-teal-500 to-teal-600 h-full w-0 transition-all duration-300"></div>
                   </div>
                 </div>
               </div>
@@ -1446,7 +1446,7 @@ async function handlePdfFile(file) {
   const progressFill = document.getElementById('pdf-progress-fill');
 
   progressBar?.classList.remove('hidden');
-  if (statusText) statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-indigo-500"></i> Membaca data file PDF...';
+  if (statusText) statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-teal-600"></i> Membaca data file PDF...';
   if (progressPercent) progressPercent.innerText = '10%';
   if (progressFill) progressFill.style.width = '10%';
 
@@ -1459,7 +1459,7 @@ async function handlePdfFile(file) {
     const arrayBuffer = await file.arrayBuffer();
     if (progressPercent) progressPercent.innerText = '25%';
     if (progressFill) progressFill.style.width = '25%';
-    if (statusText) statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-indigo-500"></i> Membuka dokumen buku...';
+    if (statusText) statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-teal-600"></i> Membuka dokumen buku...';
 
     const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     const totalPages = pdf.numPages;
@@ -1522,7 +1522,7 @@ async function handlePdfFile(file) {
       const pct = Math.round(20 + (i / scanPagesCount) * 45);
       if (progressPercent) progressPercent.innerText = `${pct}%`;
       if (progressFill) progressFill.style.width = `${pct}%`;
-      if (statusText) statusText.innerHTML = `<i class="fas fa-spinner fa-spin text-indigo-500"></i> Memindai Daftar Isi (${i}/${scanPagesCount})...`;
+      if (statusText) statusText.innerHTML = `<i class="fas fa-spinner fa-spin text-teal-600"></i> Memindai Daftar Isi (${i}/${scanPagesCount})...`;
     }
 
     let extractedText = '';
@@ -1544,7 +1544,7 @@ async function handlePdfFile(file) {
 
     if (progressPercent) progressPercent.innerText = '75%';
     if (progressFill) progressFill.style.width = '75%';
-    if (statusText) statusText.innerHTML = '<i class="fas fa-wand-magic-sparkles text-indigo-500"></i> AI sedang mengekstrak seluruh BAB buku...';
+    if (statusText) statusText.innerHTML = '<i class="fas fa-wand-magic-sparkles text-teal-600"></i> AI sedang mengekstrak seluruh BAB buku...';
 
     const sumberBukuInput = document.getElementById('input-sumber-buku');
     if (sumberBukuInput) {

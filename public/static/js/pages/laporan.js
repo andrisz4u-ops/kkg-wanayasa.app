@@ -208,15 +208,15 @@ export async function renderLaporan() {
                         </div>
 
                         <!-- Live Selected Provider Details Banner -->
-                        <div id="ai-provider-detail-box" class="p-3.5 rounded-xl bg-gradient-to-r from-indigo-50/70 to-purple-50/70 dark:from-indigo-950/30 dark:to-purple-950/30 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-between gap-4 text-xs">
+                        <div id="ai-provider-detail-box" class="p-3.5 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20 dark:border-teal-900/50 flex items-center justify-between gap-4 text-xs">
                             <div class="flex items-center gap-2.5">
-                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-teal-500 animate-pulse shrink-0"></span>
                                 <div>
                                     <span class="font-bold text-gray-800 dark:text-gray-200" id="ai-detail-name">Memuat Provider AI...</span>
                                     <span class="text-gray-500 dark:text-gray-400 text-[11px] ml-1.5" id="ai-detail-model"></span>
                                 </div>
                             </div>
-                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800 shrink-0 uppercase tracking-wider" id="ai-detail-type">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-gray-800 text-teal-600 dark:text-teal-400 border border-teal-500/20 dark:border-teal-800 shrink-0 uppercase tracking-wider" id="ai-detail-type">
                                 Siap Digunakan
                             </span>
                         </div>
@@ -257,7 +257,7 @@ export async function renderLaporan() {
                 </div>
 
                 <!-- 4. GENERATE BANNER ACTION (Cadangan di Bawah) -->
-                <div class="lpj-generate-banner bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 rounded-2xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="lpj-generate-banner bg-gradient-to-r from-teal-600 to-teal-700 rounded-2xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6">
                     <div class="relative z-10 space-y-1 text-center md:text-left">
                         <h3 class="text-xl md:text-2xl font-bold">Tinjau informasi kegiatan, lalu susun draf</h3>
                         <p class="text-blue-100 text-sm max-w-xl">
@@ -266,11 +266,11 @@ export async function renderLaporan() {
                     </div>
 
                     <div class="lpj-banner-actions relative z-10 flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
-                        <button type="button" onclick="generateAIContent()" class="btn-generate-ai-trigger w-full sm:w-auto px-8 py-4 bg-white text-indigo-700 hover:bg-indigo-50 font-bold rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2.5 text-base cursor-pointer active:scale-95 whitespace-nowrap">
-                            <i class="fas fa-file-lines text-indigo-600"></i>
+                        <button type="button" onclick="generateAIContent()" class="btn-generate-ai-trigger w-full sm:w-auto px-8 py-4 bg-white text-teal-700 hover:bg-teal-50 font-bold rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2.5 text-base cursor-pointer active:scale-95 whitespace-nowrap">
+                            <i class="fas fa-file-lines text-teal-600"></i>
                             <span>Buat Laporan</span>
                         </button>
-                        <button type="button" onclick="switchStudioTab('preview')" class="w-full sm:w-auto px-5 py-4 bg-indigo-700/60 hover:bg-indigo-700 text-white font-semibold rounded-xl border border-indigo-400/40 transition-all flex items-center justify-center gap-2 text-sm cursor-pointer whitespace-nowrap">
+                        <button type="button" onclick="switchStudioTab('preview')" class="w-full sm:w-auto px-5 py-4 bg-white/15 hover:bg-white/25 text-white font-semibold rounded-xl border border-white/25 transition-all flex items-center justify-center gap-2 text-sm cursor-pointer whitespace-nowrap">
                             <i class="fas fa-eye"></i>
                             <span>Buka Pratinjau</span>
                         </button>

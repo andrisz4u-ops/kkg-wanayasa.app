@@ -124,6 +124,8 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
   root.style.setProperty('--color-brand-secondary', t.dark);
   root.style.setProperty('--color-brand-accent', t.primary);
   root.style.setProperty('--theme-glow', t.glow);
+  root.style.setProperty('--os-forest', t.deepDark);
+  root.style.setProperty('--studio-action-soft', t.cardLight);
 
   // Update browser theme-color meta tag
   const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -345,9 +347,17 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* AI Monitor & Slide Studio */
-    .ai-generation-notice, .ai-monitor {
-      background: ${t.light} !important;
-      border-color: ${t.cardLight} !important;
+    .ai-generation-notice {
+      background: ${t.cardLight} !important;
+      border-color: ${t.primary}33 !important;
+      border-top-color: ${t.primary} !important;
+      color: ${t.deepDark} !important;
+    }
+    .dark .ai-generation-notice {
+      background: color-mix(in srgb, ${t.deepDark} 42%, #111827) !important;
+      border-color: ${t.primary}55 !important;
+      border-top-color: color-mix(in srgb, ${t.primary} 55%, #ffffff) !important;
+      color: #f1f5f9 !important;
     }
     .slide-classroom-studio {
       --slide-accent: ${t.primary} !important;
@@ -539,8 +549,13 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       border-color: ${t.primary} !important;
       color: #ffffff !important;
     }
-    .ui-loading-card i {
-      color: ${t.primary} !important;
+    .ui-loading-card i,
+    .ui-page-loading i {
+      color: ${t.primary};
+    }
+    .dark .ui-loading-card i,
+    .dark .ui-page-loading i {
+      color: color-mix(in srgb, ${t.primary} 52%, #ffffff);
     }
 
     /* Focus Outlines */

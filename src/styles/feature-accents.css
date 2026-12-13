@@ -91,10 +91,10 @@
     background: linear-gradient(120deg, #5b21b6, #7e22ce);
   }
   .feature-workspace[data-feature-page="rpp"] #btn-generate-rpp.rpp-generate-btn {
-    box-shadow: 0 8px 32px rgba(23, 107, 75, 0.3);
+    box-shadow: 0 8px 32px var(--theme-glow, rgba(23, 107, 75, 0.3));
   }
   .feature-workspace[data-feature-page="rpp"] #btn-generate-rpp.rpp-generate-btn:hover {
-    box-shadow: 0 12px 40px rgba(23, 107, 75, 0.45);
+    box-shadow: 0 12px 40px var(--theme-glow, rgba(23, 107, 75, 0.45));
   }
 
   /* ---- Bar progres mengikuti warna fitur ---- */

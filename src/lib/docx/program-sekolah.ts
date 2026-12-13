@@ -45,6 +45,7 @@ export interface ProgramSekolahData {
     opsi_pengesahan?: 'internal' | 'lengkap';
     kondisi_rapor_pendidikan?: string;
     pagu_anggaran?: string;
+    catatan_tambahan?: string;
     kop_surat_url?: string;
     spesifik_input?: Record<string, any>;
   };
@@ -1056,13 +1057,19 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     );
 
   } else if (templateId === 'literasi') {
-    // Lampiran 2: Jurnal Membaca Siswa
+    const fokusLiterasiRaw = Array.isArray(meta?.spesifik_input?.fokus)
+      ? meta.spesifik_input.fokus.join(', ')
+      : String(meta?.spesifik_input?.fokus || '');
+    const isSelasaPagi = /selasa|20\s*[-–]\s*30|membaca bersama/i.test(fokusLiterasiRaw);
+    // Lampiran 2: Jurnal Membaca Murid
     elements.push(
       new Paragraph({
         spacing: { before: 400, after: 100 },
         children: [
           new TextRun({
-            text: 'LAMPIRAN 2: JURNAL MEMBACA HARIAN SISWA (POHON GEULIS LITERASI)',
+            text: isSelasaPagi
+              ? 'LAMPIRAN 2: JURNAL MEMBACA MURID (PEMBIASAAN LITERASI SELASA PAGI & POHON GEULIS)'
+              : 'LAMPIRAN 2: JURNAL MEMBACA HARIAN MURID (POHON GEULIS LITERASI)',
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -1070,7 +1077,9 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         ],
       }),
       createBodyParagraph(
-        'Kartu kendali membaca 15 menit sebelum pelajaran dimulai dan pemanfaatan pojok baca kelas:'
+        isSelasaPagi
+          ? 'Kartu kendali kegiatan Pembiasaan Literasi Selasa Pagi (membaca bersama 20–30 menit sebelum jam pelajaran dimulai) serta pemanfaatan pojok baca kelas:'
+          : 'Kartu kendali membaca sebelum pelajaran dimulai dan pemanfaatan pojok baca kelas:'
       )
     );
 

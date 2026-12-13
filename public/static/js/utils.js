@@ -251,7 +251,7 @@ export function createSpinner(size = 'md') {
   };
   return `
     <div class="flex justify-center items-center p-8">
-      <div class="${sizes[size]} border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+      <div class="${sizes[size] || sizes.md} border-4 ui-theme-spinner rounded-full animate-spin"></div>
     </div>
   `;
 }
@@ -272,7 +272,7 @@ export function showLoading(message = 'Memuat...', subtitle = '', { scope = 'pro
     overlay.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>${escapeHtml(message)}</span>`;
     document.getElementById('main-content')?.setAttribute('aria-busy', 'true');
   } else {
-    overlay.className = 'fixed inset-0 bg-slate-950/50 z-[9999] flex items-center justify-center p-4';
+    overlay.className = 'ui-loading-overlay fixed inset-0 z-[9999] flex items-center justify-center p-4';
     overlay.innerHTML = `<div class="ui-loading-card"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
       <h3 id="loading-msg">${escapeHtml(message)}</h3>
       <p id="loading-sub">${escapeHtml(subtitle || 'Mohon tunggu hingga proses selesai.')}</p>

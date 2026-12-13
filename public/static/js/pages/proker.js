@@ -217,7 +217,7 @@ export function renderProker() {
           </div>
 
           <button type="submit" id="generate-proker-btn" ${!state.user ? 'disabled' : ''} 
-            class="mt-8 w-full py-4 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white font-bold rounded-xl transition shadow-lg shadow-green-500/30 text-lg cursor-pointer">
+            class="mt-8 w-full py-4 bg-teal-600 hover:bg-teal-700 disabled:bg-gray-300 text-white font-bold rounded-xl transition shadow-lg shadow-teal-500/30 text-lg cursor-pointer">
             <i class="fas fa-file-lines mr-2"></i>Buat Program Kerja
           </button>
         </form>
@@ -325,7 +325,7 @@ window.generateProker = async function (e) {
 
   const form = e.target;
   const btn = document.getElementById('generate-proker-btn');
-  btn.innerHTML = '<span class="spinner mr-2"></span>Memproses dengan AI... (30-60 detik)'; btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Memproses dengan AI... (30-60 detik)'; btn.disabled = true;
 
   // Gather arrays
   const namaList = document.getElementsByName('nama_kegiatan[]');

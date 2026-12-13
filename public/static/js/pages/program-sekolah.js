@@ -2,7 +2,8 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { renderLockedFeature } from '../components.js';
 import { setGenerationNotice } from '../ai-generation-notice.js';
-import { showToast, showLoading, hideLoading, populateAiModelSelect, renderTahunAjaranOptions, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
+import { showToast, showLoading, hideLoading, escapeHtml, populateAiModelSelect, renderTahunAjaranOptions, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
+import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
 import { PROGRAM_TEMPLATES } from './program-sekolah/templates.js';
 import { renderProgramCanvas, syncCanvasToProgramData } from './program-sekolah/renderers.js';
 import { downloadProgramDocx, downloadProgramLampiranOnlyDocx, downloadKaldikExcel, saveProgramToArchive, openProgramArchiveDrawer } from './program-sekolah/downloaders.js';
@@ -89,29 +90,29 @@ export function renderProgramSekolah() {
       <!-- =================================================================== -->
       <div id="program-form-view">
       
-      <!-- Slim Top Header Banner -->
-      <div class="no-print print:hidden relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl px-5 py-4 text-white shadow-md overflow-hidden mb-4 border border-indigo-500/20">
+      <!-- Slim Top Header Banner (Theme-Adaptive) -->
+      <div class="no-print print:hidden relative bg-gradient-to-r from-teal-600 to-teal-700 rounded-2xl px-5 py-4 text-white shadow-md overflow-hidden mb-4 border border-teal-500/20">
         <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2 mb-1">
-              <span class="inline-flex items-center gap-1.5 bg-indigo-500/25 border border-indigo-400/30 px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-indigo-200">
-                <i class="fa-solid fa-wand-magic-sparkles text-amber-400 text-[10px]"></i>
+              <span class="inline-flex items-center gap-1.5 bg-white/15 border border-white/25 px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white">
+                <i class="fa-solid fa-wand-magic-sparkles text-amber-300 text-[10px]"></i>
                 <span>Program Sekolah Dasar</span>
               </span>
-              <span class="bg-indigo-500/40 text-[10px] px-2 py-0.5 rounded-full font-mono text-indigo-100">BSKAP / Merdeka</span>
+              <span class="bg-black/20 text-[10px] px-2 py-0.5 rounded-full font-mono text-white/90">BSKAP / Merdeka</span>
             </div>
             <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">
               Program Kerja &amp; Pembiasaan Sekolah
             </h1>
-            <p class="text-slate-300 text-xs mt-0.5">
+            <p class="text-white/85 text-xs mt-0.5">
               Pilih salah satu dari 9 jenis program di bawah, sesuaikan parameter di kanan, lalu susun dokumen resmi siap cetak.
             </p>
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
             <button type="button" id="btn-open-archive"
-                    class="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl border border-white/20 backdrop-blur-xs transition-all cursor-pointer">
-              <i class="fa-solid fa-folder-open text-indigo-300"></i>
+                    class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl border border-white/25 backdrop-blur-xs transition-all cursor-pointer">
+              <i class="fa-solid fa-folder-open text-white/90"></i>
               <span>Riwayat Dokumen</span>
             </button>
           </div>
@@ -119,18 +120,18 @@ export function renderProgramSekolah() {
       </div>
 
       <!-- Active Document Resume Strip (Muncul saat kembali ke Form dari Kanvas Dokumen) -->
-      <div id="program-active-doc-bar" class="no-print print:hidden hidden mb-4 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+      <div id="program-active-doc-bar" class="no-print print:hidden hidden mb-4 bg-teal-50 border border-teal-500/20 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <div class="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
             <i class="fa-solid fa-file-lines text-xs"></i>
           </div>
           <div class="min-w-0">
-            <p class="text-xs font-bold text-indigo-950 truncate" id="program-active-doc-title">Dokumen Program Aktif</p>
-            <p class="text-[11px] text-indigo-700">Anda sedang mengubah form. Dokumen aktif tetap aman di kanvas.</p>
+            <p class="text-xs font-bold text-teal-950 truncate" id="program-active-doc-title">Dokumen Program Aktif</p>
+            <p class="text-[11px] text-teal-700">Anda sedang mengubah form. Dokumen aktif tetap aman di kanvas.</p>
           </div>
         </div>
         <button type="button" id="btn-resume-active-doc"
-                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors shrink-0 cursor-pointer">
+                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors shrink-0 cursor-pointer">
           <span>Kembali ke Kanvas Dokumen</span>
           <i class="fa-solid fa-arrow-right text-[11px]"></i>
         </button>
@@ -164,7 +165,7 @@ export function renderProgramSekolah() {
         <details id="program-identity-disclosure" class="group rounded-2xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
           <summary class="list-none cursor-pointer select-none px-4 py-3 bg-white hover:bg-slate-50/90 transition-colors flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0 flex-1">
-              <span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+              <span class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 border border-teal-500/20 flex items-center justify-center shrink-0">
                 <i class="fa-solid fa-school text-xs"></i>
               </span>
               <div class="min-w-0">
@@ -175,7 +176,7 @@ export function renderProgramSekolah() {
                 <p class="text-xs text-slate-600 truncate mt-0.5" id="program-identity-summary-chip">Memuat data identitas...</p>
               </div>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50/70 group-hover:bg-indigo-100/80 border border-indigo-100 shrink-0 transition-colors">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-500/20 shrink-0 transition-colors">
               <span class="group-open:hidden">Ubah Identitas</span>
               <span class="hidden group-open:inline">Tutup Identitas</span>
               <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200 group-open:rotate-180"></i>
@@ -191,19 +192,19 @@ export function renderProgramSekolah() {
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Satuan Pendidikan</p>
                 <div class="min-w-0">
                   <label for="inp-nama-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Nama Satuan Pendidikan</label>
-                  <input type="text" id="inp-nama-sekolah" list="program-daftar-sekolah-list" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="SD Negeri ...">
+                  <input type="text" id="inp-nama-sekolah" list="program-daftar-sekolah-list" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="SD Negeri ...">
                   <datalist id="program-daftar-sekolah-list"></datalist>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                   <div class="min-w-0">
                     <label for="inp-tahun-ajaran" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Tahun Ajaran</label>
-                    <select id="inp-tahun-ajaran" class="w-full min-w-0 px-2.5 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
+                    <select id="inp-tahun-ajaran" class="w-full min-w-0 px-2.5 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500">
                       ${renderTahunAjaranOptions()}
                     </select>
                   </div>
                   <div class="min-w-0">
                     <label for="inp-jenjang" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Jenjang</label>
-                    <select id="inp-jenjang" class="w-full min-w-0 px-2.5 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
+                    <select id="inp-jenjang" class="w-full min-w-0 px-2.5 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500">
                       <option value="Sekolah Dasar (SD)" selected>Sekolah Dasar (SD)</option>
                     </select>
                   </div>
@@ -211,11 +212,11 @@ export function renderProgramSekolah() {
                 <div class="grid grid-cols-2 gap-3">
                   <div class="min-w-0">
                     <label for="inp-kota" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Kabupaten / Kota</label>
-                    <input type="text" id="inp-kota" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Purwakarta" placeholder="Purwakarta">
+                    <input type="text" id="inp-kota" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" value="Purwakarta" placeholder="Purwakarta">
                   </div>
                   <div class="min-w-0">
                     <label for="inp-tanggal-pengesahan" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Tgl Pengesahan</label>
-                    <input type="text" id="inp-tanggal-pengesahan" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="14 Juli 2026">
+                    <input type="text" id="inp-tanggal-pengesahan" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="14 Juli 2026">
                   </div>
                 </div>
               </div>
@@ -226,25 +227,25 @@ export function renderProgramSekolah() {
                 <div class="grid grid-cols-2 gap-3">
                   <div class="min-w-0">
                     <label for="inp-penyusun" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Nama Penyusun</label>
-                    <input type="text" id="inp-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Penyusun">
+                    <input type="text" id="inp-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Nama Penyusun">
                   </div>
                   <div class="min-w-0">
                     <label for="inp-nip-penyusun" class="block text-xs font-semibold text-slate-700 mb-1 truncate">NIP Penyusun</label>
-                    <input type="text" id="inp-nip-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Opsional">
+                    <input type="text" id="inp-nip-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Opsional">
                   </div>
                 </div>
                 <div class="min-w-0">
                   <label for="inp-jabatan-penyusun" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Jabatan Penyusun</label>
-                  <input type="text" id="inp-jabatan-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="Koordinator Program" placeholder="Koordinator Program">
+                  <input type="text" id="inp-jabatan-penyusun" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" value="Koordinator Program" placeholder="Koordinator Program">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                   <div class="min-w-0">
                     <label for="inp-kepala-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Kepala Sekolah</label>
-                    <input type="text" id="inp-kepala-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama KS">
+                    <input type="text" id="inp-kepala-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Nama KS">
                   </div>
                   <div class="min-w-0">
                     <label for="inp-nip-kepala-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">NIP Kepala Sekolah</label>
-                    <input type="text" id="inp-nip-kepala-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="1969...">
+                    <input type="text" id="inp-nip-kepala-sekolah" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="1969...">
                   </div>
                 </div>
               </div>
@@ -252,7 +253,7 @@ export function renderProgramSekolah() {
               <!-- Kolom 3: Format & Pejabat Pengesahan -->
               <div class="bg-white p-4 rounded-xl border border-slate-200/80 space-y-3 md:col-span-2 lg:col-span-1">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <i class="fa-solid fa-file-signature text-indigo-500 mr-1"></i>Format Lembar Pengesahan
+                  <i class="fa-solid fa-file-signature text-teal-600 mr-1"></i>Format Lembar Pengesahan
                 </p>
 
                 <input type="hidden" id="inp-opsi-pengesahan" value="lengkap">
@@ -283,16 +284,16 @@ export function renderProgramSekolah() {
                 <div id="pengesahan-lengkap-panel" class="pengesahan-lengkap-field space-y-2.5 pt-1">
                   <div class="min-w-0">
                     <label for="inp-komite-sekolah" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Ketua Komite Sekolah</label>
-                    <input type="text" id="inp-komite-sekolah" class="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Opsional">
+                    <input type="text" id="inp-komite-sekolah" class="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Opsional">
                   </div>
                   <div class="grid grid-cols-2 gap-2.5">
                     <div class="min-w-0">
                       <label for="inp-pengawas" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Pengawas Pembina</label>
-                      <input type="text" id="inp-pengawas" class="w-full min-w-0 px-2.5 py-1.5 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Nama Pengawas">
+                      <input type="text" id="inp-pengawas" class="w-full min-w-0 px-2.5 py-1.5 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Nama Pengawas">
                     </div>
                     <div class="min-w-0">
                       <label for="inp-nip-pengawas" class="block text-xs font-semibold text-slate-700 mb-1 truncate">NIP Pengawas</label>
-                      <input type="text" id="inp-nip-pengawas" class="w-full min-w-0 px-2.5 py-1.5 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="1968...">
+                      <input type="text" id="inp-nip-pengawas" class="w-full min-w-0 px-2.5 py-1.5 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="1968...">
                     </div>
                   </div>
                 </div>
@@ -318,7 +319,7 @@ export function renderProgramSekolah() {
         <div class="bg-white rounded-2xl p-5 shadow-xs border border-slate-200/90">
           <div class="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
             <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">1</div>
+              <div class="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-xs shrink-0">1</div>
               <div>
                 <h3 class="font-bold text-slate-900 text-sm sm:text-base leading-tight">Pilih Jenis Program Sekolah</h3>
                 <p class="text-[11px] text-slate-500">Klik program yang ingin disusun — parameter di sebelah kanan otomatis menyesuaikan.</p>
@@ -329,7 +330,7 @@ export function renderProgramSekolah() {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3" id="template-card-grid">
             ${PROGRAM_TEMPLATES.map(tmpl => `
-              <div class="template-card p-3.5 rounded-xl border-2 transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${tmpl.id === selectedTemplateId ? 'border-indigo-600 bg-indigo-50/45 shadow-sm ring-2 ring-indigo-500/15' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50'}" 
+              <div class="template-card p-3.5 rounded-xl border-2 transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${tmpl.id === selectedTemplateId ? 'border-teal-600 bg-teal-50 shadow-sm' : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-slate-50/50'}" 
                    data-id="${tmpl.id}">
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-2">
@@ -350,7 +351,7 @@ export function renderProgramSekolah() {
                   </p>
                 </div>
 
-                <div class="flex items-center justify-between text-[11px] font-semibold pt-2 border-t border-slate-100/90 ${tmpl.id === selectedTemplateId ? 'text-indigo-700' : 'text-slate-400'}">
+                <div class="flex items-center justify-between text-[11px] font-semibold pt-2 border-t border-slate-100/90 ${tmpl.id === selectedTemplateId ? 'text-teal-700' : 'text-slate-400'}">
                   <span>${tmpl.id === selectedTemplateId ? '✓ Terpilih' : 'Pilih'}</span>
                   <i class="fa-solid fa-arrow-right text-[9px]"></i>
                 </div>
@@ -362,35 +363,60 @@ export function renderProgramSekolah() {
         <!-- RIGHT DETAIL (Sticky): Parameter Khusus, Model AI & Tombol Generate -->
         <div class="bg-white rounded-2xl p-5 shadow-xs border border-slate-200/90 lg:sticky lg:top-4" id="specific-form-box">
           <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
-            <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">2</div>
+            <div class="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-xs shrink-0">2</div>
             <div class="min-w-0">
               <h3 class="font-bold text-slate-900 text-sm sm:text-base leading-tight truncate" id="specific-title">Parameter Khusus Program</h3>
               <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5" id="specific-subtitle">Sesuaikan target, fokus kegiatan, dan rincian alokasi program.</p>
             </div>
           </div>
 
+          <!-- Sasaran Fase / Kelas (Otomatis menyesuaikan kebutuhan program) -->
+          <div id="program-fase-wrapper" class="mb-3">
+            <label for="inp-fase-kelas" class="block text-xs font-semibold text-slate-800 mb-1">Sasaran Fase / Kelas</label>
+            <select id="inp-fase-kelas" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500">
+              <option value="Fase A, B, dan C (Kelas 1 - 6)" selected>Seluruh Murid — Fase A, B, dan C (Kelas 1–6)</option>
+              <option value="Fase A (Kelas 1 - 2)">Fase A (Kelas 1–2 SD)</option>
+              <option value="Fase B (Kelas 3 - 4)">Fase B (Kelas 3–4 SD)</option>
+              <option value="Fase C (Kelas 5 - 6)">Fase C (Kelas 5–6 SD)</option>
+              <option value="Kelas 6 SD (Persiapan Kelulusan)">Khusus Kelas 6 SD (Persiapan Kelulusan)</option>
+              <option value="Seluruh Pendidik dan Tenaga Kependidikan (PTK)">Seluruh Pendidik &amp; Tenaga Kependidikan (PTK)</option>
+            </select>
+          </div>
+
           <div id="dynamic-fields-container" class="space-y-3">
             <!-- Rendered dynamically by updateSpecificFieldsUI() -->
+          </div>
+
+          <!-- Catatan / Instruksi Tambahan Fleksibel (Berlaku untuk Semua Program AI) -->
+          <div id="program-notes-wrapper" class="mt-3.5 pt-3 border-t border-slate-100">
+            <label for="inp-catatan-tambahan" class="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 mb-1">
+              <span>
+                <i class="fa-solid fa-pen-to-square text-teal-600 mr-1"></i>Catatan / Instruksi Tambahan Program
+              </span>
+              <span class="text-[10px] font-medium text-slate-400">Opsional</span>
+            </label>
+            <textarea id="inp-catatan-tambahan" rows="2" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Tambahkan instruksi khusus, kondisi sarana sekolah, jadwal kebiasaan lokal, atau informasi tambahan agar isi program lebih akurat..."></textarea>
+            <p class="text-[10px] text-slate-400 mt-1">AI akan memprioritaskan informasi ini saat menyusun BAB I–V, rencana kegiatan, dan instrumen monitoring.</p>
           </div>
 
           <!-- Konteks Data Sekolah: Rapor Pendidikan & Pagu BOSP/ARKAS (Opsional, Standar PBD) -->
           <details id="program-pbd-context" class="mt-3.5 rounded-xl border border-slate-200/90 bg-slate-50/70 overflow-hidden">
             <summary class="list-none cursor-pointer select-none px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100/70 transition-colors">
               <span class="flex items-center gap-1.5 min-w-0">
-                <i class="fa-solid fa-chart-line text-indigo-500 text-[11px] shrink-0"></i>
+                <i class="fa-solid fa-chart-line text-teal-600 text-[11px] shrink-0"></i>
                 <span class="truncate">Konteks Rapor Pendidikan &amp; Pagu BOSP (Opsional)</span>
               </span>
-              <span class="text-[10px] font-medium text-indigo-600 shrink-0">+ Isi Data</span>
+              <span class="text-[10px] font-medium text-teal-600 shrink-0">+ Isi Data</span>
             </summary>
             <div class="px-3 pb-3 pt-2 border-t border-slate-200/80 bg-white space-y-2.5">
               <div>
                 <label for="inp-rapor-pendidikan" class="block text-[11px] font-semibold text-slate-700 mb-1">Temuan / Capaian Rapor Pendidikan</label>
-                <textarea id="inp-rapor-pendidikan" rows="2" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Contoh: Kemampuan Literasi Sedang (68%), Kualitas Pembelajaran perlu penguatan diferensiasi, Iklim Keamanan Baik."></textarea>
+                <textarea id="inp-rapor-pendidikan" rows="2" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Contoh: Kemampuan Literasi Sedang (68%), Kualitas Pembelajaran perlu penguatan diferensiasi, Iklim Keamanan Baik."></textarea>
                 <p class="text-[10px] text-slate-400 mt-0.5">Membuat BAB I &amp; Indikator Keberhasilan BAB IV langsung berbasis Perencanaan Berbasis Data (PBD).</p>
               </div>
               <div>
                 <label for="inp-pagu-bosp" class="block text-[11px] font-semibold text-slate-700 mb-1">Pagu Anggaran BOSP / ARKAS</label>
-                <input type="text" id="inp-pagu-bosp" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Contoh: Rp 2.500.000 (atau Swadaya / Rp 0)">
+                <input type="text" id="inp-pagu-bosp" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="Contoh: Rp 2.500.000 (atau Swadaya / Rp 0)">
                 <p class="text-[10px] text-slate-400 mt-0.5">Estimasi RAB pada BAB III akan diselaraskan dengan pagu anggaran sekolah Anda.</p>
               </div>
             </div>
@@ -401,9 +427,9 @@ export function renderProgramSekolah() {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="ai-controls-wrapper">
               <div class="min-w-0">
                 <label for="program-ai-model-select" class="block text-[11px] font-semibold text-slate-700 mb-1">
-                  <i class="fa-solid fa-microchip mr-1 text-indigo-500"></i>Model AI
+                  <i class="fa-solid fa-microchip mr-1 text-teal-600"></i>Model AI
                 </label>
-                <select id="program-ai-model-select" class="w-full min-w-0 text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
+                <select id="program-ai-model-select" class="w-full min-w-0 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500 py-2">
                   <option value="gemini-flash">Gemini 2.5 Flash</option>
                 </select>
               </div>
@@ -433,7 +459,7 @@ export function renderProgramSekolah() {
             </div>
 
             <button type="button" id="btn-generate-program"
-                    class="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-indigo-200 transition-all cursor-pointer">
+                    class="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-teal-500/20 transition-all cursor-pointer">
               <i id="btn-generate-icon" class="fa-solid fa-wand-magic-sparkles text-amber-300"></i>
               <span id="btn-generate-label">Buat Program Sekolah (AI)</span>
             </button>
@@ -453,7 +479,7 @@ export function renderProgramSekolah() {
         <div class="no-print sticky top-3 z-40 bg-white/95 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-200/90 shadow-md flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0 flex-1">
             <button type="button" id="btn-back-to-form"
-                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 transition-colors border border-slate-200/80 shrink-0 cursor-pointer">
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:text-teal-700 bg-slate-100 hover:bg-teal-50 transition-colors border border-slate-200/80 shrink-0 cursor-pointer">
               <i class="fa-solid fa-arrow-left"></i>
               <span>Ubah Form</span>
             </button>
@@ -469,14 +495,14 @@ export function renderProgramSekolah() {
 
           <div class="flex items-center flex-wrap gap-2">
             <button type="button" id="btn-open-archive-studio"
-                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-indigo-700 bg-white hover:bg-slate-50 transition-colors border border-slate-200 cursor-pointer"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-teal-700 bg-white hover:bg-slate-50 transition-colors border border-slate-200 cursor-pointer"
                     title="Buka atau ganti dokumen dari Riwayat Arsip">
-              <i class="fa-solid fa-folder-open text-indigo-500"></i>
+              <i class="fa-solid fa-folder-open text-teal-600"></i>
               <span class="hidden md:inline">Riwayat</span>
             </button>
 
             <button type="button" id="btn-save-archive"
-                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors border border-indigo-200 cursor-pointer">
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 transition-colors border border-teal-500/20 cursor-pointer">
               <i class="fa-regular fa-bookmark"></i>
               <span>Simpan ke Arsip</span>
             </button>
@@ -765,11 +791,11 @@ export function initProgramSekolah() {
       cards.forEach(c => {
         const isCurrent = c.getAttribute('data-id') === selectedTemplateId;
         c.className = `template-card p-3.5 rounded-xl border-2 transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
-          isCurrent ? 'border-indigo-600 bg-indigo-50/45 shadow-sm ring-2 ring-indigo-500/15' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50'
+          isCurrent ? 'border-teal-600 bg-teal-50 shadow-sm' : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-slate-50/50'
         }`;
         const footerRow = c.querySelector('div.border-t');
         if (footerRow) {
-          footerRow.className = `flex items-center justify-between text-[11px] font-semibold pt-2 border-t border-slate-100/90 ${isCurrent ? 'text-indigo-700' : 'text-slate-400'}`;
+          footerRow.className = `flex items-center justify-between text-[11px] font-semibold pt-2 border-t border-slate-100/90 ${isCurrent ? 'text-teal-700' : 'text-slate-400'}`;
         }
         const badge = c.querySelector('div.border-t span');
         if (badge) badge.textContent = isCurrent ? '✓ Terpilih' : 'Pilih';
@@ -801,8 +827,8 @@ export function initProgramSekolah() {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         document.querySelectorAll('.program-outline-link').forEach(btn => {
           const isMatch = btn.getAttribute('data-target') === anchorId;
-          btn.classList.toggle('bg-indigo-50', isMatch);
-          btn.classList.toggle('text-indigo-700', isMatch);
+          btn.classList.toggle('bg-teal-50', isMatch);
+          btn.classList.toggle('text-teal-700', isMatch);
           btn.classList.toggle('font-bold', isMatch);
           btn.classList.toggle('text-slate-600', !isMatch);
         });
@@ -933,6 +959,146 @@ export function initProgramSekolah() {
     }
   };
 
+  // Helper: Kembali ke Form & buka panel Identitas Sekolah langsung (dipanggil dari Quality Check Strip)
+  window.openProgramIdentityEditor = () => {
+    if (currentProgramData) {
+      syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
+    }
+    openProgramFormView();
+    const disclosure = document.getElementById('program-identity-disclosure');
+    if (disclosure) disclosure.open = true;
+    const focusIds = ['inp-nama-sekolah', 'inp-kepala-sekolah', 'inp-nip-kepala-sekolah', 'inp-pengawas'];
+    const firstMissing = focusIds.map(id => document.getElementById(id)).find(el => el && !el.value.trim()) || document.getElementById('inp-nama-sekolah');
+    setTimeout(() => {
+      firstMissing?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      firstMissing?.focus();
+    }, 120);
+  };
+
+  // Helper: Modal Susun Ulang Bab dengan Instruksi Revisi Opsional (pengganti confirm() bawaan browser)
+  function openProgramRevisionModal(section, secLabel) {
+    return new Promise((resolve) => {
+      const suggestionsBySection = {
+        bab1: [
+          'Perkuat analisis kesenjangan Rapor Pendidikan',
+          'Pertajam rumusan tujuan agar lebih terukur (SMART)',
+          'Ringkas narasi latar belakang agar lebih padat',
+        ],
+        bab2: [
+          'Perdalam kajian pembelajaran mendalam (Deep Learning)',
+          'Tambahkan kaitan dengan kearifan lokal sekolah',
+          'Buat bahasa kajian teori lebih mudah dipahami praktisi SD',
+        ],
+        bab3: [
+          'Sesuaikan estimasi RAB agar lebih hemat sesuai pagu BOSP',
+          'Tambahkan rincian jadwal pelaksanaan mingguan yang operasional',
+          'Perjelas pembagian tugas tiap seksi pada Tim Pelaksana',
+        ],
+        bab4_5: [
+          'Tambahkan indikator dampak yang spesifik dan mudah diukur',
+          'Perkuat mekanisme supervisi bulanan Kepala Sekolah',
+          'Tambahkan rekomendasi tindak lanjut kolaborasi orang tua',
+        ],
+      };
+      const chips = suggestionsBySection[section] || suggestionsBySection.bab3;
+
+      let modal = document.getElementById('modal-program-revision');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-program-revision';
+        modal.className = 'hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4';
+        document.body.appendChild(modal);
+      }
+
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        closeUiDialog(modal);
+        resolve(result);
+      };
+
+      modal.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-fade-in">
+          <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 border border-teal-500/20 flex items-center justify-center text-sm shrink-0">
+                <i class="fa-solid fa-arrows-rotate"></i>
+              </span>
+              <div class="min-w-0">
+                <h3 id="modal-program-revision-title" class="text-sm font-bold text-slate-900 truncate">Susun Ulang ${escapeHtml(secLabel)}</h3>
+                <p class="text-[11px] text-slate-500">Bab lainnya tetap aman &amp; hasil bisa di-undo dalam 10 detik.</p>
+              </div>
+            </div>
+            <button type="button" data-rev-cancel class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors cursor-pointer" aria-label="Tutup">
+              <i class="fa-solid fa-times text-xs"></i>
+            </button>
+          </div>
+          <div class="p-5 space-y-3.5">
+            <div>
+              <label for="program-regen-instruction" class="block text-xs font-semibold text-slate-800 mb-1.5">
+                Arahan Revisi Khusus untuk AI <span class="text-slate-400 font-normal">(Opsional)</span>
+              </label>
+              <textarea id="program-regen-instruction" rows="3" maxlength="1000"
+                class="w-full text-xs rounded-xl border border-slate-300 focus:border-teal-500 focus:ring-teal-500 p-2.5"
+                placeholder="Kosongkan untuk menyusun ulang secara umum, atau tulis arahan spesifik (mis. tambahkan kegiatan lomba bulan Bahasa Oktober &amp; batasi total RAB Rp 1.500.000)..."></textarea>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Saran Cepat (Klik untuk Mengisi)</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${chips.map((txt) => `
+                  <button type="button" data-rev-chip="${escapeHtml(txt)}" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-500/20 transition-colors cursor-pointer">
+                    + ${escapeHtml(txt)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+            <button type="button" data-rev-cancel class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer">
+              Batal
+            </button>
+            <button type="button" data-rev-submit class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-wand-magic-sparkles text-amber-300"></i>
+              <span>Susun Ulang Sekarang</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      const textarea = modal.querySelector('#program-regen-instruction');
+      modal.querySelectorAll('[data-rev-chip]').forEach((chipBtn) => {
+        chipBtn.addEventListener('click', () => {
+          const val = chipBtn.getAttribute('data-rev-chip') || '';
+          if (!textarea) return;
+          const cur = textarea.value.trim();
+          textarea.value = cur ? `${cur}; ${val}` : val;
+          textarea.focus();
+        });
+      });
+      modal.querySelectorAll('[data-rev-cancel]').forEach((btn) => {
+        btn.addEventListener('click', () => finish({ confirmed: false, instruction: '' }));
+      });
+      modal.querySelector('[data-rev-submit]')?.addEventListener('click', () => {
+        finish({ confirmed: true, instruction: (textarea?.value || '').trim() });
+      });
+      modal.onclick = (e) => {
+        if (e.target === modal) finish({ confirmed: false, instruction: '' });
+      };
+
+      openUiDialog(modal, {
+        labelledBy: 'modal-program-revision-title',
+        initialFocus: '#program-regen-instruction',
+        onClose: () => {
+          if (!settled) {
+            settled = true;
+            resolve({ confirmed: false, instruction: '' });
+          }
+        },
+      });
+    });
+  }
+
   // In-memory snapshot store untuk undo per-section
   const _programSectionSnapshots = {};
 
@@ -950,9 +1116,11 @@ export function initProgramSekolah() {
     };
     const secLabel = sectionLabels[section] || section;
 
-    if (!confirm(`Apakah Anda ingin menyusun ulang ${secLabel} dengan AI?\nBab ini akan dielaborasi ulang secara mendalam tanpa mengubah bab lainnya.`)) {
+    const modalChoice = await openProgramRevisionModal(section, secLabel);
+    if (!modalChoice.confirmed) {
       return;
     }
+    const revisionInstruction = modalChoice.instruction || '';
 
     // ── Snapshot bab sebelum dioverwrite ──────────────────────────────────────
     syncCanvasToProgramData(currentProgramData, { onlyDirty: true });
@@ -980,6 +1148,7 @@ export function initProgramSekolah() {
           namaSekolah: currentProgramData.metadata?.nama_sekolah,
           tahunAjaran: currentProgramData.metadata?.tahun_ajaran,
           jenjang: currentProgramData.metadata?.jenjang || currentProgramData.metadata?.fase_jenjang,
+          faseKelas: currentProgramData.metadata?.fase_jenjang || currentProgramData.metadata?.fase_kelas || document.getElementById('inp-fase-kelas')?.value?.trim(),
           kota: currentProgramData.metadata?.kota,
           penyusun: currentProgramData.metadata?.penyusun,
           nipPenyusun: currentProgramData.metadata?.nip_penyusun,
@@ -991,10 +1160,14 @@ export function initProgramSekolah() {
           pengawas: currentProgramData.metadata?.pengawas,
           nipPengawas: currentProgramData.metadata?.nip_pengawas,
           opsiPengesahan: currentProgramData.metadata?.opsi_pengesahan,
+          kondisiRaporPendidikan: currentProgramData.metadata?.kondisi_rapor_pendidikan || document.getElementById('inp-rapor-pendidikan')?.value?.trim() || '',
+          paguAnggaran: currentProgramData.metadata?.pagu_anggaran || document.getElementById('inp-pagu-bosp')?.value?.trim() || '',
+          catatanTambahan: currentProgramData.metadata?.catatan_tambahan || document.getElementById('inp-catatan-tambahan')?.value?.trim() || '',
         },
         spesifik: currentProgramInput?.spesifik || {},
         section,
         aiProvider,
+        revisionInstruction,
         currentData: currentProgramData
       };
 
@@ -1079,11 +1252,11 @@ export function initProgramSekolah() {
     undoBtn.id = '_undo-btn';
     undoBtn.type = 'button';
     undoBtn.textContent = '↩ Urungkan';
-    undoBtn.style.cssText = 'background:#6366f1; color:#fff; border:none; border-radius:0.5rem; padding:0.35rem 0.9rem; font-weight:600; cursor:pointer; white-space:nowrap; font-size:0.8rem;';
+    undoBtn.style.cssText = 'background:var(--color-primary, #0f766e); color:#fff; border:none; border-radius:0.5rem; padding:0.35rem 0.9rem; font-weight:600; cursor:pointer; white-space:nowrap; font-size:0.8rem;';
 
     const countdown = document.createElement('div');
     countdown.id = '_undo-countdown';
-    countdown.style.cssText = 'width:8px; height:8px; border-radius:50%; background:#6366f1; flex-shrink:0; animation: countdownShrink 10s linear forwards;';
+    countdown.style.cssText = 'width:8px; height:8px; border-radius:50%; background:var(--color-primary, #0f766e); flex-shrink:0; animation: countdownShrink 10s linear forwards;';
 
     el.append(msgSpan, undoBtn, countdown);
     document.body.appendChild(el);
@@ -1135,7 +1308,7 @@ function updateSpecificFieldsUI(tmplId) {
       <div class="flex flex-wrap gap-1.5">
         ${tmpl.presets.map((p, idx) => `
           <button type="button" class="program-chip-option program-preset-btn" data-preset-idx="${idx}" data-selected="false">
-            <i class="fa-solid ${p.icon} text-indigo-600 text-[10px]"></i>
+            <i class="fa-solid ${p.icon} text-teal-600 text-[10px]"></i>
             <span>${p.label}</span>
           </button>
         `).join('')}
@@ -1148,7 +1321,7 @@ function updateSpecificFieldsUI(tmplId) {
       return `
         <div>
           <label class="block text-xs font-semibold text-slate-800 mb-1">${f.label}</label>
-          <select id="field-${f.id}" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
+          <select id="field-${f.id}" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500">
             ${f.options.map(opt => `<option value="${opt}" ${opt === f.default ? 'selected' : ''}>${opt}</option>`).join('')}
           </select>
           ${f.hint ? `<p class="text-[11px] text-slate-400 mt-1">${f.hint}</p>` : ''}
@@ -1187,7 +1360,7 @@ function updateSpecificFieldsUI(tmplId) {
       return `
         <div>
           <label class="block text-xs font-semibold text-slate-800 mb-1">${f.label}</label>
-          <textarea id="field-${f.id}" rows="3" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="${f.default || ''}">${f.default || ''}</textarea>
+          <textarea id="field-${f.id}" rows="3" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" placeholder="${f.default || ''}">${f.default || ''}</textarea>
           ${f.hint ? `<p class="text-[11px] text-slate-400 mt-1">${f.hint}</p>` : ''}
         </div>
       `;
@@ -1195,7 +1368,7 @@ function updateSpecificFieldsUI(tmplId) {
       return `
         <div>
           <label class="block text-xs font-semibold text-slate-800 mb-1">${f.label}</label>
-          <input type="text" id="field-${f.id}" class="w-full text-xs rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" value="${f.default || ''}">
+          <input type="text" id="field-${f.id}" class="w-full text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" value="${f.default || ''}">
           ${f.hint ? `<p class="text-[11px] text-slate-400 mt-1">${f.hint}</p>` : ''}
         </div>
       `;
@@ -1252,16 +1425,33 @@ function updateSpecificFieldsUI(tmplId) {
   const aiControls = document.getElementById('ai-controls-wrapper');
   const kaldikBanner = document.getElementById('kalender-info-banner');
   const pbdContext = document.getElementById('program-pbd-context');
+  const faseWrapper = document.getElementById('program-fase-wrapper');
+  const faseSelect = document.getElementById('inp-fase-kelas');
+  const notesWrapper = document.getElementById('program-notes-wrapper');
+  const notesInput = document.getElementById('inp-catatan-tambahan');
   const btnGen = document.getElementById('btn-generate-program');
   const btnGenLabel = document.getElementById('btn-generate-label');
   const btnGenIcon = document.getElementById('btn-generate-icon');
+
+  if (notesInput && tmpl.notesPlaceholder) {
+    notesInput.placeholder = tmpl.notesPlaceholder;
+  }
+  if (faseSelect) {
+    if (tmplId === 'hari-belajar-guru') {
+      faseSelect.value = 'Seluruh Pendidik dan Tenaga Kependidikan (PTK)';
+    } else if (faseSelect.value === 'Seluruh Pendidik dan Tenaga Kependidikan (PTK)') {
+      faseSelect.value = 'Fase A, B, dan C (Kelas 1 - 6)';
+    }
+  }
 
   if (isKalender) {
     if (aiControls) aiControls.classList.add('hidden');
     if (kaldikBanner) kaldikBanner.classList.remove('hidden');
     if (pbdContext) pbdContext.classList.add('hidden');
+    if (faseWrapper) faseWrapper.classList.add('hidden');
+    if (notesWrapper) notesWrapper.classList.add('hidden');
     if (btnGen) {
-      btnGen.className = 'inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 active:scale-95 text-white font-bold text-sm shadow-md shadow-emerald-200 transition-all cursor-pointer';
+      btnGen.className = 'w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-emerald-200 transition-all cursor-pointer';
     }
     if (btnGenLabel) btnGenLabel.textContent = 'Generate File Excel Kalender (.xlsx)';
     if (btnGenIcon) btnGenIcon.className = 'fa-solid fa-file-excel text-emerald-200 text-base';
@@ -1269,8 +1459,10 @@ function updateSpecificFieldsUI(tmplId) {
     if (aiControls) aiControls.classList.remove('hidden');
     if (kaldikBanner) kaldikBanner.classList.add('hidden');
     if (pbdContext) pbdContext.classList.remove('hidden');
+    if (faseWrapper) faseWrapper.classList.remove('hidden');
+    if (notesWrapper) notesWrapper.classList.remove('hidden');
     if (btnGen) {
-      btnGen.className = 'inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 active:scale-95 text-white font-bold text-sm shadow-md shadow-indigo-200 transition-all cursor-pointer';
+      btnGen.className = 'w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-teal-500/20 transition-all cursor-pointer';
     }
     if (btnGenLabel) btnGenLabel.textContent = 'Buat Program Sekolah (AI)';
     if (btnGenIcon) btnGenIcon.className = 'fa-solid fa-wand-magic-sparkles text-amber-300';
@@ -1360,8 +1552,10 @@ async function handleGenerateProgram() {
   const pengawas = document.getElementById('inp-pengawas')?.value?.trim();
   const nipPengawas = document.getElementById('inp-nip-pengawas')?.value?.trim();
   const opsiPengesahan = document.getElementById('inp-opsi-pengesahan')?.value || 'lengkap';
+  const faseKelas = document.getElementById('inp-fase-kelas')?.value?.trim() || 'Fase A, B, dan C (Kelas 1 - 6)';
   const kondisiRaporPendidikan = document.getElementById('inp-rapor-pendidikan')?.value?.trim() || '';
   const paguAnggaran = document.getElementById('inp-pagu-bosp')?.value?.trim() || '';
+  const catatanTambahan = document.getElementById('inp-catatan-tambahan')?.value?.trim() || '';
   const aiProvider = document.getElementById('program-ai-model-select')?.value || 'gemini-flash';
   const generateMode = document.getElementById('program-generate-mode-select')?.value || 'section';
 
@@ -1396,6 +1590,7 @@ async function handleGenerateProgram() {
       namaSekolah,
       tahunAjaran,
       jenjang,
+      faseKelas,
       kota,
       penyusun: penyusun || 'Tim Pengembang Kurikulum',
       nipPenyusun,
@@ -1409,6 +1604,7 @@ async function handleGenerateProgram() {
       opsiPengesahan,
       kondisiRaporPendidikan,
       paguAnggaran,
+      catatanTambahan,
       kopSuratUrl: currentSchoolKopSuratUrl || '',
     },
     spesifik,
@@ -1464,8 +1660,10 @@ async function handleGenerateProgram() {
       monitor.complete(() => {
         if (rawGeneratedResult.metadata) {
           rawGeneratedResult.metadata.spesifik_input = spesifik;
+          if (faseKelas) rawGeneratedResult.metadata.fase_jenjang = faseKelas;
           if (kondisiRaporPendidikan) rawGeneratedResult.metadata.kondisi_rapor_pendidikan = kondisiRaporPendidikan;
           if (paguAnggaran) rawGeneratedResult.metadata.pagu_anggaran = paguAnggaran;
+          if (catatanTambahan) rawGeneratedResult.metadata.catatan_tambahan = catatanTambahan;
           if (currentSchoolKopSuratUrl) rawGeneratedResult.metadata.kop_surat_url = currentSchoolKopSuratUrl;
         }
         rawGeneratedResult.spesifik = spesifik;
@@ -1520,7 +1718,7 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
       nama_sekolah: namaSekolah,
       tahun_ajaran: tahunAjaran,
       jenjang: baseInput.identitas?.jenjang || 'Sekolah Dasar (SD)',
-      fase_jenjang: baseInput.identitas?.jenjang,
+      fase_jenjang: baseInput.identitas?.faseKelas || baseInput.identitas?.jenjang || 'Fase A, B, dan C (Kelas 1 - 6)',
       kota: baseInput.identitas?.kota,
       penyusun: baseInput.identitas?.penyusun,
       nip_penyusun: baseInput.identitas?.nipPenyusun,
@@ -1534,6 +1732,7 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
       tanggal_pengesahan: baseInput.identitas?.tanggalPengesahan || `14 Juli ${tahunAjaran.split('/')[0] || '2025'}`,
       kondisi_rapor_pendidikan: baseInput.identitas?.kondisiRaporPendidikan || '',
       pagu_anggaran: baseInput.identitas?.paguAnggaran || '',
+      catatan_tambahan: baseInput.identitas?.catatanTambahan || '',
       kop_surat_url: baseInput.identitas?.kopSuratUrl || currentSchoolKopSuratUrl || '',
       spesifik_input: baseInput.spesifik || {},
     },
@@ -1614,6 +1813,7 @@ function hydrateInputFromProgramData(data) {
       namaSekolah: m.nama_sekolah || '',
       tahunAjaran: m.tahun_ajaran || '',
       jenjang: m.jenjang || m.fase_jenjang || 'Sekolah Dasar (SD)',
+      faseKelas: m.fase_jenjang || m.fase_kelas || 'Fase A, B, dan C (Kelas 1 - 6)',
       kota: m.kota || 'Purwakarta',
       penyusun: m.penyusun || '',
       nipPenyusun: m.nip_penyusun || '',
@@ -1627,6 +1827,7 @@ function hydrateInputFromProgramData(data) {
       opsiPengesahan: m.opsi_pengesahan || 'lengkap',
       kondisiRaporPendidikan: m.kondisi_rapor_pendidikan || '',
       paguAnggaran: m.pagu_anggaran || '',
+      catatanTambahan: m.catatan_tambahan || '',
       kopSuratUrl: m.kop_surat_url || currentSchoolKopSuratUrl || '',
     },
     spesifik,
@@ -1669,6 +1870,7 @@ function hydrateInputFromProgramData(data) {
   setVal('inp-opsi-pengesahan', m.opsi_pengesahan || 'lengkap');
   setVal('inp-rapor-pendidikan', m.kondisi_rapor_pendidikan || '');
   setVal('inp-pagu-bosp', m.pagu_anggaran || '');
+  setVal('inp-catatan-tambahan', m.catatan_tambahan || '');
   if (m.kop_surat_url) currentSchoolKopSuratUrl = m.kop_surat_url;
   document.getElementById('inp-opsi-pengesahan')?.dispatchEvent(new Event('change'));
 
@@ -1676,16 +1878,19 @@ function hydrateInputFromProgramData(data) {
   document.querySelectorAll('.template-card').forEach(c => {
     const isCurrent = c.getAttribute('data-id') === selectedTemplateId;
     c.className = `template-card p-3.5 rounded-xl border-2 transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
-      isCurrent ? 'border-indigo-600 bg-indigo-50/45 shadow-sm ring-2 ring-indigo-500/15' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50'
+      isCurrent ? 'border-teal-600 bg-teal-50 shadow-sm' : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-slate-50/50'
     }`;
     const footerRow = c.querySelector('div.border-t');
     if (footerRow) {
-      footerRow.className = `flex items-center justify-between text-[11px] font-semibold pt-2 border-t border-slate-100/90 ${isCurrent ? 'text-indigo-700' : 'text-slate-400'}`;
+      footerRow.className = `flex items-center justify-between text-[11px] font-semibold pt-2 border-t border-slate-100/90 ${isCurrent ? 'text-teal-700' : 'text-slate-400'}`;
     }
     const badge = c.querySelector('div.border-t span');
     if (badge) badge.textContent = isCurrent ? '✓ Terpilih' : 'Pilih';
   });
   updateSpecificFieldsUI(selectedTemplateId);
+  if (m.fase_jenjang || m.fase_kelas) {
+    setVal('inp-fase-kelas', m.fase_jenjang || m.fase_kelas);
+  }
   Object.entries(spesifik).forEach(([k, v]) => {
     const joined = Array.isArray(v) ? v.join(', ') : v;
     setVal(`field-${k}`, joined);

@@ -277,20 +277,20 @@ export async function renderKisi() {
               <option value="z_ai">GLM-4.7</option>
             </select>
             <!-- Streaming Mode Toggle Switch -->
-            <div class="mt-3 flex items-center justify-between p-2.5 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-500/30">
+            <div class="mt-3 flex items-center justify-between p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20">
               <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none" title="Aktifkan untuk memantau proses berpikir & naskah soal AI secara realtime">
-                <input type="checkbox" id="toggle-kisi-stream" class="rounded accent-cyan-600 w-4 h-4 cursor-pointer">
-                <span><i class="fas fa-satellite-dish text-cyan-600 dark:text-cyan-400 mr-1 animate-pulse"></i>Live AI Streaming Monitor</span>
+                <input type="checkbox" id="toggle-kisi-stream" class="rounded accent-teal-600 w-4 h-4 cursor-pointer">
+                <span><i class="fas fa-satellite-dish text-teal-600 dark:text-teal-400 mr-1 animate-pulse"></i>Live AI Streaming Monitor</span>
               </label>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300">Live</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300">Live</span>
             </div>
             <!-- Stimulus Gambar / Visual Mode Toggle Switch -->
-            <div class="mt-2 flex items-center justify-between p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-500/30">
+            <div class="mt-2 flex items-center justify-between p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20">
               <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none" title="Sertakan stimulus visual/diagram pada butir soal yang relevan (misal IPA/Matematika). Matikan jika ingin soal berbasis teks/wacana murni.">
-                <input type="checkbox" id="toggle-kisi-gambar" class="rounded accent-indigo-600 w-4 h-4 cursor-pointer" checked>
-                <span><i class="fas fa-images text-indigo-600 dark:text-indigo-400 mr-1"></i>Stimulus Gambar & Diagram</span>
+                <input type="checkbox" id="toggle-kisi-gambar" class="rounded accent-teal-600 w-4 h-4 cursor-pointer" checked>
+                <span><i class="fas fa-images text-teal-600 dark:text-teal-400 mr-1"></i>Stimulus Gambar & Diagram</span>
               </label>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">Otomatis</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300">Otomatis</span>
             </div>
             <div class="asesmen-action-footer">
               <button type="submit" class="asesmen-generate-btn">
@@ -811,11 +811,11 @@ export async function renderKisi() {
         background: #e2e8f0;
       }
       .soal-editor-modal .btn-editor-save {
-        background: #2563eb;
+        background: var(--color-primary, #269494);
         color: #fff;
       }
       .soal-editor-modal .btn-editor-save:hover {
-        background: #1d4ed8;
+        background: var(--color-primary-dark, #1a7474);
       }
       .section-title {
         margin-top: 22px;
@@ -4226,7 +4226,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
     <div class="soal-editor-modal" style="max-width: 650px;">
       <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-slate-700">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-md shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-teal-500 to-teal-600 flex items-center justify-center text-white shadow-md shrink-0">
             <i class="fas fa-wand-magic-sparkles text-sm"></i>
           </div>
           <div>
@@ -4248,7 +4248,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
         <label style="margin-bottom:6px; font-size:11px; font-weight:700; color:#475569;">Daftar Soal yang Akan Diganti:</label>
         <div class="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 max-h-28 overflow-y-auto">
           ${selectedList.map(it => `
-            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-100/80 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 text-xs font-bold border border-cyan-300 dark:border-cyan-800">
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 text-xs font-bold border border-teal-500/20 dark:border-teal-800">
               <span>#${it.no}</span>
               <span class="text-[10px] uppercase opacity-75">(${it.type === 'pg' ? 'PG' : it.type === 'isian' ? 'Isian' : 'Uraian'})</span>
             </span>
@@ -4285,11 +4285,11 @@ function openBatchRegenerateModal(selectedList, data, formData) {
       </div>
 
       <!-- Notice Banner -->
-      <div style="margin-bottom: 16px; padding: 12px; border-radius: 12px; background: #f5f3ff; border: 1px solid #ddd6fe; display: flex; align-items: flex-start; gap: 10px;">
-        <i class="fas fa-shield-halved text-violet-600 mt-0.5 text-sm shrink-0"></i>
-        <div style="font-size: 11.5px; color: #5b21b6; line-height: 1.45;">
+      <div class="bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20 dark:border-teal-800" style="margin-bottom: 16px; padding: 12px; border-radius: 12px; display: flex; align-items: flex-start; gap: 10px;">
+        <i class="fas fa-shield-halved text-teal-600 mt-0.5 text-sm shrink-0"></i>
+        <div class="text-teal-950 dark:text-teal-200" style="font-size: 11.5px; line-height: 1.45;">
           <b>Surgical 1-Call AI & Zero Duplicate Guarantee:</b>
-          <div style="margin-top: 2px; color: #6d28d9;">
+          <div class="text-teal-900/90 dark:text-teal-300" style="margin-top: 2px;">
             Seluruh ${selectedList.length} nomor soal diproses serentak dalam 1 request cerdas. AI menerima wacana soal lain yang ada agar materi tidak tumpang tindih, dan stimulus gambar baru otomatis diverifikasi bebas duplikasi.
           </div>
         </div>
@@ -4298,7 +4298,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
       <!-- Action Buttons -->
       <div class="editor-actions">
         <button type="button" class="btn-editor-cancel btn-batch-modal-cancel">Batal</button>
-        <button type="button" id="btn-submit-batch-regen" class="btn-editor-save flex items-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold cursor-pointer">
+        <button type="button" id="btn-submit-batch-regen" class="btn-editor-save flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer">
           <i class="fas fa-wand-magic-sparkles"></i>
           <span>Regenerate ${selectedList.length} Soal Baru</span>
         </button>
@@ -5970,7 +5970,7 @@ export async function openVisualCatalogModal() {
       <!-- Card Grid Container -->
       <div id="vc-grid-container" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/40 dark:bg-slate-900/40">
         <div id="vc-grid-loading" class="py-20 text-center text-slate-400">
-          <i class="fas fa-circle-notch fa-spin text-3xl text-emerald-500 mb-3"></i>
+          <i class="fas fa-circle-notch fa-spin text-3xl text-teal-600 mb-3"></i>
           <p class="text-sm font-medium">Memuat pustaka 200 template visual SVG khusus SD...</p>
         </div>
         <div id="vc-items-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -6192,7 +6192,7 @@ export async function openVisualCatalogModal() {
               <div class="vc-thumb-slot w-full h-28 mb-2.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer" data-thumb-id="${escBs(item.id)}" title="Klik untuk pratinjau penuh">
                 ${cachedThumb
                   ? `<img src="${cachedThumb}" alt="${escBs(item.name)}" class="max-w-full max-h-full object-contain"/>`
-                  : `<span class="text-[10px] text-slate-400 flex items-center gap-1.5"><i class="fas fa-shapes text-emerald-400"></i> Memuat pratinjau...</span>`}
+                  : `<span class="text-[10px] text-slate-400 flex items-center gap-1.5"><i class="fas fa-shapes text-teal-500"></i> Memuat pratinjau...</span>`}
               </div>
               <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug">
                 ${escBs(item.name)}
@@ -6351,7 +6351,7 @@ export async function openVisualPreviewModal(item) {
     <div class="fixed inset-0 bg-black/75 backdrop-blur-md" id="vc-preview-backdrop"></div>
     <div class="bg-white dark:bg-slate-900 w-full max-w-2xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 relative z-10 flex flex-col overflow-hidden animate-scale-up">
       <!-- Header -->
-      <div class="px-6 py-4 bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 text-white flex items-center justify-between border-b border-emerald-800/40 shrink-0">
+      <div class="px-6 py-4 bg-gradient-to-r from-teal-600 to-teal-700 text-white flex items-center justify-between border-b border-teal-500/20 shrink-0">
         <div class="flex items-center gap-2.5">
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">
             ${escBs(item.category)}
@@ -6368,7 +6368,7 @@ export async function openVisualPreviewModal(item) {
         <!-- SVG Canvas Area -->
         <div id="vc-svg-display-area" class="w-full min-h-[220px] max-h-[340px] bg-slate-50 dark:bg-slate-950/60 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-center p-4 overflow-hidden relative shadow-inner">
           <div id="vc-preview-spinner" class="py-12 text-center text-slate-400">
-            <i class="fas fa-circle-notch fa-spin text-3xl text-emerald-500 mb-2"></i>
+            <i class="fas fa-circle-notch fa-spin text-3xl text-teal-600 mb-2"></i>
             <p class="text-xs font-semibold">Merender vektor SVG...</p>
           </div>
         </div>

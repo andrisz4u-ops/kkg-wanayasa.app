@@ -84,6 +84,7 @@ export const regulasiProgramDatabase: Record<string, string[]> = {
     'Perpres Nomor 63 Tahun 2019 tentang Penggunaan Bahasa Indonesia',
     'Permendikbudristek Nomor 12 Tahun 2024 tentang Kurikulum pada Satuan Pendidikan',
     'Permendikdasmen Nomor 13 Tahun 2025 tentang Perubahan atas Permendikbudristek No. 12 Tahun 2024',
+    'Peraturan Bupati Purwakarta Nomor 69 Tahun 2015 tentang Pendidikan Berkarakter (7 Poé Atikan Purwakarta Istimewa — Salasa Mapag Buana)',
     'Panduan Penguatan Literasi dan Numerasi Berbasis Rapor Pendidikan Kemendikdasmen RI',
   ],
   'uks': [
@@ -141,6 +142,26 @@ export function getLegalListForProgram(template: string, kota?: string): string[
 
 const OFFICIAL_7_KAIH_TEXT = '1. Bangun Pagi, 2. Beribadah, 3. Berolahraga, 4. Makan Sehat dan Bergizi, 5. Gemar Belajar, 6. Bermasyarakat, 7. Tidur Cepat';
 
+function buildLiterasiFokusDeskripsi(spesifik: Record<string, any>, isPurwakarta: boolean): string {
+  const rawFokus = Array.isArray(spesifik.fokus)
+    ? spesifik.fokus.join(', ')
+    : String(spesifik.fokus || '').trim();
+  const fokusText = rawFokus || 'Pembiasaan Literasi Selasa Pagi (Membaca Bersama 20–30 Menit Sebelum Jam Pelajaran), Optimalisasi Pojok Baca Kelas';
+  const hasSelasaPagi = /selasa|20\s*[-–]\s*30|membaca bersama/i.test(fokusText);
+  const selasaDetail = hasSelasaPagi
+    ? ` WAJIB menjabarkan secara operasional mekanisme Pembiasaan Literasi Selasa Pagi (membaca bersama selama 20–30 menit setiap hari Selasa pagi sebelum jam pelajaran dimulai, di halaman/teras/ruang kelas bersama seluruh murid dan guru sebagai teladan aktif membaca, diakhiri 5 menit berbagi intisari bacaan dan pencatatan di jurnal membaca)${isPurwakarta ? ' yang diselaraskan dengan kearifan lokal Kabupaten Purwakarta "7 Poé Atikan Purwakarta Istimewa — Salasa Mapag Buana"' : ''}.`
+    : '';
+  return `Program Gerakan Literasi Sekolah (GLS). Fokus Kegiatan Literasi Terpilih: ${fokusText}.${selasaDetail} Target capaian membaca murid: ${spesifik.targetBuku || 'Minimal 2 buku cerita bergizi per murid setiap bulan'}.`;
+}
+
+function buildRabBudgetRule(paguAnggaran?: string): string {
+  const pagu = String(paguAnggaran || '').trim();
+  if (pagu) {
+    return `Susun tabel rincian_biaya (tabel_anggaran) RAB 5–7 pos pengeluaran yang SANGAT REALISTIS dan WAJIB mematuhi batas pagu anggaran sekolah (${pagu}). Jika pagu adalah Rp 0 / Swadaya / Tanpa Biaya, fokuskan pada optimalisasi aset sekolah, buku perpustakaan yang sudah ada, dan dukungan gotong royong komite dengan total biaya Rp 0 atau sesuai sumber swadaya yang realistis.`;
+  }
+  return `Susun tabel rincian_biaya (tabel_anggaran) RAB realistis (5–7 pos pengeluaran BOSP/sekolah) dengan baris total akumulasi (total_anggaran) yang logis (kisaran Rp 1.500.000 s.d Rp 5.000.000 sesuai skala SD).`;
+}
+
 // ============================================
 // Prompt Builder untuk Program Sekolah
 // ============================================
@@ -164,6 +185,7 @@ export function buildProgramPrompt(params: {
     opsiPengesahan?: 'internal' | 'lengkap';
     kondisiRaporPendidikan?: string;
     paguAnggaran?: string;
+    catatanTambahan?: string;
     kopSuratUrl?: string;
   };
   spesifik: Record<string, any>;
@@ -184,7 +206,7 @@ export function buildProgramPrompt(params: {
   } else if (template === 'hari-belajar-guru') {
     fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Komunitas Belajar (Kombel) Guru (rutin 1 pekan sekali pada hari belajar efektif Senin–Jumat siang setelah proses belajar mengajar siswa selesai). Jadwal pelaksanaan: ${spesifik.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)'}. Fokus materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran, Pemanfaatan AI Edukasi, Asesmen Autentik, dan Modul Ajar Berdiferensiasi'}. Narasumber: ${spesifik.narasumber || 'Praktisi Pendidikan, Rekan Sejawat, dan Pengawas Pembina'}.`;
   } else if (template === 'literasi') {
-    fokusDeskripsi = `Program Gerakan Literasi Sekolah (GLS). Aktivitas Inti: 15 Menit Membaca Sebelum Pelajaran, Pojok Baca Kelas, Jurnal Membaca Murid, dan Festival Literasi Sekolah. Fokus spesifik: ${spesifik.fokus || 'Peningkatan Skor Literasi Rapor Pendidikan dan Kecintaan Buku Anak'}. Target capaian membaca murid: ${spesifik.targetBuku || 'Minimal 2 buku cerita bergizi per murid setiap bulan'}.`;
+    fokusDeskripsi = buildLiterasiFokusDeskripsi(spesifik, isPurwakarta);
   } else if (template === 'uks') {
     fokusDeskripsi = `Program UKS dan Sekolah Sehat (Trias UKS & Gerakan Sekolah Sehat 5 Sehat: Sehat Bergizi, Sehat Fisik, Sehat Imunisasi, Sehat Jiwa, dan Sehat Lingkungan). Mitra: ${spesifik.mitra || 'Puskesmas setempat'}. Fokus prioritas: ${spesifik.fokus || 'Pemeriksaan berkala, kantin sehat, dan aksi sikat gigi/cuci tangan serentak'}.`;
   } else if (template === 'adiwiyata') {
@@ -206,6 +228,9 @@ export function buildProgramPrompt(params: {
   }
   if (identitas.paguAnggaran) {
     pbdLines.push(`- Pagu Anggaran BOSP / ARKAS Sekolah (WAJIB dijadikan patokan batas total estimasi RAB BAB III agar realistis dan akuntabel): ${identitas.paguAnggaran}`);
+  }
+  if (identitas.catatanTambahan) {
+    pbdLines.push(`- INSTRUKSI & CATATAN KHUSUS SEKOLAH (PRIORITAS TINGGI — WAJIB diakomodasi secara konkret dalam latar belakang, rencana kegiatan BAB III, pembagian tugas, dan monitoring BAB IV): ${identitas.catatanTambahan}`);
   }
   const pbdBlock = pbdLines.length ? `\n${pbdLines.join('\n')}` : '';
 
@@ -260,7 +285,7 @@ ${legalList.map(l => `     * ${l}`).join('\n')}
      * pic: Penanggung jawab pelaksana.
    - Tim Pelaksana: Struktur tim lengkap dengan pembagian tugas pokok yang tegas.
    - Action Plan 12 Bulan: Distribusi jadwal 12 bulan (Juli-Juni) yang membedakan kegiatan rutin mingguan/bulanan dan tonggak evaluasi semester.${hbgActionPlanRule}
-   - Dukungan Sarana & Anggaran: Uraikan sarana prasarana serta susun Tabel Rencana Anggaran Biaya (RAB) realistis dengan baris total akumulasi (total_anggaran) yang logis (Rp 1.500.000 s.d Rp 5.000.000).
+   - Dukungan Sarana & Anggaran: Uraikan sarana prasarana serta ${buildRabBudgetRule(identitas.paguAnggaran)}
 5. BAB IV MONITORING, EVALUASI, DAN TINDAK LANJUT:
    - Mekanisme Pemantauan: Monitoring harian oleh wali kelas, supervisi bulanan kepala sekolah, dan evaluasi tim kurikulum.
    - Indikator: Rincikan minimal 3 tingkatan indikator keberhasilan yang terukur dan berprinsip SMART:
@@ -612,12 +637,16 @@ export function buildSectionPrompt(
       komiteSekolah?: string;
       pengawas?: string;
       kota?: string;
+      kondisiRaporPendidikan?: string;
+      paguAnggaran?: string;
+      catatanTambahan?: string;
     };
     spesifik: Record<string, any>;
     currentData?: any;
+    revisionInstruction?: string;
   }
 ): string {
-  const { template, identitas, spesifik, currentData } = params;
+  const { template, identitas, spesifik, currentData, revisionInstruction } = params;
   const isPurwakarta = isPurwakartaRegion(identitas.kota);
   const legalList = getLegalListForProgram(template, identitas.kota);
   const previousContext = buildPreviousChaptersContext(section, currentData);
@@ -631,7 +660,7 @@ export function buildSectionPrompt(
   } else if (template === 'hari-belajar-guru') {
     fokusDeskripsi = `Program Hari Belajar Guru (HBG) & Kombel (rutin 1 pekan sekali, Senin–Jumat siang setelah proses belajar siswa selesai). Jadwal: ${spesifik.frekuensi || 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)'}. Materi: ${spesifik.fokusMateri || 'Refleksi Pembelajaran'}. Narasumber: ${spesifik.narasumber || 'Rekan Sejawat dan Pengawas Pembina'}.`;
   } else if (template === 'literasi') {
-    fokusDeskripsi = `Gerakan Literasi Sekolah (GLS). Fokus: ${spesifik.fokus || 'Pojok Baca & Membaca Senyap 15 Menit'}. Target membaca: ${spesifik.targetBuku || 'Minimal 2 buku per murid/bulan'}.`;
+    fokusDeskripsi = buildLiterasiFokusDeskripsi(spesifik, isPurwakarta);
   } else if (template === 'uks') {
     fokusDeskripsi = `UKS dan Sekolah Sehat (Trias UKS & GSS 5 Sehat). Mitra: ${spesifik.mitra || 'Puskesmas'}. Fokus: ${spesifik.fokus || 'Skrining berkala'}.`;
   } else if (template === 'adiwiyata') {
@@ -654,7 +683,15 @@ export function buildSectionPrompt(
   if (identitas.paguAnggaran) {
     sectionPbdLines.push(`- Pagu Anggaran BOSP / ARKAS Sekolah (patokan batas RAB BAB III): ${identitas.paguAnggaran}`);
   }
+  if (identitas.catatanTambahan) {
+    sectionPbdLines.push(`- INSTRUKSI & CATATAN KHUSUS SEKOLAH (PRIORITAS TINGGI — WAJIB diakomodasi secara konkret pada bab ini sesuai konteks sekolah): ${identitas.catatanTambahan}`);
+  }
   const sectionPbdBlock = sectionPbdLines.length ? `\n${sectionPbdLines.join('\n')}` : '';
+
+  const cleanRevision = String(revisionInstruction || '').trim().slice(0, 1000);
+  const revisionBlock = cleanRevision
+    ? `\nARAHAN REVISI KHUSUS PENYUSUN UNTUK BAB INI (PRIORITAS UTAMA — WAJIB DIPATUHI SECARA KONKRET): ${cleanRevision}\n`
+    : '';
 
   const baseHeader = `Anda adalah Pakar Manajemen Pendidikan Nasional dan Pengembang Kurikulum Kemendikdasmen RI.
 Tugas Anda adalah menyusun salah satu bab spesifik dari Dokumen Program Kerja Sekolah Resmi secara sangat komprehensif, kaya narasi ilmiah, dan sangat operasional. Gunakan istilah baku "Murid" (bukan "Siswa" atau "Peserta Didik", kecuali pada kutipan judul peraturan resmi).
@@ -667,7 +704,7 @@ IDENTITAS PROGRAM:
 - Penyusun: ${identitas.penyusun || 'Tim Pengembang Kurikulum'}
 - Kepala Sekolah: ${identitas.kepalaSekolah || 'Kepala Satuan Pendidikan'}
 - Fokus & Parameter: ${fokusDeskripsi}${sectionPbdBlock}
-${previousContext}`;
+${previousContext}${revisionBlock}`;
 
   if (section === 'bab1') {
     return `${baseHeader}
@@ -751,7 +788,7 @@ Aturan Penulisan:
 3. Matriks Action Plan 12 Bulan (Juli-Juni) yang membedakan kegiatan mingguan/bulanan dan evaluasi semester.${hbgBab3Rule}
 4. Dukungan Sarana & Rencana Anggaran Biaya (RAB):
    - Uraikan sarana prasarana penunjang.
-   - Susun tabel rincian_biaya realistis (5-7 pos pengeluaran BOS) dengan kolom total_anggaran terakumulasi logis (Rp 1.500.000 s.d Rp 5.000.000).
+   - ${buildRabBudgetRule(identitas.paguAnggaran)}
 
 OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown (tanpa \`\`\`json):
 {
@@ -768,14 +805,14 @@ OUTPUT WAJIB: Keluarkan HANYA satu objek JSON valid tanpa markdown (tanpa \`\`\`
       }
     ],
     "tim_pelaksana": {
-      "penanggung_jawab": "Kepala Sekolah",
+      "penanggung_jawab": "${identitas.kepalaSekolah || 'Kepala Sekolah'}",
       "ketua": "${identitas.penyusun || 'Koordinator Program'}",
-      "sekretaris": "Nama Guru",
-      "bendahara": "Nama Guru",
+      "sekretaris": "Tim Pengembang Kurikulum / Guru Kelas",
+      "bendahara": "Bendahara BOSP Sekolah",
       "seksi_bidang": [
-        { "bidang": "Seksi Acara & Fasilitator", "tugas": "Mengatur skenario kegiatan..." },
-        { "bidang": "Seksi Logistik & Sarpras", "tugas": "Menyiapkan alat dan bahan..." },
-        { "bidang": "Seksi Dokumentasi & Publikasi", "tugas": "Mendokumentasikan karya murid..." }
+        { "bidang": "Seksi Acara & Fasilitator", "nama": "Wali Kelas I–VI", "tugas": "Mengatur skenario kegiatan dan pendampingan murid..." },
+        { "bidang": "Seksi Logistik & Sarpras", "nama": "Koordinator Sarpras / Guru PJOK", "tugas": "Menyiapkan alat, bahan, dan area pelaksanaan..." },
+        { "bidang": "Seksi Dokumentasi & Publikasi", "nama": "Operator / Tim Publikasi Sekolah", "tugas": "Mendokumentasikan kegiatan dan rekap portofolio..." }
       ]
     },
     "action_plan": [
@@ -870,6 +907,7 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
     opsi_pengesahan: input.identitas?.opsiPengesahan || input.opsi_pengesahan || parsed.metadata?.opsi_pengesahan || 'lengkap',
     kondisi_rapor_pendidikan: input.identitas?.kondisiRaporPendidikan || parsed.metadata?.kondisi_rapor_pendidikan || '',
     pagu_anggaran: input.identitas?.paguAnggaran || parsed.metadata?.pagu_anggaran || '',
+    catatan_tambahan: input.identitas?.catatanTambahan || parsed.metadata?.catatan_tambahan || '',
     kop_surat_url: input.identitas?.kopSuratUrl || parsed.metadata?.kop_surat_url || '',
     spesifik_input: input.spesifik && Object.keys(input.spesifik).length > 0
       ? input.spesifik
@@ -979,7 +1017,7 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
           judul: 'Tiga Tahap Gerakan Literasi Sekolah (GLS): Pembiasaan, Pengembangan, Pembelajaran',
           isi: [
             'Gerakan Literasi Sekolah dilaksanakan secara bertahap dan berjenjang:',
-            'Tahap 1 Pembiasaan: Menumbuhkan minat baca melalui kegiatan 15 menit membaca buku non-pelajaran sebelum jam belajar dimulai.',
+            'Tahap 1 Pembiasaan: Menumbuhkan minat baca melalui kegiatan membaca buku non-pelajaran sebelum jam belajar dimulai (seperti Pembiasaan Literasi Selasa Pagi 20–30 menit membaca bersama seluruh warga sekolah maupun 15 menit membaca senyap).',
             'Tahap 2 Pengembangan: Mengembangkan daya analisis dan pemahaman melalui respons bacaan seperti Pohon Geulis, jurnal baca, dan resensi lisan.',
             'Tahap 3 Pembelajaran: Memanfaatkan keterampilan literasi multimodal untuk menunjang seluruh mata pelajaran secara mendalam.',
           ],
@@ -1887,7 +1925,7 @@ programSekolah.use('/generate-section-stream', requireSession, requireAIAdmissio
 const generateSection = async (c: Context<any>) => {
   try {
     const body = await c.req.json();
-    const { template, identitas, spesifik, section, aiProvider, currentData } = body;
+    const { template, identitas, spesifik, section, aiProvider, currentData, revisionInstruction } = body;
 
     if (!template) {
       return Errors.badRequest(c, 'Template program kerja wajib dipilih');
@@ -1904,6 +1942,7 @@ const generateSection = async (c: Context<any>) => {
       identitas: identitas || {},
       spesifik: spesifik || {},
       currentData: currentData || {},
+      revisionInstruction: typeof revisionInstruction === 'string' ? revisionInstruction : '',
     });
 
     const slugMap: Record<string, string> = {
@@ -1973,7 +2012,10 @@ const generateSection = async (c: Context<any>) => {
         if (rawTim.bendahara) rows.push({ no: no++, jabatan: 'Bendahara', nama: rawTim.bendahara, tugas: 'Mengelola anggaran BOSP, menyiapkan kuitansi, dan menyusun laporan keuangan.' });
         if (Array.isArray(rawTim.seksi_bidang)) {
           rawTim.seksi_bidang.forEach((s: any) => {
-            rows.push({ no: no++, jabatan: s.bidang || 'Seksi', nama: '...', tugas: s.tugas || '' });
+            const cleanNama = typeof s.nama === 'string' && s.nama.trim() && !/^\.{2,}$/.test(s.nama.trim())
+              ? s.nama.trim()
+              : `Koordinator ${s.bidang || 'Pelaksana'} / Wali Kelas`;
+            rows.push({ no: no++, jabatan: s.bidang || 'Seksi Pelaksana', nama: cleanNama, tugas: s.tugas || '' });
           });
         }
         timPelaksana = rows;

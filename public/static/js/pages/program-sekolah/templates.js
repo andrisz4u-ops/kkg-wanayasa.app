@@ -11,6 +11,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Rancangan pelaksanaan kegiatan kokurikuler penguatan 8 Dimensi Profil Lulusan (SK BSKAP No. 058/H/KR/2025 & Permendikdasmen No. 13/2025) dengan alokasi JP resmi dan asesmen 3 tingkat perkembangan.',
     defaultJudul: 'PROGRAM KERJA KOKURIKULER PENGUATAN 8 DIMENSI PROFIL LULUSAN',
     defaultSubjudul: 'Panduan Operasional Kokurikuler Penguatan Karakter Profil Lulusan Menuju Pembelajaran Mendalam (Deep Learning)',
+    notesPlaceholder: 'Contoh: Fokuskan aksi projek pada pengolahan sampah organik kantin sekolah, libatkan paguyuban orang tua saat gelar karya akhir semester, tanpa pungutan biaya.',
     fields: [
       {
         id: 'tema',
@@ -86,6 +87,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Program pembiasaan 7 Kebiasaan Resmi: Bangun pagi, beribadah, berolahraga, makan sehat & bergizi, gemar belajar, bermasyarakat, dan tidur cepat.',
     defaultJudul: 'PROGRAM PEMBIASAAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH)',
     defaultSubjudul: 'Gerakan Penumbuhan Karakter dan Budaya Positif Siswa Terintegrasi Rumah dan Sekolah',
+    notesPlaceholder: 'Contoh: Penyambutan pagi 5S dimulai pukul 06.45, pembiasaan senam Pagi Ceria tiap Jumat, dan validasi jurnal orang tua tiap akhir pekan lewat grup kelas.',
     fields: [
       {
         id: 'fokusKebiasaan',
@@ -131,6 +133,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Program pengembangan keprofesian berkelanjutan pendidik melalui Komunitas Belajar (Kombel) intra sekolah ramah guru dan berpusat pada murid.',
     defaultJudul: 'PROGRAM HARI BELAJAR GURU (HBG) DAN KOMUNITAS BELAJAR',
     defaultSubjudul: 'Wahana Refleksi Kolektif, Berbagi Praktik Baik, dan Peningkatan Mutu Pembelajaran',
+    notesPlaceholder: 'Contoh: Sesi HBG dilaksanakan pukul 13.00–14.30 setelah siswa pulang, tiap pekan bergilir 1 guru berbagi praktik baik kelas rendah/tinggi, dan hasilnya diunggah ke PMM/Komunitas Belajar.',
     fields: [
       {
         id: 'frekuensi',
@@ -169,28 +172,33 @@ export const PROGRAM_TEMPLATES = [
     icon: 'fa-book-open-reader',
     color: 'amber',
     gradient: 'from-amber-500 to-orange-600',
-    description: 'Strategi pembiasaan membaca 15 menit, penataan pojok baca kelas, jurnal membaca, serta festival literasi tahunan sekolah.',
+    description: 'Strategi pembiasaan literasi Selasa pagi (20–30 menit membaca bersama), membaca 15 menit, penataan pojok baca kelas, jurnal membaca, serta festival literasi tahunan sekolah.',
     defaultJudul: 'PROGRAM KERJA GERAKAN LITERASI SEKOLAH (GLS)',
     defaultSubjudul: 'Menumbuhkan Minat, Daya Analisis, dan Kecintaan Membaca Murid Sejak Dini',
+    notesPlaceholder: 'Contoh: Setiap Selasa pagi pukul 07.00–07.30 seluruh murid dan guru duduk membaca bersama di halaman sekolah menggunakan buku cerita bergambar/perpustakaan, lalu 2 perwakilan murid menceritakan isi bacaan.',
     fields: [
       {
         id: 'fokus',
-        label: 'Fokus Kegiatan Literasi',
-        type: 'select',
+        label: 'Fokus Kegiatan Literasi (Pilih Satu atau Lebih)',
+        type: 'multiselect',
         options: [
+          'Pembiasaan Literasi Selasa Pagi (Membaca Bersama 20–30 Menit Sebelum Jam Pelajaran)',
           'Pembiasaan 15 Menit Membaca Senyap Sebelum Pelajaran Dimulai',
-          'Pohon Geulis & Resensi Buku Mingguan',
           'Optimalisasi Pojok Baca Ramah Anak di Setiap Ruang Kelas',
+          'Pohon Geulis & Resensi Buku Mingguan',
           'Festival Literasi & Pemilihan Duta Baca Cilik Sekolah',
         ],
-        default: 'Pembiasaan 15 Menit Membaca Senyap Sebelum Pelajaran Dimulai',
-        hint: 'Langkah awal pembudayaan literasi yang berkelanjutan.',
+        default: [
+          'Pembiasaan Literasi Selasa Pagi (Membaca Bersama 20–30 Menit Sebelum Jam Pelajaran)',
+          'Optimalisasi Pojok Baca Ramah Anak di Setiap Ruang Kelas',
+        ],
+        hint: 'Klik untuk memilih satu atau lebih fokus kegiatan (termasuk pembiasaan Selasa pagi 20–30 menit membaca bersama khas Purwakarta).',
       },
       {
         id: 'targetBuku',
-        label: 'Target Capaian Membaca Siswa',
+        label: 'Target Capaian Membaca Murid',
         type: 'text',
-        default: 'Minimal 2 buku cerita bergizi per siswa setiap bulan',
+        default: 'Minimal 2 buku cerita bergizi per murid setiap bulan',
         hint: 'Menyesuaikan ketersediaan koleksi perpustakaan dan pojok baca.',
       },
     ],
@@ -205,6 +213,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Pelaksanaan Trias UKS: Pendidikan kesehatan, pelayanan kesehatan rutin bekerjasama dengan Puskesmas, dan pembinaan lingkungan sehat.',
     defaultJudul: 'PROGRAM KERJA USAHA KESEHATAN SEKOLAH (UKS) DAN SEKOLAH SEHAT',
     defaultSubjudul: 'Mewujudkan Murid Sehat Bergizi, Sehat Fisik, Sehat Imunisasi, Sehat Jiwa, dan Sehat Lingkungan (GSS 5 Sehat)',
+    notesPlaceholder: 'Contoh: Jadwalkan pemeriksaan gigi & gizi bersama Puskesmas Wanayasa tiap Oktober dan April, plus gerakan membawa bekal sehat tiap Rabu.',
     fields: [
       {
         id: 'mitra',
@@ -238,6 +247,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Gerakan peduli dan berbudaya lingkungan hidup di sekolah (PBLHS) mencakup pemilahan sampah, hemat energi, dan kebun sekolah tatanen.',
     defaultJudul: 'PROGRAM KERJA SEKOLAH ADIWIYATA DAN LINGKUNGAN HIDUP',
     defaultSubjudul: 'Gerakan Peduli dan Berbudaya Lingkungan Hidup di Satuan Pendidikan (PBLHS)',
+    notesPlaceholder: 'Contoh: Lahan kebun TdBA terbatas sehingga menggunakan polybag/vertikultur di teras kelas, serta program piket komposter oleh kelas 4–6.',
     fields: [
       {
         id: 'targetLevel',
@@ -271,6 +281,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Program pembiasaan ibadah rutin: Sholat Dhuha & Dzuhur berjamaah, tadarus Al-Qur\'an/surat pendek, doa bersama, dan penguatan nilai toleransi.',
     defaultJudul: 'PROGRAM PEMBIASAAN KEAGAMAAN DAN AKHLAK MULIA',
     defaultSubjudul: 'Penumbuhan Karakter Religius, Disiplin Ibadah, dan Penguatan Ukhuwah Murid',
+    notesPlaceholder: 'Contoh: Sholat Dhuha berjamaah dilaksanakan bergilir kelas 1–3 dan 4–6 karena kapasitas mushola terbatas, dengan pendampingan guru PAI & wali kelas.',
     fields: [
       {
         id: 'jadwalIbadah',
@@ -355,6 +366,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Generator program universal fleksibel. Tuliskan judul, visi, dan target kegiatan sekolah sesuai kebutuhan spesifik Anda.',
     defaultJudul: 'PROGRAM KERJA PENGEMBANGAN BUDAYA POSITIF DAN INOVASI SEKOLAH',
     defaultSubjudul: 'Strategi Terpadu Peningkatan Mutu dan Prestasi Ekosistem Satuan Pendidikan',
+    notesPlaceholder: 'Contoh: Sertakan jadwal pendampingan khusus, pembagian peran komite/mitra lokal, atau kondisi khusus sarana prasarana sekolah Anda.',
     presets: [
       {
         label: 'Sekolah Ramah Anak & TPPK',

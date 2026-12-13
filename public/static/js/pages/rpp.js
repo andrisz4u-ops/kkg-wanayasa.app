@@ -157,8 +157,8 @@ export async function renderRpp() {
 
             <div class="flex items-center justify-between mb-1 mt-2">
               <label class="rpp-label mb-0">CAPAIAN PEMBELAJARAN (OPSIONAL)</label>
-              <button type="button" id="btn-rpp-auto-cp" class="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline flex items-center gap-1 cursor-pointer transition-colors" title="Muat rumusan CP resmi BSKAP No. 046 Tahun 2025">
-                <i class="fas fa-book-reader text-indigo-500"></i> Muat CP BSKAP 2025
+              <button type="button" id="btn-rpp-auto-cp" class="text-[11px] text-teal-600 dark:text-teal-400 font-bold hover:underline flex items-center gap-1 cursor-pointer transition-colors" title="Muat rumusan CP resmi BSKAP No. 046 Tahun 2025">
+                <i class="fas fa-book-reader text-teal-500"></i> Muat CP BSKAP 2025
               </button>
             </div>
             <textarea name="capaianPembelajaran" id="input-rpp-cp" rows="3" placeholder="Kosongkan untuk otomatisasi cerdas AI, atau klik 'Muat CP BSKAP 2025'..." class="rpp-input rpp-textarea"></textarea>
@@ -174,12 +174,12 @@ export async function renderRpp() {
             </select>
 
             <!-- Streaming Mode Toggle Switch -->
-            <div class="mt-3 flex items-center justify-between p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-500/30">
+            <div class="mt-3 flex items-center justify-between p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20">
               <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none" title="Aktifkan untuk memantau proses berpikir & penyusunan skenario RPP secara realtime">
-                <input type="checkbox" id="toggle-rpp-stream" class="rounded accent-indigo-600 w-4 h-4 cursor-pointer" ${typeof localStorage !== 'undefined' && localStorage.getItem('kkg_ai_streaming_mode') !== 'false' ? 'checked' : ''}>
-                <span><i class="fas fa-satellite-dish text-indigo-600 dark:text-indigo-400 mr-1 animate-pulse"></i>Live AI Streaming Monitor</span>
+                <input type="checkbox" id="toggle-rpp-stream" class="rounded accent-teal-600 w-4 h-4 cursor-pointer" ${typeof localStorage !== 'undefined' && localStorage.getItem('kkg_ai_streaming_mode') !== 'false' ? 'checked' : ''}>
+                <span><i class="fas fa-satellite-dish text-teal-600 dark:text-teal-400 mr-1 animate-pulse"></i>Live AI Streaming Monitor</span>
               </label>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">Live</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300">Live</span>
             </div>
           </div>
 
@@ -218,7 +218,7 @@ export async function renderRpp() {
         <!-- Lampiran Section (outside A4 canvas, printed separately) -->
         <div id="rpp-lampiran-section" class="mt-6">
           <div id="lampiran-btn-area" class="flex justify-center gap-4 mb-6 print-hidden">
-            <button id="btn-generate-lampiran" class="px-8 py-3 rounded-full font-semibold text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300">
+            <button id="btn-generate-lampiran" class="px-8 py-3 rounded-full font-semibold text-sm bg-teal-600 hover:bg-teal-700 text-white shadow-lg shadow-teal-500/20 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 cursor-pointer">
               <i class="fas fa-plus mr-2"></i>Generate Lampiran Rubrik &amp; Penilaian
             </button>
           </div>

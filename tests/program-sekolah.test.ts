@@ -1376,5 +1376,182 @@ describe('Program Sekolah Universal (AI) Tests', () => {
       expect(adwXml).not.toContain('TATANEN DI BALE ATIKAN');
     });
   });
+
+  describe('Paket A — Literasi Selasa Pagi Purwakarta, Catatan Tambahan Universal, Sasaran Fase & Perbaikan Prompt', () => {
+    it('includes Purwakarta Perbup 69/2015 Salasa Mapag Buana for literasi in Purwakarta and filters it outside Purwakarta', () => {
+      const pwkLegal = getLegalListForProgram('literasi', 'Purwakarta');
+      expect(pwkLegal.some(l => /Salasa Mapag Buana/i.test(l))).toBe(true);
+
+      const nonPwkLegal = getLegalListForProgram('literasi', 'Kota Bekasi');
+      expect(nonPwkLegal.some(l => /Purwakarta/i.test(l))).toBe(false);
+    });
+
+    it('generates Selasa Pagi 20-30 menit membaca bersama protocol in prompts and DOCX Lampiran 2 without forcing 15 menit', async () => {
+      const fokusSelasa = 'Pembiasaan Literasi Selasa Pagi (Membaca Bersama 20–30 Menit Sebelum Jam Pelajaran), Optimalisasi Pojok Baca Ramah Anak di Setiap Ruang Kelas';
+      const identitas = {
+        namaSekolah: 'SDN 2 Nangerang',
+        tahunAjaran: '2026/2027',
+        jenjang: 'Sekolah Dasar (SD)',
+        faseKelas: 'Fase A, B, dan C (Kelas 1 - 6)',
+        penyusun: 'Koordinator Literasi',
+        kota: 'Purwakarta',
+      };
+
+      const fullPrompt = buildProgramPrompt({ template: 'literasi', identitas, spesifik: { fokus: fokusSelasa } });
+      expect(fullPrompt).toContain('Pembiasaan Literasi Selasa Pagi');
+      expect(fullPrompt).toContain('20–30 menit');
+      expect(fullPrompt).toContain('Salasa Mapag Buana');
+      expect(fullPrompt).not.toContain('Aktivitas Inti: 15 Menit Membaca');
+
+      const secPrompt = buildSectionPrompt('bab3', { template: 'literasi', identitas, spesifik: { fokus: fokusSelasa } });
+      expect(secPrompt).toContain('Pembiasaan Literasi Selasa Pagi');
+      expect(secPrompt).toContain('Salasa Mapag Buana');
+
+      const repaired = validateAndRepairProgramResult({}, {
+        template: 'literasi',
+        identitas,
+        spesifik: { fokus: fokusSelasa },
+      });
+      const docxBuf = await generateProgramDocxBuffer(repaired);
+      const xml = await (await JSZip.loadAsync(docxBuf)).file('word/document.xml')!.async('string');
+      expect(xml).toContain('PEMBIASAAN LITERASI SELASA PAGI');
+      expect(xml).toContain('20–30 menit sebelum jam pelajaran dimulai');
+    });
+
+    it('propagates universal catatanTambahan, faseKelas, and honors paguAnggaran without Rp 1.5-5M conflict', () => {
+      const identitas = {
+        namaSekolah: 'SDN 1 Wanayasa',
+        tahunAjaran: '2026/2027',
+        jenjang: 'Sekolah Dasar (SD)',
+        faseKelas: 'Fase C (Kelas 5 - 6)',
+        penyusun: 'Tim Program',
+        kota: 'Purwakarta',
+        paguAnggaran: 'Rp 0 (Swadaya & Optimalisasi Aset Sekolah)',
+        catatanTambahan: 'Membaca bersama dilaksanakan di halaman sekolah tiap Selasa pukul 07.00-07.30 melibatkan kakak kelas membimbing adik kelas.',
+      };
+
+      const fullPrompt = buildProgramPrompt({ template: 'literasi', identitas, spesifik: {} });
+      expect(fullPrompt).toContain('Fase C (Kelas 5 - 6)');
+      expect(fullPrompt).toContain('INSTRUKSI & CATATAN KHUSUS SEKOLAH');
+      expect(fullPrompt).toContain('melibatkan kakak kelas membimbing adik kelas');
+      expect(fullPrompt).toContain('Rp 0 (Swadaya & Optimalisasi Aset Sekolah)');
+      expect(fullPrompt).not.toContain('Rp 1.500.000 s.d Rp 5.000.000');
+
+      const bab3Prompt = buildSectionPrompt('bab3', { template: 'literasi', identitas, spesifik: {} });
+      expect(bab3Prompt).toContain('melibatkan kakak kelas membimbing adik kelas');
+      expect(bab3Prompt).not.toContain('Rp 1.500.000 s.d Rp 5.000.000');
+      expect(bab3Prompt).not.toContain('"Nama Guru"');
+
+      const repaired = validateAndRepairProgramResult({}, { template: 'literasi', identitas, spesifik: {} });
+      expect(repaired.metadata.catatan_tambahan).toContain('kakak kelas membimbing adik kelas');
+      expect(repaired.metadata.fase_jenjang).toBe('Fase C (Kelas 5 - 6)');
+    });
+
+    it('verifies Paket A frontend contracts in templates.js, program-sekolah.js, and renderers.js', async () => {
+      const { readFileSync } = await import('node:fs');
+      const tmplSrc = readFileSync('public/static/js/pages/program-sekolah/templates.js', 'utf8');
+      expect(tmplSrc).toContain('Pembiasaan Literasi Selasa Pagi (Membaca Bersama 20–30 Menit Sebelum Jam Pelajaran)');
+      expect(tmplSrc).toContain('notesPlaceholder');
+
+      const pageSrc = readFileSync('public/static/js/pages/program-sekolah.js', 'utf8');
+      expect(pageSrc).toContain('id="inp-catatan-tambahan"');
+      expect(pageSrc).toContain('id="inp-fase-kelas"');
+      expect(pageSrc).toContain('catatanTambahan: currentProgramData.metadata?.catatan_tambahan');
+      expect(pageSrc).toContain('paguAnggaran: currentProgramData.metadata?.pagu_anggaran');
+      expect(pageSrc).not.toContain('btnGen.className = \'inline-flex');
+
+      const rendSrc = readFileSync('public/static/js/pages/program-sekolah/renderers.js', 'utf8');
+      expect(rendSrc).toContain('Literasi Selasa Pagi 20–30 Menit');
+    });
+  });
+
+  describe('Paket B — Revision Instruction Modal, Quality Check Strip & Theme-Adaptive UI', () => {
+    it('injects revisionInstruction with high priority into buildSectionPrompt when provided', () => {
+      const promptWithRev = buildSectionPrompt('bab3', {
+        template: 'literasi',
+        identitas: { namaSekolah: 'SDN 1 Wanayasa', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Tim' },
+        spesifik: {},
+        revisionInstruction: 'Tambahkan lomba mendongeng Bulan Bahasa Oktober dan batasi total RAB maksimal Rp 1.500.000',
+      });
+      expect(promptWithRev).toContain('ARAHAN REVISI KHUSUS PENYUSUN UNTUK BAB INI');
+      expect(promptWithRev).toContain('Tambahkan lomba mendongeng Bulan Bahasa Oktober');
+
+      const promptWithoutRev = buildSectionPrompt('bab3', {
+        template: 'literasi',
+        identitas: { namaSekolah: 'SDN 1 Wanayasa', tahunAjaran: '2026/2027', jenjang: 'SD', penyusun: 'Tim' },
+        spesifik: {},
+      });
+      expect(promptWithoutRev).not.toContain('ARAHAN REVISI KHUSUS PENYUSUN UNTUK BAB INI');
+    });
+
+    it('evaluates Quality Check Strip readiness accurately (identity, 5 BAB, RAB vs Pagu BOSP, action plan)', async () => {
+      const { evaluateProgramQuality, parseRupiahAmount, renderProgramQualityStrip } = await import('../public/static/js/pages/program-sekolah/renderers.js');
+
+      expect(parseRupiahAmount('Rp 2.500.000')).toBe(2500000);
+      expect(parseRupiahAmount('Rp 0 / Swadaya')).toBe(0);
+      expect(parseRupiahAmount('')).toBeNull();
+
+      // Incomplete identity + RAB exceeding Pagu
+      const warnDoc = validateAndRepairProgramResult({
+        bab_3_rencana_program: {
+          tabel_anggaran: [{ no: 1, uraian: 'Item', volume: '1', satuan: 'Paket', total: 'Rp 3.000.000', sumber: 'BOSP' }],
+        },
+      }, {
+        template: 'literasi',
+        identitas: {
+          namaSekolah: 'SDN 1 Wanayasa',
+          paguAnggaran: 'Rp 1.500.000',
+          opsiPengesahan: 'lengkap',
+        },
+      });
+      const warnEval = evaluateProgramQuality(warnDoc);
+      expect(warnEval.ready).toBe(false);
+      expect(warnEval.checks.find((c: any) => c.id === 'identity')?.ok).toBe(false);
+      expect(warnEval.checks.find((c: any) => c.id === 'rab')?.ok).toBe(false);
+      const warnHtml = renderProgramQualityStrip(warnDoc);
+      expect(warnHtml).toContain('Perlu Cek');
+      expect(warnHtml).toContain('Revisi BAB III');
+      expect(warnHtml).toContain('openProgramIdentityEditor');
+
+      // Complete identity + RAB within Pagu -> 4/4 Siap Cetak
+      const okDoc = validateAndRepairProgramResult({
+        bab_3_rencana_program: {
+          tabel_anggaran: [{ no: 1, uraian: 'Item', volume: '1', satuan: 'Paket', total: 'Rp 1.200.000', sumber: 'BOSP' }],
+        },
+      }, {
+        template: 'literasi',
+        identitas: {
+          namaSekolah: 'SDN 1 Wanayasa',
+          kepalaSekolah: 'Drs. Kepala Sekolah',
+          nipKepalaSekolah: '197001011995011001',
+          pengawas: 'Pengawas Pembina, M.Pd',
+          paguAnggaran: 'Rp 1.500.000',
+          opsiPengesahan: 'lengkap',
+        },
+      });
+      const okEval = evaluateProgramQuality(okDoc);
+      expect(okEval.ready).toBe(true);
+      expect(okEval.passedCount).toBe(4);
+      expect(renderProgramQualityStrip(okDoc)).toContain('4/4 Siap Cetak');
+    });
+
+    it('enforces Paket B frontend contracts: revision modal (zero native confirm), theme-adaptive teal chrome, zero FA Pro icons', async () => {
+      const { readFileSync } = await import('node:fs');
+      const pageSrc = readFileSync('public/static/js/pages/program-sekolah.js', 'utf8');
+      expect(pageSrc).toContain('openProgramRevisionModal');
+      expect(pageSrc).toContain('revisionInstruction');
+      expect(pageSrc).toContain('openProgramIdentityEditor');
+      expect(pageSrc).not.toMatch(/\bif\s*\(\s*!\s*confirm\s*\(/);
+      expect(pageSrc).not.toContain('indigo-');
+
+      const rendSrc = readFileSync('public/static/js/pages/program-sekolah/renderers.js', 'utf8');
+      expect(rendSrc).toContain('renderProgramQualityStrip');
+      expect(rendSrc).not.toContain('fa-shield-check');
+
+      const cssSrc = readFileSync('src/styles/feature-composition.css', 'utf8');
+      expect(cssSrc).toContain('var(--fw-accent');
+      expect(cssSrc).toContain('var(--fw-soft');
+    });
+  });
 });
 

@@ -353,7 +353,7 @@ export function renderSurat() {
                 <option value="gemini">✨ Gemini 2.0 Flash</option>
                 <option value="mistral">Mistral Large</option>
               </select>
-              <button type="submit" id="sppd-generate-btn" class="flex-1 md:flex-initial py-3 px-8 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+              <button type="submit" id="sppd-generate-btn" class="flex-1 md:flex-initial py-3 px-8 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold shadow-lg shadow-teal-500/30 transition-all flex items-center justify-center gap-2 whitespace-nowrap">
                 <i class="fas fa-magic"></i> Buat Paket 4 Dokumen
               </button>
             </div>

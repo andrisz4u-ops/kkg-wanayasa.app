@@ -1,6 +1,6 @@
 // public/static/js/pages/program-sekolah/renderers.js
 
-const EDITABLE_CLS = 'hover:bg-indigo-50/40 focus:bg-amber-50/70 focus:outline-1 focus:outline-indigo-400 rounded px-0.5 transition-colors';
+const EDITABLE_CLS = 'hover:bg-teal-50/60 focus:bg-amber-50/70 focus:outline-1 focus:outline-teal-500 rounded px-0.5 transition-colors';
 
 const EYD_ITALIC_TERMS_REGEX = /\b(Das\s+Sollen|Das\s+Sein|Experiential\s+Learning|Deep\s+Learning|Community\s+of\s+Practice|Time\s+on\s+Task|Problem-Based\s+Learning|Project-Based\s+Learning|Inquiry-Based\s+Learning|Student-Centered\s+Learning|Mindful\s+Learning|Meaningful\s+Learning|Joyful\s+Learning|Action\s+Plan|Ing\s+Ngarso\s+Sung\s+Tulodo|Ing\s+Madyo\s+Mangun\s+Karso|Tut\s+Wuri\s+Handayani|Tatanen\s+di\s+Bale\s+Atikan|Masantren\s+di\s+Sakola|7\s+Po[eé]\s+Atikan|bullying|parenting|coaching|mentoring|feedback|outcome|baseline|checklist|workshop|mutaba['’]?ah\s+yaumiyah)\b/gi;
 
@@ -72,6 +72,141 @@ function formatAcademicHtml(text) {
 }
 
 /**
+ * Parse angka Rupiah dari string seperti "Rp 2.500.000", "Rp 0 / Swadaya", "3.000.000"
+ */
+export function parseRupiahAmount(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/(?:rp\s*0\b|tanpa\s*biaya|nol\s*rupiah)/i.test(s) && !/[1-9]/.test(s)) return 0;
+  const match = s.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+)/i);
+  if (!match) return null;
+  const num = parseInt(match[1].replace(/[.,]/g, ''), 10);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * Evaluasi kelengkapan & kesiapan dokumen Program Sekolah sebelum dicetak / diunduh DOCX
+ */
+export function evaluateProgramQuality(data) {
+  const meta = data?.metadata || {};
+  const isInternal = meta.opsi_pengesahan === 'internal';
+  const missingIdentity = [];
+  if (!String(meta.nama_sekolah || '').trim()) missingIdentity.push('Nama Sekolah');
+  if (!String(meta.kepala_sekolah || '').trim()) missingIdentity.push('Kepala Sekolah');
+  if (!String(meta.nip_kepala_sekolah || '').trim()) missingIdentity.push('NIP KS');
+  if (!isInternal && !String(meta.pengawas || '').trim()) missingIdentity.push('Pengawas Pembina');
+
+  const chaptersPresent = [
+    Boolean(data?.bab_1_pendahuluan?.latar_belakang?.length),
+    Boolean(data?.bab_2_kajian_konseptual?.sub_bab?.length || data?.bab_2_kajian_konseptual?.isi?.length),
+    Boolean(data?.bab_3_rencana_program?.kegiatan?.length),
+    Boolean(data?.bab_4_monitoring_evaluasi?.indikator?.length),
+    Boolean(data?.bab_5_penutup?.kesimpulan?.length),
+  ].filter(Boolean).length;
+  const isPartial = Boolean(data?._generation?.partial);
+  const chaptersOk = chaptersPresent === 5 && !isPartial;
+
+  const totalRabStr = data?.bab_3_rencana_program?.total_anggaran || '';
+  const totalRabNum = parseRupiahAmount(totalRabStr);
+  const paguRaw = String(meta.pagu_anggaran || '').trim();
+  const paguNum = parseRupiahAmount(paguRaw);
+  let rabStatus = 'ok';
+  let rabDetail = totalRabStr ? `Total ${totalRabStr}` : 'RAB terisi';
+  if (paguRaw && paguNum !== null && totalRabNum !== null) {
+    if (totalRabNum > paguNum) {
+      rabStatus = 'warn';
+      rabDetail = `${totalRabStr} > Pagu Rp ${paguNum.toLocaleString('id-ID')}`;
+    } else {
+      rabStatus = 'ok';
+      rabDetail = `${totalRabStr} (sesuai pagu)`;
+    }
+  }
+
+  const actionPlan = Array.isArray(data?.bab_3_rencana_program?.action_plan) ? data.bab_3_rencana_program.action_plan : [];
+  const coveredMonths = new Set();
+  actionPlan.forEach((row) => {
+    if (Array.isArray(row?.bulan)) {
+      row.bulan.forEach((m) => {
+        const n = Number(m);
+        if (n >= 1 && n <= 12) coveredMonths.add(n);
+      });
+    }
+  });
+  const planOk = actionPlan.length >= 4 && coveredMonths.size >= 6;
+
+  const checks = [
+    {
+      id: 'identity',
+      label: 'Identitas & Pengesahan',
+      ok: missingIdentity.length === 0,
+      detail: missingIdentity.length === 0 ? (isInternal ? 'Lengkap (2 TTD)' : 'Lengkap (4 TTD)') : `Belum diisi: ${missingIdentity.join(', ')}`,
+      actionLabel: missingIdentity.length > 0 ? 'Lengkapi' : '',
+      actionJs: 'window.openProgramIdentityEditor && window.openProgramIdentityEditor()',
+    },
+    {
+      id: 'chapters',
+      label: 'Keutuhan Dokumen',
+      ok: chaptersOk,
+      detail: chaptersOk ? '5/5 BAB Utuh' : `${chaptersPresent}/5 BAB (${isPartial ? 'Draf parsial' : 'Belum lengkap'})`,
+    },
+    {
+      id: 'rab',
+      label: 'RAB & Pagu BOSP',
+      ok: rabStatus === 'ok',
+      detail: rabDetail,
+      actionLabel: rabStatus === 'warn' ? 'Revisi BAB III' : '',
+      actionJs: "window.regenerateProgramSection && window.regenerateProgramSection('bab3')",
+    },
+    {
+      id: 'action_plan',
+      label: 'Matriks 12 Bulan',
+      ok: planOk,
+      detail: planOk ? `${actionPlan.length} agenda · ${coveredMonths.size}/12 bln` : `${actionPlan.length} agenda (${coveredMonths.size} bln)`,
+    },
+  ];
+
+  const passedCount = checks.filter((c) => c.ok).length;
+  return { checks, passedCount, totalCount: checks.length, ready: passedCount === checks.length };
+}
+
+export function renderProgramQualityStrip(data) {
+  const { checks, passedCount, totalCount, ready } = evaluateProgramQuality(data);
+  return `
+    <div id="program-quality-strip" class="no-print print:hidden mb-4 bg-white rounded-2xl border ${ready ? 'border-emerald-200/90' : 'border-amber-200/90'} px-4 py-3 shadow-2xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg ${ready ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'} flex items-center justify-center text-xs">
+            <i class="fa-solid ${ready ? 'fa-shield-halved' : 'fa-clipboard-check'}"></i>
+          </span>
+          <span class="text-xs font-bold text-slate-900">Pemeriksaan Kesiapan Cetak &amp; DOCX</span>
+        </div>
+        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${ready ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
+          ${passedCount}/${totalCount} ${ready ? 'Siap Cetak' : 'Perlu Cek'}
+        </span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        ${checks.map((chk) => `
+          <div class="flex items-start justify-between gap-2 px-3 py-2 rounded-xl border text-[11px] ${chk.ok ? 'bg-slate-50/70 border-slate-200/80 text-slate-700' : 'bg-amber-50/70 border-amber-200/80 text-amber-950'}">
+            <div class="min-w-0">
+              <div class="font-bold flex items-center gap-1.5">
+                <i class="fa-solid ${chk.ok ? 'fa-circle-check text-emerald-600' : 'fa-triangle-exclamation text-amber-600'} text-[11px] shrink-0"></i>
+                <span class="truncate">${escapeHtml(chk.label)}</span>
+              </div>
+              <p class="text-[10px] ${chk.ok ? 'text-slate-500' : 'text-amber-800'} mt-0.5 leading-snug">${escapeHtml(chk.detail)}</p>
+            </div>
+            ${chk.actionLabel ? `
+              <button type="button" onclick="${chk.actionJs}" class="shrink-0 px-2 py-1 rounded-lg bg-white hover:bg-teal-50 text-teal-700 border border-teal-500/20 text-[10px] font-bold transition-colors cursor-pointer">
+                ${escapeHtml(chk.actionLabel)}
+              </button>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+/**
  * Render the complete Program Sekolah canvas preview
  * @param {Object} data - Program data object
  * @param {string} activeTab - 'all' | 'cover' | 'bab' | 'lampiran'
@@ -110,23 +245,25 @@ export function renderProgramCanvas(data, activeTab = 'all') {
   return `
     <div class="program-document-wrapper print:border-0 print:shadow-none">
 
+      ${renderProgramQualityStrip(data)}
+
       <!-- Mobile/Tablet Compact Filter Tabs (Hanya tampil di layar < lg) -->
       <div class="no-print lg:hidden mb-4 bg-white border border-slate-200/90 rounded-2xl p-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
         <div class="flex items-center gap-1 overflow-x-auto text-xs font-semibold">
           <button type="button" onclick="window.switchProgramTab('all')"
-            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'all' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'all' ? 'bg-teal-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
             Lengkap
           </button>
           <button type="button" onclick="window.switchProgramTab('cover')"
-            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'cover' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'cover' ? 'bg-teal-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
             Bagian Awal
           </button>
           <button type="button" onclick="window.switchProgramTab('bab')"
-            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'bab' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'bab' ? 'bg-teal-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
             BAB I–V
           </button>
           <button type="button" onclick="window.switchProgramTab('lampiran')"
-            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'lampiran' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
+            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${activeTab === 'lampiran' ? 'bg-teal-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-100'}">
             Lampiran
           </button>
         </div>
@@ -146,17 +283,17 @@ export function renderProgramCanvas(data, activeTab = 'all') {
               <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Live Edit</span>
             </div>
             <div class="grid grid-cols-4 gap-1 bg-slate-200/60 p-0.5 rounded-lg text-[10px] font-semibold">
-              <button type="button" onclick="window.switchProgramTab('all')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'all' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Semua</button>
-              <button type="button" onclick="window.switchProgramTab('cover')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'cover' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Awal</button>
-              <button type="button" onclick="window.switchProgramTab('bab')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'bab' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">BAB</button>
-              <button type="button" onclick="window.switchProgramTab('lampiran')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'lampiran' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Lamp</button>
+              <button type="button" onclick="window.switchProgramTab('all')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'all' ? 'bg-white text-teal-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Semua</button>
+              <button type="button" onclick="window.switchProgramTab('cover')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'cover' ? 'bg-white text-teal-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Awal</button>
+              <button type="button" onclick="window.switchProgramTab('bab')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'bab' ? 'bg-white text-teal-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">BAB</button>
+              <button type="button" onclick="window.switchProgramTab('lampiran')" class="py-1 rounded-md transition-all cursor-pointer ${activeTab === 'lampiran' ? 'bg-white text-teal-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'}">Lamp</button>
             </div>
           </div>
 
           <nav class="flex-1 overflow-y-auto p-2 space-y-0.5" aria-label="Kerangka dokumen program">
             ${outlineItems.map((item, idx) => `
               <button type="button" data-target="${item.id}" onclick="window.jumpToProgramSection && window.jumpToProgramSection('${item.id}')"
-                class="program-outline-link w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${idx === 0 ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}">
+                class="program-outline-link w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${idx === 0 ? 'bg-teal-50 text-teal-700 font-bold' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}">
                 <span class="w-5 h-5 rounded-md bg-slate-100 text-slate-500 flex items-center justify-center text-[10px] shrink-0">
                   <i class="fa-solid ${item.icon}"></i>
                 </span>
@@ -810,9 +947,9 @@ function renderBab1(b1 = {}) {
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab1')" 
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors shadow-2xs cursor-pointer"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-500/20 transition-colors shadow-2xs cursor-pointer"
             title="Generate ulang Bab I secara mendalam dengan AI">
-            <i class="fa-solid fa-arrows-rotate text-indigo-500"></i>
+            <i class="fa-solid fa-arrows-rotate text-teal-500"></i>
             <span>Regenerate Bab I</span>
           </button>
         </div>
@@ -875,9 +1012,9 @@ function renderBab2(b2 = {}) {
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab2')" 
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors shadow-2xs cursor-pointer"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-500/20 transition-colors shadow-2xs cursor-pointer"
             title="Generate ulang Bab II secara mendalam dengan AI">
-            <i class="fa-solid fa-arrows-rotate text-indigo-500"></i>
+            <i class="fa-solid fa-arrows-rotate text-teal-500"></i>
             <span>Regenerate Bab II</span>
           </button>
         </div>
@@ -922,9 +1059,9 @@ function renderBab3(b3 = {}, meta = {}) {
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab3')" 
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors shadow-2xs cursor-pointer"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-500/20 transition-colors shadow-2xs cursor-pointer"
             title="Generate ulang Bab III (Kegiatan, Tim, Matriks & RAB) secara mendalam dengan AI">
-            <i class="fa-solid fa-arrows-rotate text-indigo-500"></i>
+            <i class="fa-solid fa-arrows-rotate text-teal-500"></i>
             <span>Regenerate Bab III</span>
           </button>
         </div>
@@ -1238,9 +1375,9 @@ function renderBab4(b4 = {}) {
       <div class="relative text-center mb-8">
         <div class="no-print absolute right-0 top-0">
           <button type="button" onclick="window.regenerateProgramSection && window.regenerateProgramSection('bab4_5')" 
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors shadow-2xs cursor-pointer"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-500/20 transition-colors shadow-2xs cursor-pointer"
             title="Generate ulang Bab IV (Monev) & Bab V (Penutup) secara mendalam dengan AI">
-            <i class="fa-solid fa-arrows-rotate text-indigo-500"></i>
+            <i class="fa-solid fa-arrows-rotate text-teal-500"></i>
             <span>Regenerate Bab IV & V</span>
           </button>
         </div>
@@ -1825,15 +1962,21 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
       </div>
     `;
   } else if (templateId === 'literasi') {
+    const fokusLiterasiRaw = Array.isArray(meta?.spesifik_input?.fokus)
+      ? meta.spesifik_input.fokus.join(', ')
+      : String(meta?.spesifik_input?.fokus || '');
+    const isSelasaPagi = /selasa|20\s*[-–]\s*30|membaca bersama/i.test(fokusLiterasiRaw);
     return `
-      <!-- Lampiran 2: Jurnal Membaca Pohon Geulis -->
+      <!-- Lampiran 2: Jurnal Membaca Pohon Geulis / Literasi Selasa Pagi -->
       <div class="mb-10 bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
         <div class="flex items-center justify-between mb-3">
-          <h4 class="font-bold text-base text-slate-900">LAMPIRAN 2: JURNAL MEMBACA HARIAN SISWA (POHON GEULIS LITERASI)</h4>
-          <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">Kartu Literasi 15 Menit</span>
+          <h4 class="font-bold text-base text-slate-900">${isSelasaPagi ? 'LAMPIRAN 2: JURNAL MEMBACA MURID (PEMBIASAAN LITERASI SELASA PAGI &amp; POHON GEULIS)' : 'LAMPIRAN 2: JURNAL MEMBACA HARIAN MURID (POHON GEULIS LITERASI)'}</h4>
+          <span class="text-xs bg-teal-50 text-teal-700 border border-teal-500/20 px-2 py-0.5 rounded font-medium">${isSelasaPagi ? 'Literasi Selasa Pagi 20–30 Menit' : 'Kartu Literasi Rutin'}</span>
         </div>
         <p class="text-xs text-slate-600 mb-3 text-justify">
-          Kartu kendali membaca 15 menit sebelum pelajaran dimulai dan pemanfaatan pojok baca kelas:
+          ${isSelasaPagi
+            ? 'Kartu kendali kegiatan Pembiasaan Literasi Selasa Pagi (membaca bersama 20–30 menit sebelum jam pelajaran dimulai) serta pemanfaatan pojok baca kelas:'
+            : 'Kartu kendali membaca sebelum pelajaran dimulai dan pemanfaatan pojok baca kelas:'}
         </p>
 
         <div class="overflow-x-auto bg-white rounded border border-slate-300">

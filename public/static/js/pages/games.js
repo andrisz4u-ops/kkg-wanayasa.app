@@ -346,7 +346,7 @@ function renderActiveGameContent() {
   }
   return `
     <div class="flex-1 flex flex-col items-center justify-center py-24 text-slate-300">
-      <i class="fas fa-circle-notch fa-spin text-3xl text-teal-400 mb-3"></i>
+      <i class="fas fa-circle-notch fa-spin text-3xl text-teal-500 mb-3"></i>
       <p class="text-sm font-bold tracking-wide">Memuat permainan...</p>
     </div>
   `;

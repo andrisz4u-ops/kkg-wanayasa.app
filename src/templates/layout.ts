@@ -671,8 +671,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
       <a href="#faq">FAQ</a>
     </nav>
     <div class="head-cta">
-      <a href="#verifikasi-cepat" class="btn btn-ghost btn-sm">Cek Sertifikat</a>
-        <a href="/login" onclick="window.navigate && window.navigate('login'); return false;" class="btn btn-primary btn-sm">Masuk Portal</a>
+      <a href="/login" onclick="window.navigate && window.navigate('login'); return false;" class="btn btn-primary btn-sm">Masuk Portal</a>
       <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mobileNav" aria-label="Buka menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       </button>
@@ -696,8 +695,8 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
     <div class="hero-grid">
       <div class="hero-copy">
         <span class="pill rv"><span class="dot"></span> Gratis untuk Guru SD · BSKAP 046/2025 &amp; Deep Learning</span>
-        <h1 class="rv rv-d1">Satu portal guru SD,<br />dari <span class="hl">RPP Deep Learning<svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M3 9c40-5 90-6.5 194-4" stroke="#e9a51b" stroke-width="5" stroke-linecap="round"/></svg></span> sampai sertifikat KKG.</h1>
-        <p class="lede rv rv-d2">Susun analisis CP, modul ajar Pembelajaran Mendalam, asesmen bervisual SVG SD, slide 16:9, program sekolah &amp; kaldik Excel 3-sheet, hingga sertifikat digital bertanda tangan ganda dalam satu alur kerja.</p>
+        <h1 class="rv rv-d1">Satu ruang untuk<br /><span class="hl">mengajar<svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M3 9c40-5 90-6.5 194-4" stroke="#e9a51b" stroke-width="5" stroke-linecap="round"/></svg></span> &amp; berkarya.</h1>
+        <p class="lede rv rv-d2">Dari analisis CP, RPP Deep Learning, asesmen bergambar SVG, slide 16:9, hingga program sekolah, kaldik Excel, dan sertifikat digital KKG dalam satu portal.</p>
         <div class="hero-cta rv rv-d3">
           <a class="btn btn-primary" href="/login" onclick="window.navigate && window.navigate('login'); return false;">Masuk Portal
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>

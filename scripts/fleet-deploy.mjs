@@ -8,6 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = resolve(root, 'node_modules/wrangler/bin/wrangler.js');
 
 const shouldMigrate = process.argv.includes('--migrate');
+const strictMigrate = process.argv.includes('--strict-migrate');
 
 function runNpmScript(scriptName, label) {
   console.log(`\n🔎 ${label}...`);
@@ -64,7 +65,7 @@ function runWrangler(args, cwd = root) {
   return res.status === 0;
 }
 
-// Track clusters whose remote D1 migration failed so we NEVER deploy new code over an unmigrated schema
+// Track clusters whose remote D1 migration failed (blocks Pages deploy when --strict-migrate is set)
 const failedMigrationTargets = new Set();
 
 // Optional DB migration across all (Wrangler auto-skips confirmation prompt in CI/non-interactive TTY)
@@ -74,7 +75,9 @@ if (shouldMigrate) {
   const primaryMigrated = runWrangler(['d1', 'migrations', 'apply', 'kkg-wanayasa-db', '--remote']);
   if (!primaryMigrated) {
     failedMigrationTargets.add('primary');
-    console.error('⚠️ Skipping Pages deploy for primary (kkg-wanayasa) because D1 migration failed.');
+    console.error(strictMigrate
+      ? '⚠️ Skipping Pages deploy for primary (kkg-wanayasa) because D1 migration failed (--strict-migrate).'
+      : '⚠️ Primary D1 migration reported an error; continuing Pages deploy (pass --strict-migrate to skip).');
   }
 
   for (const p of profiles) {
@@ -85,23 +88,25 @@ if (shouldMigrate) {
     ]);
     if (!ok) {
       failedMigrationTargets.add(p.slug);
-      console.error(`⚠️ Skipping Pages deploy for cluster ${p.projectName} (${p.slug}) because D1 migration failed.`);
+      console.error(strictMigrate
+        ? `⚠️ Skipping Pages deploy for cluster ${p.projectName} (${p.slug}) because D1 migration failed (--strict-migrate).`
+        : `⚠️ Cluster ${p.projectName} D1 migration reported an error; continuing Pages deploy (pass --strict-migrate to skip).`);
     }
   }
 }
 
-// 4. Deploy to all Pages projects whose migrations succeeded
+// 4. Deploy to all Pages projects
 console.log('\n🌐 [4/4] Deploying to Cloudflare Pages fleet...');
 
 // 4a. Primary (kkg-wanayasa)
-if (!failedMigrationTargets.has('primary')) {
+if (!strictMigrate || !failedMigrationTargets.has('primary')) {
   console.log('\n--> Deploying Primary: kkg-wanayasa (ruangkkg.my.id)...');
   runWrangler(['pages', 'deploy', resolve(root, 'dist'), '--project-name', 'kkg-wanayasa', '--commit-dirty=true']);
 }
 
 // 4b. Each cluster installation
 for (const p of profiles) {
-  if (failedMigrationTargets.has(p.slug)) continue;
+  if (strictMigrate && failedMigrationTargets.has(p.slug)) continue;
   console.log(`\n--> Deploying Cluster: ${p.projectName} (${p.slug})...`);
   const clusterDir = resolve(root, '.installations', p.slug);
   runWrangler(['pages', 'deploy', resolve(root, 'dist'), '--project-name', p.projectName, '--commit-dirty=true'], clusterDir);

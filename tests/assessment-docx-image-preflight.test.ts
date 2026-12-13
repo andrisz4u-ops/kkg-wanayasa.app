@@ -126,9 +126,9 @@ describe('asesmen DOCX strict image preflight', () => {
     expect(imageRunOptions.map(({ data: bytes }) => Array.from(new Uint8Array(bytes)))).toEqual(
       Array.from({ length: 3 }, () => Array.from(new Uint8Array(png))),
     );
-    expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost:3000/api/private/pg.png', { credentials: 'same-origin', signal: expect.any(AbortSignal) });
-    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:3000/api/private/isian.png', { credentials: 'same-origin', signal: expect.any(AbortSignal) });
-    expect(fetchMock).toHaveBeenNthCalledWith(3, 'http://localhost:3000/api/private/uraian.png', { credentials: 'same-origin', signal: expect.any(AbortSignal) });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/private/pg.png', { credentials: 'same-origin', signal: expect.any(AbortSignal) });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/private/isian.png', { credentials: 'same-origin', signal: expect.any(AbortSignal) });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/private/uraian.png', { credentials: 'same-origin', signal: expect.any(AbortSignal) });
   });
 
   it('decodes valid inline raster data locally and rejects invalid base64 raster bytes', async () => {

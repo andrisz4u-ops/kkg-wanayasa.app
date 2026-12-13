@@ -466,7 +466,7 @@ window.viewEvent = async function (id) {
 }
 
 window.syncKegiatanToCalendar = async function () {
-    if (!confirm('Sinkronkan semua kegiatan yang belum ada di kalender?')) return;
+    if (!await confirm('Sinkronkan semua kegiatan yang belum ada di kalender?')) return;
 
     try {
         const res = await api('/calendar/sync-kegiatan', { method: 'POST' });

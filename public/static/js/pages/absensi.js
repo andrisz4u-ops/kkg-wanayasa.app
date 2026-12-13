@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { formatDate, formatDateTime, escapeHtml, showToast, confirm } from '../utils.js';
+import { formatDate, formatDateTime, escapeHtml, showToast, confirm, promptDialog } from '../utils.js';
 import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
 import { formatAgendaWhatsApp, copyBroadcastToClipboard } from '../lib/wa-broadcast.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
@@ -1446,9 +1446,23 @@ window.copyQrDataFromBtn = function (btn) {
   const code = btn?.dataset?.qrData;
   if (!code) return;
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    navigator.clipboard.writeText(code).then(() => showToast('Kode QR disalin!', 'success')).catch(() => showToast('Gagal menyalin kode QR', 'error'));
+    navigator.clipboard.writeText(code).then(() => showToast('Kode QR disalin!', 'success')).catch(() => {
+      promptDialog({
+        title: 'Salin Kode QR',
+        message: 'Browser membatasi salin otomatis. Salin kode di bawah ini secara manual:',
+        confirmText: 'Tutup',
+        hideCancel: true,
+        fields: [{ name: 'code', label: 'Kode QR Presensi', value: code, readOnly: true }]
+      });
+    });
   } else {
-    window.prompt('Salin Kode QR:', code);
+    promptDialog({
+      title: 'Salin Kode QR',
+      message: 'Salin kode di bawah ini secara manual:',
+      confirmText: 'Tutup',
+      hideCancel: true,
+      fields: [{ name: 'code', label: 'Kode QR Presensi', value: code, readOnly: true }]
+    });
   }
 };
 

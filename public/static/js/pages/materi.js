@@ -62,18 +62,18 @@ function renderMateriCard(m) {
            </div>
            
            <button onclick="showReviewModal(${m.id}, '${escapeHtml(m.judul).replace(/'/g, "\\'")}', ${avgRating})" 
-              class="text-xs text-[var(--color-text-secondary)] hover:text-primary-600 transition-colors tooltip" title="Lihat Review">
+              class="text-xs text-[var(--color-text-secondary)] hover:text-primary-600 transition-colors tooltip" title="Lihat Review" aria-label="Lihat ulasan materi">
              <i class="far fa-comment-dots text-sm"></i>
            </button>
            
             ${isOwner ? `
             <div class="flex items-center gap-1.5 ml-1.5 border-l border-[var(--color-border-subtle)] pl-3">
               <button onclick="showEditMateri(${m.id})" 
-                 class="text-xs text-[var(--color-text-secondary)] hover:text-blue-500 transition-colors tooltip" title="Edit Materi">
+                 class="text-xs text-[var(--color-text-secondary)] hover:text-blue-500 transition-colors tooltip" title="Edit Materi" aria-label="Edit materi">
                 <i class="fas fa-edit text-sm"></i>
               </button>
               <button onclick="deleteMateri(${m.id}, '${escapeHtml(m.judul).replace(/'/g, "\\'")}')" 
-                 class="text-xs text-[var(--color-text-secondary)] hover:text-red-500 transition-colors tooltip" title="Hapus Materi">
+                 class="text-xs text-[var(--color-text-secondary)] hover:text-red-500 transition-colors tooltip" title="Hapus Materi" aria-label="Hapus materi">
                 <i class="fas fa-trash-alt text-sm"></i>
               </button>
             </div>` : ''}
@@ -197,14 +197,14 @@ window.showUploadMateri = function () {
   // Use a backdrop container for centering
   container.innerHTML = `
     <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" aria-hidden="true" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')"></div>
+      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" aria-hidden="true" type="button" aria-label="Tutup modal unggah materi" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')"></div>
       
       <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
       
       <div class="inline-block align-bottom bg-[var(--color-bg-elevated)] rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full border border-[var(--color-border-subtle)]">
         <div class="bg-[var(--color-bg-tertiary)] px-6 py-4 border-b border-[var(--color-border-subtle)] flex justify-between items-center">
           <h3 class="font-bold text-[var(--color-text-primary)] text-lg"><i class="fas fa-cloud-upload-alt text-orange-500 mr-2"></i>Upload Materi Baru</h3>
-          <button onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">
+          <button type="button" aria-label="Tutup modal unggah materi" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">
             <i class="fas fa-times"></i>
           </button>
         </div>
@@ -308,7 +308,7 @@ window.showUploadMateri = function () {
             </div>
 
             <div class="pt-4 border-t border-[var(--color-border-subtle)] flex gap-3 justify-end">
-              <button type="button" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="px-6 py-2.5 bg-[var(--color-bg-secondary)] border border-[var(--color-border-default)] text-[var(--color-text-secondary)] rounded-xl font-medium hover:bg-[var(--color-bg-tertiary)] transition-colors">Batal</button>
+              <button type="button" type="button" aria-label="Tutup modal unggah materi" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="px-6 py-2.5 bg-[var(--color-bg-secondary)] border border-[var(--color-border-default)] text-[var(--color-text-secondary)] rounded-xl font-medium hover:bg-[var(--color-bg-tertiary)] transition-colors">Batal</button>
               <button type="submit" id="submit-materi-btn" class="px-8 py-3 bg-[#111111] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
                 <i class="fas fa-check mr-2"></i>Simpan Materi
               </button>
@@ -470,7 +470,7 @@ window.showReviewModal = async function (materiId, title, avgRating) {
         <h3 class="font-bold text-[var(--color-text-primary)] flex items-center gap-2">
            <i class="fas fa-star text-yellow-400"></i> Review
         </h3>
-        <button onclick="closeReviewModal()" class="text-[var(--color-text-tertiary)] hover:text-red-500 transition-colors">
+        <button type="button" aria-label="Tutup modal ulasan" onclick="closeReviewModal()" class="text-[var(--color-text-tertiary)] hover:text-red-500 transition-colors">
            <i class="fas fa-times text-xl"></i>
         </button>
       </div>
@@ -503,7 +503,7 @@ window.showReviewModal = async function (materiId, title, avgRating) {
           </h4>
           <div class="flex justify-center gap-2 mb-4" id="rating-stars">
             ${[1, 2, 3, 4, 5].map(i => `
-              <button onclick="setUserRating(${i})" class="text-3xl hover:scale-110 transition rating-star p-1 focus:outline-none" data-star="${i}" type="button">
+              <button type="button" aria-label="Beri rating ${i} bintang" onclick="setUserRating(${i})" class="text-3xl hover:scale-110 transition rating-star p-1 focus:outline-none" data-star="${i}" type="button">
                 <i class="far fa-star text-[var(--color-text-tertiary)]"></i>
               </button>
             `).join('')}
@@ -697,14 +697,14 @@ window.showEditMateri = async function (id) {
 
     container.innerHTML = `
     <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" aria-hidden="true" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')"></div>
+      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" aria-hidden="true" type="button" aria-label="Tutup modal unggah materi" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')"></div>
       
       <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
       
       <div class="inline-block align-bottom bg-[var(--color-bg-elevated)] rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full border border-[var(--color-border-subtle)]">
         <div class="bg-[var(--color-bg-tertiary)] px-6 py-4 border-b border-[var(--color-border-subtle)] flex justify-between items-center">
           <h3 class="font-bold text-[var(--color-text-primary)] text-lg"><i class="fas fa-edit text-orange-500 mr-2"></i>Edit Materi</h3>
-          <button onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">
+          <button type="button" aria-label="Tutup modal unggah materi" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">
             <i class="fas fa-times"></i>
           </button>
         </div>
@@ -755,7 +755,7 @@ window.showEditMateri = async function (id) {
             </div>
 
             <div class="pt-4 border-t border-[var(--color-border-subtle)] flex gap-3 justify-end">
-              <button type="button" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="px-6 py-2.5 bg-[var(--color-bg-secondary)] border border-[var(--color-border-default)] text-[var(--color-text-secondary)] rounded-xl font-medium hover:bg-[var(--color-bg-tertiary)] transition-colors">Batal</button>
+              <button type="button" type="button" aria-label="Tutup modal unggah materi" onclick="document.getElementById('upload-materi-modal').classList.add('hidden')" class="px-6 py-2.5 bg-[var(--color-bg-secondary)] border border-[var(--color-border-default)] text-[var(--color-text-secondary)] rounded-xl font-medium hover:bg-[var(--color-bg-tertiary)] transition-colors">Batal</button>
               <button type="submit" id="update-materi-btn" class="px-8 py-3 bg-[#111111] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
                 <i class="fas fa-save mr-2"></i>Update Materi
               </button>
@@ -808,7 +808,7 @@ window.updateMateri = async function (e) {
 }
 
 window.deleteMateri = async function (id, title) {
-  if (!confirm(`Apakah Anda yakin ingin menghapus materi "${title}"?\nFile yang tersimpan juga akan dihapus permanen.`)) {
+  if (!await confirm(`Apakah Anda yakin ingin menghapus materi "${title}"?\nFile yang tersimpan juga akan dihapus permanen.`)) {
     return;
   }
 

@@ -8,6 +8,7 @@ export interface CertSigningEnv {
   ENCRYPTION_KEY?: string;
   QR_SIGNING_SECRET?: string;
   SECRET_KEY?: string;
+  ENVIRONMENT?: string;
 }
 
 const DEFAULT_DEV_CERT_SECRET = 'ruangkkg-cert-dev-signing-key';
@@ -114,7 +115,7 @@ export async function sha256Hex(input: string): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
-/** Resolves certificate HMAC signing secret from bindings with non-empty dev/test fallback. */
+/** Resolves certificate HMAC signing secret from bindings; fails closed in production. */
 export function resolveCertSigningSecret(env?: CertSigningEnv): string {
   const candidates = [
     env?.CERT_SIGNING_SECRET,
@@ -127,6 +128,9 @@ export function resolveCertSigningSecret(env?: CertSigningEnv): string {
       return candidate.trim();
     }
   }
+  if (env?.ENVIRONMENT === 'production') {
+    throw new Error('CERT_SIGNING_SECRET atau ENCRYPTION_KEY wajib dikonfigurasi di lingkungan produksi');
+  }
   return DEFAULT_DEV_CERT_SECRET;
 }
 
@@ -135,9 +139,10 @@ export async function signCertificatePayload(
   snapshot: Record<string, any>,
   secret: string
 ): Promise<{ snapshotJson: string; payloadSha256: string; digitalSig: string }> {
-  const effectiveSecret = typeof secret === 'string' && secret.trim().length > 0
-    ? secret.trim()
-    : DEFAULT_DEV_CERT_SECRET;
+  if (typeof secret !== 'string' || secret.trim().length === 0) {
+    throw new Error('Kunci penandatanganan sertifikat tidak boleh kosong');
+  }
+  const effectiveSecret = secret.trim();
   const snapshotJson = canonicalJson(snapshot);
   const payloadSha256 = await sha256Hex(snapshotJson);
   const digitalSig = await hmacSha256Hex(payloadSha256, effectiveSecret);

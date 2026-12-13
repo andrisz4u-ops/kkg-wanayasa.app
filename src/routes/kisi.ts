@@ -20,6 +20,7 @@ import { persistAssessmentAsset, ASSESSMENT_ASSET_OWNER_MAX_BYTES, ASSESSMENT_AS
 import { acquireAssessmentGenerationRequest, endAssessmentGenerationRequest, completeAssessmentGenerationRequest, loadAssessmentGenerationRequest, type AssessmentGenerationFence } from '../lib/assessment-generation-requests';
 import { readKisiAssessmentJson, hashKisiAssessmentSemanticInput } from '../lib/kisi-assessment-generation';
 import { requireAIAdmission } from '../lib/ai-admission';
+import { validateOutboundAiUrl, fetchNoRedirect, detectRasterImageMagic } from '../lib/url-safety';
 
 const kisi = new Hono<{ Bindings: AppBindings }>();
 
@@ -161,44 +162,10 @@ const PROXY_IMAGE_ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/web
 const PROXY_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
 
 export function isBlockedProxyHost(rawHostname: string): boolean {
-    const hostname = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+    const hostname = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
     if (!hostname) return true;
-    if (
-        hostname === 'localhost' ||
-        hostname.endsWith('.localhost') ||
-        hostname.endsWith('.local') ||
-        hostname.endsWith('.internal')
-    ) {
-        return true;
-    }
-
-    // IPv6 loopback, unspecified, link-local (fe80::/10), unique local, IPv4-mapped
-    if (hostname.includes(':')) {
-        if (
-            hostname === '::1' ||
-            hostname === '::' ||
-            /^fe[89ab][0-9a-f]:/.test(hostname) ||
-            hostname.startsWith('fc') ||
-            hostname.startsWith('fd') ||
-            hostname.startsWith('::ffff:')
-        ) {
-            return true;
-        }
-        return false;
-    }
-
-    // IPv4 private, loopback, link-local / cloud metadata, CGNAT, 0.0.0.0/8
-    const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-    if (ipv4) {
-        const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-        if (a === 0 || a === 10 || a === 127) return true;
-        if (a === 169 && b === 254) return true;
-        if (a === 192 && b === 168) return true;
-        if (a === 172 && b >= 16 && b <= 31) return true;
-        if (a === 100 && b >= 64 && b <= 127) return true;
-    }
-
-    return false;
+    const probe = validateOutboundAiUrl(`https://${hostname.includes(':') ? `[${hostname}]` : hostname}/`);
+    return !probe.ok;
 }
 
 // Endpoint proxy image untuk bypass CORS pada ekspor DOCX / Client-side rendering (misal Vultr Serverless Inference)
@@ -209,34 +176,39 @@ kisi.get('/proxy-image', requireSession, async (c) => {
     }
 
     try {
-        const parsed = new URL(targetUrl);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        let preParsed: URL;
+        try {
+            preParsed = new URL(targetUrl.trim());
+        } catch {
+            return Errors.badRequest(c, 'Format URL tidak valid');
+        }
+        if (preParsed.protocol !== 'http:' && preParsed.protocol !== 'https:') {
             return Errors.badRequest(c, 'Protokol URL tidak didukung');
         }
-
-        // Cegah SSRF ke jaringan internal / private / metadata cloud
-        if (isBlockedProxyHost(parsed.hostname)) {
-            return Errors.forbidden(c, 'Akses ke sumber daya internal dilarang');
+        const validated = validateOutboundAiUrl(targetUrl);
+        if (!validated.ok) {
+            return Errors.forbidden(c, validated.reason);
         }
+        const parsed = validated.url;
 
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 10000);
         let resp: Response;
         try {
-            resp = await fetch(parsed.toString(), {
+            resp = await fetchNoRedirect(parsed.toString(), {
                 headers: {
                     'User-Agent': 'RuangKKG/2.0 (education)',
                     'Accept': 'image/png,image/jpeg,image/webp,image/gif;q=0.9'
                 },
-                redirect: 'manual',
                 signal: controller.signal
             });
+        } catch (fetchErr: any) {
+            if (String(fetchErr?.message || '').includes('Redirect HTTP')) {
+                return Errors.forbidden(c, 'Redirect pada proxy gambar tidak diizinkan');
+            }
+            throw fetchErr;
         } finally {
             clearTimeout(timer);
-        }
-
-        if (resp.status >= 300 && resp.status < 400) {
-            return Errors.forbidden(c, 'Redirect pada proxy gambar tidak diizinkan');
         }
 
         if (!resp.ok) {
@@ -287,10 +259,17 @@ kisi.get('/proxy-image', requireSession, async (c) => {
             bodyBytes = new Uint8Array(buf);
         }
 
-        return new Response(bodyBytes, {
+        const magicType = detectRasterImageMagic(bodyBytes);
+        if (!magicType) {
+            return c.json({ success: false, error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Isi berkas bukan gambar raster yang valid' } }, 415);
+        }
+        const safeMime = magicType === 'jpg' ? 'image/jpeg' : `image/${magicType}`;
+
+        return new Response(bodyBytes as unknown as BodyInit, {
             status: 200,
             headers: {
-                'Content-Type': rawContentType,
+                'Content-Type': safeMime,
+                'Content-Security-Policy': "default-src 'none'; sandbox",
                 'X-Content-Type-Options': 'nosniff',
                 'Cache-Control': 'private, max-age=86400'
             }
@@ -2259,6 +2238,8 @@ kisi.post('/generate', requireSession, async (c) => {
         const { resolvedCP, resolvedElements, provenance, attribution, elementsAttribution } = await resolveAssessmentCurriculumProvenance(c.env.DB, mataPelajaran, jenjangKelas, capaianPembelajaran);
 
         const ai = new AIService(c.env);
+        ai.setAbortSignal(c.req.raw.signal);
+        try { ai.setExecutionContext(c.executionCtx); } catch {}
         await ai.loadProviders(c.env.DB);
 
         const preferredSlug = aiProvider ? (SLUG_MAP[aiProvider] || aiProvider) : undefined;
@@ -2417,6 +2398,8 @@ kisi.post('/generate-stream', async (c) => {
         const { resolvedCP, resolvedElements, provenance, attribution, elementsAttribution } = await resolveAssessmentCurriculumProvenance(c.env.DB, mataPelajaran, jenjangKelas, capaianPembelajaran);
 
         const ai = new AIService(c.env);
+        ai.setAbortSignal(c.req.raw.signal);
+        try { ai.setExecutionContext(c.executionCtx); } catch {}
         await ai.loadProviders(c.env.DB);
 
         const preferredSlug = aiProvider ? (SLUG_MAP[aiProvider] || aiProvider) : undefined;
@@ -2800,6 +2783,8 @@ kisi.post('/regenerate-batch', requireSession, requireAIAdmission, async (c) => 
         }
 
         const ai = new AIService(c.env);
+        ai.setAbortSignal(c.req.raw.signal);
+        try { ai.setExecutionContext(c.executionCtx); } catch {}
         await ai.loadProviders(c.env.DB);
         const preferredSlug = aiProvider ? (SLUG_MAP[aiProvider] || aiProvider) : undefined;
         const unsplash = (useGambar !== false) ? new UnsplashService(c.env) : null;

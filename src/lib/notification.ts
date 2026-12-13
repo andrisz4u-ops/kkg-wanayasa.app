@@ -40,12 +40,12 @@ export async function createBulkNotifications(
     if (userIds.length === 0) return;
 
     try {
-        const stmt = db.prepare(`
+        const sql = `
             INSERT INTO notifications (user_id, title, message, type, link)
             VALUES (?, ?, ?, ?, ?)
-        `);
+        `;
 
-        const batch = userIds.map(id => stmt.bind(id, title, message, type, link || null));
+        const batch = userIds.map(id => db.prepare(sql).bind(id, title, message, type, link || null));
         await db.batch(batch);
     } catch (error) {
         console.error('Failed to create bulk notifications:', error);

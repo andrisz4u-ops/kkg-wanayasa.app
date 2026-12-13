@@ -1098,7 +1098,7 @@ window.downloadLaporanDocx = (id) => {
 };
 
 window.deleteLaporanById = async (id) => {
-    if (!window.confirm('Hapus laporan ini secara permanen?')) return;
+    if (!await window.confirm('Hapus laporan ini secara permanen?')) return;
 
     showLoading('Menghapus laporan...');
     try {

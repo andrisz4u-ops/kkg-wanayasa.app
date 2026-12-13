@@ -12,6 +12,7 @@
  */
 
 import { getActiveTahunAjaran } from './utils.js';
+import { ensureExternalLib } from './lib/cdn-loader.js';
 import {
   ASSESSMENT_IMAGE_LIMITS,
   AssessmentImagePreflightError,
@@ -170,9 +171,9 @@ function makeAssessmentImageParagraph(image, maxW_cm = IMAGE_MAX_WIDTH_CM, maxH_
 // ============================================================
 // HELPER: border none (untuk layout table)
 // ============================================================
-const NO_BORDER = { style: window.docx.BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const NO_BORDER = { style: 'none', size: 0, color: 'FFFFFF' };
 const NO_BORDERS = { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER, insideH: NO_BORDER, insideV: NO_BORDER };
-const LINE_BORDER = { style: window.docx.BorderStyle.SINGLE, size: 6, color: '000000' };
+const LINE_BORDER = { style: 'single', size: 6, color: '000000' };
 const LINE_BORDERS = { top: LINE_BORDER, bottom: LINE_BORDER, left: LINE_BORDER, right: LINE_BORDER, insideH: LINE_BORDER, insideV: LINE_BORDER };
 
 // ============================================================
@@ -1029,6 +1030,7 @@ export function prepareAssessmentExportImages(data, { bwMode = false } = {}) {
 // FUNGSI UTAMA: generateAsesmenDocx
 // ============================================================
 export async function generateAsesmenDocx(data, formData, kopSuratUrl, options = {}) {
+  await ensureExternalLib('docx');
   if (!window.docx) throw new Error('Library docx belum dimuat. Silakan refresh halaman.');
   const allowMissingImages = Boolean(options.allowMissingImages);
   const bwMode = Boolean(options.bwMode);

@@ -28,7 +28,7 @@ export async function renderRpp() {
             </div>
             <div>
               <h1 class="rpp-title">RPP <span>MERDEKA</span></h1>
-              <p class="rpp-subtitle"><i class="fas fa-sparkles"></i> DEEP LEARNING ARCHITECT A4EDU</p>
+              <p class="rpp-subtitle"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> DEEP LEARNING ARCHITECT A4EDU</p>
             </div>
           </div>
           <button type="button" id="btn-rpp-archive" class="px-5 py-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-500/30 text-xs font-bold transition-all flex items-center gap-2 shadow-sm mt-3 sm:mt-0 cursor-pointer">
@@ -959,16 +959,16 @@ function formatText(text) {
 
   return safeText.split('\n').filter(l => l.trim()).map(line => {
     let t = line.trim();
-    // Handle **bold** markers
+    // Handle **bold** markers safely (escape every segment first)
     const parts = t.split('**');
-    let html = parts.map((p, i) => i % 2 === 1 ? `<strong>${p}</strong>` : p).join('');
+    let html = parts.map((p, i) => i % 2 === 1 ? `<strong>${escapeHtml(p)}</strong>` : escapeHtml(p)).join('');
 
     if (t.startsWith('-')) {
       html = html.replace(/^-+\s*/, '').trim();
       return `<p style="margin: 0 0 4px 25px; text-indent:-15px; text-align:justify;">&#8226; &nbsp; ${html}</p>`;
     } else if (/^\d+\./.test(t)) {
       const match = t.match(/^(\d+\.)\s*/);
-      const prefix = match ? match[1] : '';
+      const prefix = match ? escapeHtml(match[1]) : '';
       html = html.replace(/^\d+\.\s*/, '').trim();
       return `<p style="margin: 0 0 4px 25px; text-indent:-15px; text-align:justify;">${prefix} &nbsp; ${html}</p>`;
     }
@@ -991,9 +991,10 @@ function renderResult(data, formData) {
 
   // Kop Sekolah Resmi (Dinamis per Sekolah)
   const origin = window.location.origin;
-  const kopSuratUrl = state.user?.kop_surat_url || `${origin}/static/kop_surat.png`;
+  const rawKopUrl = state.user?.kop_surat_url || `${origin}/static/kop_surat.png`;
+  const kopSuratUrl = /^(https?:\/\/|\/(?!\/))/i.test(String(rawKopUrl)) ? rawKopUrl : `${origin}/static/kop_surat.png`;
   h += `<div style="text-align:center; margin-bottom: 20px;">
-          <img src="${kopSuratUrl}" style="width:100%; height:auto; object-fit:contain;" alt="Kop Surat" crossorigin="anonymous">
+          <img src="${escapeHtml(kopSuratUrl)}" style="width:100%; height:auto; object-fit:contain;" alt="Kop Surat" crossorigin="anonymous">
         </div>`;
 
   // Judul RPP
@@ -1004,13 +1005,13 @@ function renderResult(data, formData) {
 
   // Identity Table
   h += `<table class="main-table">
-      <tr><td style="width:30%"><b>Satuan Pendidikan</b></td><td>: ${formData.namaSekolah || '-'}</td></tr>
-      <tr><td><b>Nama Guru</b></td><td>: ${formData.namaGuru || '-'}</td></tr>
-      <tr><td><b>Mata Pelajaran</b></td><td>: ${formData.mataPelajaran || '-'}</td></tr>
-      <tr><td><b>Topik / Materi</b></td><td>: ${formData.topik || '-'}</td></tr>
-      <tr><td><b>Kelas / Semester</b></td><td>: ${formData.jenjangKelas || '-'} / ${formData.semester || '-'}</td></tr>
-      <tr><td><b>Alokasi Waktu</b></td><td>: ${formData.alokasiWaktu || '-'}</td></tr>
-      <tr><td><b>Model Pembelajaran</b></td><td>: ${formData.strategi || '-'}</td></tr>
+      <tr><td style="width:30%"><b>Satuan Pendidikan</b></td><td>: ${escapeHtml(formData.namaSekolah || '-')}</td></tr>
+      <tr><td><b>Nama Guru</b></td><td>: ${escapeHtml(formData.namaGuru || '-')}</td></tr>
+      <tr><td><b>Mata Pelajaran</b></td><td>: ${escapeHtml(formData.mataPelajaran || '-')}</td></tr>
+      <tr><td><b>Topik / Materi</b></td><td>: ${escapeHtml(formData.topik || '-')}</td></tr>
+      <tr><td><b>Kelas / Semester</b></td><td>: ${escapeHtml(formData.jenjangKelas || '-')} / ${escapeHtml(formData.semester || '-')}</td></tr>
+      <tr><td><b>Alokasi Waktu</b></td><td>: ${escapeHtml(formData.alokasiWaktu || '-')}</td></tr>
+      <tr><td><b>Model Pembelajaran</b></td><td>: ${escapeHtml(formData.strategi || '-')}</td></tr>
     </table>`;
 
   // A. Identifikasi
@@ -1056,14 +1057,14 @@ function renderResult(data, formData) {
 
   const pertemuan = data.pertemuan || [];
   pertemuan.forEach((p, pIdx) => {
-    h += `<h4 style="text-decoration:underline; margin-top:16px">PERTEMUAN ${p.nomor}</h4>`;
+    h += `<h4 style="text-decoration:underline; margin-top:16px">PERTEMUAN ${escapeHtml(String(p.nomor ?? (pIdx + 1)))}</h4>`;
 
     // Tujuan Pertemuan
     const tp = p.tujuan_pertemuan || p.tujuan || [];
     if (tp.length > 0) {
       h += `<div style="margin-bottom:8px"><b>Tujuan Pembelajaran:</b></div>`;
       h += `<ol style="margin:0 0 10px 20px">`;
-      tp.forEach(t => { h += `<li style="text-align:justify">${t}</li>`; });
+      tp.forEach(t => { h += `<li style="text-align:justify">${escapeHtml(t)}</li>`; });
       h += `</ol>`;
     }
 
@@ -1090,7 +1091,7 @@ function renderResult(data, formData) {
         h += `<tr>
                   <td style="background:${ph.color}; font-weight:bold">${ph.label}</td>
                   <td>${formatText(content.isi)}</td>
-                  <td style="text-align:center; font-weight:bold">${content.waktu || '-'}</td>
+                  <td style="text-align:center; font-weight:bold">${escapeHtml(content.waktu || '-')}</td>
                 </tr>`;
       }
     });
@@ -1100,13 +1101,13 @@ function renderResult(data, formData) {
     if (p.lkpd) {
       h += `<br clear="all" style="mso-special-character:line-break; page-break-before:always" />`;
       h += `<div style="margin-top:10px;">`;
-      h += `<h4 style="text-decoration:underline; text-align:center; text-transform:uppercase; margin-bottom:20px;">LEMBAR KERJA MURID (LKM) - PERTEMUAN ${p.nomor}</h4>`;
+      h += `<h4 style="text-decoration:underline; text-align:center; text-transform:uppercase; margin-bottom:20px;">LEMBAR KERJA MURID (LKM) - PERTEMUAN ${escapeHtml(String(p.nomor ?? (pIdx + 1)))}</h4>`;
       h += `<table class="main-table" style="margin-bottom:15px;">
               <tr>
                 <td style="width:20%; font-weight:bold;">Nama Murid/Kelompok</td>
                 <td style="width:30%;">: ................................</td>
                 <td style="width:20%; font-weight:bold;">Kelas/Semester</td>
-                <td style="width:30%;">: ${formData.jenjangKelas || '-'} / ${formData.semester || '-'}</td>
+                <td style="width:30%;">: ${escapeHtml(formData.jenjangKelas || '-')} / ${escapeHtml(formData.semester || '-')}</td>
               </tr>
             </table>`;
 
@@ -1127,9 +1128,9 @@ function renderResult(data, formData) {
             </div>`;
       h += `<div style="padding-left:15px; margin-bottom:15px; background-color:#f8f9fa; border:1px solid #ccc; padding:10px;">`;
       h += formatText(p.lkpd.masalah);
-      if (p.lkpd.gambar?.dataUri) {
+      if (p.lkpd.gambar?.dataUri && /^data:image\/(svg\+xml|png|jpeg|webp);/i.test(String(p.lkpd.gambar.dataUri))) {
         h += `<div style="margin-top:12px; text-align:center; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px;">
-                <img src="${p.lkpd.gambar.dataUri}" alt="${escapeHtml(p.lkpd.gambar.title || 'Diagram Stimulus LKM')}" style="max-width:380px; width:100%; height:auto; display:inline-block;" />
+                <img src="${escapeHtml(p.lkpd.gambar.dataUri)}" alt="${escapeHtml(p.lkpd.gambar.title || 'Diagram Stimulus LKM')}" style="max-width:380px; width:100%; height:auto; display:inline-block;" />
                 ${p.lkpd.gambar.title ? `<div style="font-size:10pt; font-style:italic; color:#475569; margin-top:4px;">Gambar Stimulus: ${escapeHtml(p.lkpd.gambar.title)}</div>` : ''}
               </div>`;
       }
@@ -1171,15 +1172,15 @@ function renderResult(data, formData) {
           <p>Mengetahui,</p>
           <p>Kepala Sekolah</p>
           <br><br><br><br>
-          <p style="text-decoration:underline; font-weight:bold">${formData.namaKepalaSekolah || '..............................'}</p>
-          <p>NIP. ${formData.nipKepalaSekolah || '..............................'}</p>
+          <p style="text-decoration:underline; font-weight:bold">${escapeHtml(formData.namaKepalaSekolah || '..............................')}</p>
+          <p>NIP. ${escapeHtml(formData.nipKepalaSekolah || '..............................')}</p>
         </td>
         <td style="width:50%; text-align:center; vertical-align:bottom;">
           <p>&nbsp;</p>
           <p>Guru Pengampu</p>
           <br><br><br><br>
-          <p style="text-decoration:underline; font-weight:bold">${formData.namaGuru || '..............................'}</p>
-          <p>NIP. ${formData.nipGuru || '..............................'}</p>
+          <p style="text-decoration:underline; font-weight:bold">${escapeHtml(formData.namaGuru || '..............................')}</p>
+          <p>NIP. ${escapeHtml(formData.nipGuru || '..............................')}</p>
         </td>
       </tr>
     </table>`;
@@ -1204,7 +1205,7 @@ function renderLampiran(attachments) {
   if (attachments.kognitif) {
     h += `<div style="margin-bottom:32px;">
       <h4 style="background:#f1f5f9; padding:8px; border-left:4px solid #3b82f6; margin-bottom:12px; font-weight:bold;">1. RUBRIK PENILAIAN KOGNITIF (Pengetahuan)</h4>
-      <p style="margin-bottom:12px; font-style:italic;">${attachments.kognitif.deskripsi || ''}</p>
+      <p style="margin-bottom:12px; font-style:italic;">${escapeHtml(attachments.kognitif.deskripsi || '')}</p>
       <table class="main-table">
         <thead>
           <tr style="background:#e2e8f0;">
@@ -1218,11 +1219,11 @@ function renderLampiran(attachments) {
         <tbody>`;
     (attachments.kognitif.tabel || []).forEach(row => {
       h += `<tr>
-        <td style="font-weight:bold;">${row.kriteria || '-'}</td>
-        <td>${row.skor_4 || '-'}</td>
-        <td>${row.skor_3 || '-'}</td>
-        <td>${row.skor_2 || '-'}</td>
-        <td>${row.skor_1 || '-'}</td>
+        <td style="font-weight:bold;">${escapeHtml(row.kriteria || '-')}</td>
+        <td>${escapeHtml(row.skor_4 || '-')}</td>
+        <td>${escapeHtml(row.skor_3 || '-')}</td>
+        <td>${escapeHtml(row.skor_2 || '-')}</td>
+        <td>${escapeHtml(row.skor_1 || '-')}</td>
       </tr>`;
     });
     h += `</tbody></table></div>`;
@@ -1232,7 +1233,7 @@ function renderLampiran(attachments) {
   if (attachments.keterampilan) {
     h += `<div style="margin-bottom:32px;">
       <h4 style="background:#f1f5f9; padding:8px; border-left:4px solid #10b981; margin-bottom:12px; font-weight:bold;">2. RUBRIK PENILAIAN KETERAMPILAN (Praktik/Kinerja)</h4>
-      <p style="margin-bottom:12px; font-style:italic;">${attachments.keterampilan.deskripsi || ''}</p>
+      <p style="margin-bottom:12px; font-style:italic;">${escapeHtml(attachments.keterampilan.deskripsi || '')}</p>
       <table class="main-table">
         <thead>
           <tr style="background:#e2e8f0;">
@@ -1246,11 +1247,11 @@ function renderLampiran(attachments) {
         <tbody>`;
     (attachments.keterampilan.tabel || []).forEach(row => {
       h += `<tr>
-        <td style="font-weight:bold;">${row.aspek || '-'}</td>
-        <td>${row.skor_4 || '-'}</td>
-        <td>${row.skor_3 || '-'}</td>
-        <td>${row.skor_2 || '-'}</td>
-        <td>${row.skor_1 || '-'}</td>
+        <td style="font-weight:bold;">${escapeHtml(row.aspek || '-')}</td>
+        <td>${escapeHtml(row.skor_4 || '-')}</td>
+        <td>${escapeHtml(row.skor_3 || '-')}</td>
+        <td>${escapeHtml(row.skor_2 || '-')}</td>
+        <td>${escapeHtml(row.skor_1 || '-')}</td>
       </tr>`;
     });
     h += `</tbody></table></div>`;
@@ -1260,8 +1261,8 @@ function renderLampiran(attachments) {
   if (attachments.sikap) {
     h += `<div style="margin-bottom:20px;">
       <h4 style="background:#f1f5f9; padding:8px; border-left:4px solid #f59e0b; margin-bottom:12px; font-weight:bold;">3. JURNAL PENILAIAN SIKAP (Profil Lulusan 8 Dimensi - SK BSKAP No. 058/H/KR/2025)</h4>
-      <p style="margin-bottom:8px; font-style:italic;">${attachments.sikap.deskripsi || ''}</p>
-      <p style="margin-bottom:12px;"><strong>Catatan Guru:</strong> ${attachments.sikap.catatan || '-'}</p>
+      <p style="margin-bottom:8px; font-style:italic;">${escapeHtml(attachments.sikap.deskripsi || '')}</p>
+      <p style="margin-bottom:12px;"><strong>Catatan Guru:</strong> ${escapeHtml(attachments.sikap.catatan || '-')}</p>
       <table class="main-table">
         <thead>
           <tr style="background:#e2e8f0;">
@@ -1276,7 +1277,7 @@ function renderLampiran(attachments) {
     (attachments.sikap.indikator || []).forEach((item, idx) => {
       h += `<tr>
         <td style="text-align:center;">${idx + 1}</td>
-        <td style="font-weight:bold;">${item}</td>
+        <td style="font-weight:bold;">${escapeHtml(item)}</td>
         <td>.....................................................................</td>
         <td></td>
         <td></td>

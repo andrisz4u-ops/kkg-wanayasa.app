@@ -323,7 +323,7 @@ window.handlePengumumanSubmit = async function (e, id) {
 }
 
 window.deletePengumuman = async function (id) {
-  if (!confirm('Apakah Anda yakin ingin menghapus pengumuman ini?')) return;
+  if (!await confirm('Apakah Anda yakin ingin menghapus pengumuman ini?')) return;
 
   try {
     await api(`/pengumuman/${id}`, { method: 'DELETE' });

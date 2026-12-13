@@ -701,6 +701,9 @@ export async function runAssessmentQualityGate(
                 verifierScores.push(Math.min(100, Math.max(0, auditResult.summary.overall_quality_score)));
             }
         } catch (auditErr: any) {
+            if (auditErr?.name === 'AbortError' || (options as any)?.signal?.aborted) {
+                throw auditErr;
+            }
             console.warn('[QualityGate] AI Verifier call failed or timed out, gracefully using Heuristics Tier:', auditErr.message);
             // Graceful degradation: tetap lolos dengan hasil Tier 1 untuk chunk ini
         }
@@ -736,7 +739,7 @@ export async function runAssessmentQualityGate(
         if (!opsi || typeof opsi !== 'object') return { ok: false, reason: 'missing_options' };
         const values = optionKeys.map(key => String(opsi[key] ?? '').trim());
         if (values.some(value => !value)) return { ok: false, reason: 'empty_option' };
-        if (new Set(values.map(value => value.toLowerCase())).size < 2) return { ok: false, reason: 'duplicate_options' };
+        if (new Set(values.map(value => value.toLowerCase().replace(/\s+/g, ' '))).size < values.length) return { ok: false, reason: 'duplicate_options' };
         const kunci = String(item.kunci || '').trim().toUpperCase();
         if (!optionKeys.includes(kunci) || !String(opsi[kunci] ?? '').trim()) return { ok: false, reason: 'missing_key' };
         return { ok: true };

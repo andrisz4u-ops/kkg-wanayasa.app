@@ -3,7 +3,10 @@
  * Menggunakan library docx.js (window.docx) yang dimuat via CDN di layout.ts
  */
 
+import { ensureExternalLib } from './lib/cdn-loader.js';
+
 export async function generateTtsDocx(data, formData, kopSuratUrl) {
+  await ensureExternalLib('docx');
   if (!window.docx) {
     throw new Error('Library docx.js belum dimuat. Pastikan koneksi internet aktif.');
   }

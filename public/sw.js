@@ -11,7 +11,7 @@
 
 // Cache version - UPDATE THIS when deploying new versions
 // Using timestamp ensures cache is always fresh after redeploy
-const CACHE_VERSION = '2026-10-07-pwa-v2';
+const CACHE_VERSION = '2026-12-13-pwa-v3';
 const CACHE_NAME = `kkg-portal-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline.html';
 
@@ -39,6 +39,8 @@ const CACHE_FIRST_PATTERNS = [
     /\.(?:woff|woff2|ttf|otf|eot)$/,
     /fonts\.googleapis\.com/,
     /fonts\.gstatic\.com/,
+    /cdn\.jsdelivr\.net/,
+    /cdnjs\.cloudflare\.com/,
 ];
 
 // Network-first resources (JS, CSS, API calls, dynamic content)
@@ -47,9 +49,7 @@ const NETWORK_FIRST_PATTERNS = [
     /\/api\//,
     /\/static\/js\//,       // All JS files - always check for updates
     /\/static\/style\.css/, // CSS - always check for updates
-    /cdn\.tailwindcss\.com/,
-    /cdn\.jsdelivr\.net/,
-    /cdnjs\.cloudflare\.com/,
+    /\/static\/landing-redesign\.css/,
 ];
 
 // Stale-while-revalidate resources (HTML pages)
@@ -205,18 +205,30 @@ async function cacheFirst(request) {
  * For JS, CSS, API calls, and dynamic content
  * Always tries the network first, falls back to cache only if offline
  */
+function normalizeStaticCacheKey(request) {
+    try {
+        const u = new URL(request.url);
+        if (u.origin === self.location.origin && u.pathname.startsWith('/static/') && u.searchParams.has('v')) {
+            u.searchParams.delete('v');
+            return new Request(u.toString(), { method: 'GET' });
+        }
+    } catch {}
+    return request;
+}
+
 async function networkFirst(request) {
+    const cacheKey = normalizeStaticCacheKey(request);
     try {
         const response = await fetch(request);
         if (response.ok) {
             const cache = await caches.open(CACHE_NAME);
-            cache.put(request, response.clone());
+            cache.put(cacheKey, response.clone());
         }
         return response;
     } catch (error) {
         console.log('[SW] Network failed, trying cache for:', request.url);
 
-        const cached = await caches.match(request);
+        const cached = await caches.match(cacheKey) || await caches.match(request);
         if (cached) {
             return cached;
         }

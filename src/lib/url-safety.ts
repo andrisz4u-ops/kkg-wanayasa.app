@@ -165,3 +165,114 @@ export async function fetchNoRedirect(url: string, init: RequestInit = {}): Prom
   }
   return res;
 }
+
+export type RasterImageType = 'png' | 'jpg' | 'gif' | 'webp';
+
+/**
+ * Inspect actual binary magic bytes to verify a buffer is a real raster image.
+ */
+export function detectRasterImageMagic(bytes: Uint8Array): RasterImageType | null {
+  if (!bytes || bytes.byteLength < 12) return null;
+  if (
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'jpg';
+  }
+  if (
+    bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61
+  ) {
+    return 'gif';
+  }
+  if (
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
+/**
+ * Safely fetches a remote raster image with strict SSRF validation, no redirects,
+ * timeout, streaming byte cap, and binary magic-byte verification.
+ */
+export async function fetchSafeRasterImage(
+  rawUrl: string,
+  options: { maxBytes?: number; timeoutMs?: number; allowedTypes?: RasterImageType[] } = {}
+): Promise<{ bytes: Uint8Array; imageType: RasterImageType; contentType: string } | null> {
+  const maxBytes = options.maxBytes ?? 2 * 1024 * 1024;
+  const timeoutMs = options.timeoutMs ?? 4000;
+  const allowed = new Set<RasterImageType>(options.allowedTypes ?? ['png', 'jpg']);
+
+  const validated = validateOutboundAiUrl(rawUrl);
+  if (!validated.ok) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let resp: Response;
+  try {
+    resp = await fetchNoRedirect(validated.url.toString(), {
+      signal: controller.signal,
+      headers: { Accept: 'image/png,image/jpeg,image/webp,image/gif;q=0.9' },
+    });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!resp.ok) {
+    try { await resp.body?.cancel(); } catch {}
+    return null;
+  }
+
+  const declared = Number(resp.headers.get('content-length') || '0');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    try { await resp.body?.cancel(); } catch {}
+    return null;
+  }
+
+  let bytes: Uint8Array;
+  if (resp.body && typeof resp.body.getReader === 'function') {
+    const reader = resp.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    const buf = await resp.arrayBuffer();
+    if (buf.byteLength > maxBytes) return null;
+    bytes = new Uint8Array(buf);
+  }
+
+  if (bytes.byteLength < 100) return null;
+  const detected = detectRasterImageMagic(bytes);
+  if (!detected || !allowed.has(detected)) return null;
+
+  const contentType = detected === 'jpg' ? 'image/jpeg' : `image/${detected}`;
+  return { bytes, imageType: detected, contentType };
+}

@@ -19,14 +19,24 @@ export function isPurwakarta(kabupaten?: string | null): boolean {
 }
 
 export async function getOrganizationSettings(db: D1Database, baseTenant?: any): Promise<Record<string, string>> {
-    let tenant: any = baseTenant || DEFAULT_TENANT;
-    if (!baseTenant) {
-        try {
-            tenant = await db.prepare('SELECT * FROM tenants WHERE id = ?').bind(DEFAULT_TENANT_ID).first() || tenant;
-        } catch (error) {
-            if (!isMissingOrganizationTable(error, 'tenants')) throw error;
-        }
-    }
+    const tenantPromise = baseTenant
+        ? Promise.resolve(baseTenant)
+        : db.prepare('SELECT * FROM tenants WHERE id = ?').bind(DEFAULT_TENANT_ID).first()
+            .then(row => row || DEFAULT_TENANT)
+            .catch(error => {
+                if (!isMissingOrganizationTable(error, 'tenants')) throw error;
+                return DEFAULT_TENANT;
+            });
+
+    const settingsPromise = db.prepare(`SELECT key, value FROM settings WHERE key IN (${PUBLIC_ORGANIZATION_KEYS.map(() => '?').join(',')})`)
+        .bind(...PUBLIC_ORGANIZATION_KEYS).all<{ key: string; value: string }>()
+        .then(rows => rows.results || [])
+        .catch(error => {
+            if (!isMissingOrganizationTable(error, 'settings')) throw error;
+            return [] as Array<{ key: string; value: string }>;
+        });
+
+    const [tenant, results] = await Promise.all([tenantPromise, settingsPromise]);
     const defaults: Record<string, string> = {
         nama_kkg: tenant.nama || 'KKG', nama_organisasi: tenant.nama || 'KKG',
         jenjang: tenant.jenjang || 'SD', kecamatan: tenant.kecamatan || '',
@@ -36,16 +46,6 @@ export async function getOrganizationSettings(db: D1Database, baseTenant?: any):
         kop_surat_url: tenant.kop_surat_url || '', app_name: 'RuangKKG', app_url: '',
         region_profile: isPurwakarta(tenant.kabupaten) ? 'purwakarta' : 'custom',
     };
-    let results: Array<{ key: string; value: string }> = [];
-    try {
-        const rows = await db.prepare(`SELECT key, value FROM settings WHERE key IN (${PUBLIC_ORGANIZATION_KEYS.map(() => '?').join(',')})`)
-            .bind(...PUBLIC_ORGANIZATION_KEYS).all<{ key: string; value: string }>();
-        results = rows.results || [];
-    } catch (error) {
-        // Missing schema may use neutral defaults. An unavailable database must
-        // surface as a service error, never silently impersonate another gugus.
-        if (!isMissingOrganizationTable(error, 'settings')) throw error;
-    }
     for (const row of results) defaults[row.key] = row.value;
     if (!results.some(row => row.key === 'region_profile') || !defaults.region_profile) {
         defaults.region_profile = isPurwakarta(defaults.kabupaten) ? 'purwakarta' : 'custom';

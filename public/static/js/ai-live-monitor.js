@@ -3,6 +3,20 @@ import { showToast } from './utils.js';
 import { state } from './state.js';
 
 let activeMonitor;
+const ACTIVE_JOB_STORAGE_KEY = 'kkg_active_ai_job';
+const readCsrfCookie = () => {
+  try {
+    const match = (document.cookie || '').match(/(?:^|;\s*)csrf_token=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  } catch {
+    return '';
+  }
+};
+const postCancelActiveJob = () => {
+  const csrf = readCsrfCookie();
+  const headers = csrf ? { 'X-CSRF-Token': csrf } : {};
+  return fetch('/api/ai-jobs/cancel-active', { method: 'POST', credentials: 'include', headers }).catch(() => {});
+};
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 export const isAiJobRunning = () => activeMonitor?.state === 'running';
 export const hasActiveAiJob = () => ['running', 'completed', 'partial'].includes(activeMonitor?.state);
@@ -19,6 +33,7 @@ export function openAiLiveMonitor({ title = 'Menyusun perangkat ajar', subtitle 
   const originPage = document.querySelector('#main-content')?.dataset.featurePage;
   const ownerId = state.user?.id;
   const jobId = crypto.randomUUID();
+  try { sessionStorage.setItem(ACTIVE_JOB_STORAGE_KEY, JSON.stringify({ jobId, page: originPage || '', startedAt: Date.now() })); } catch {}
   const stages = (steps.length ? steps : [{ id: 1, label: 'Menyusun draf' }, { id: 2, label: 'Menyiapkan hasil' }]).map((stage, index) => ({ ...stage, id: stage.id ?? index + 1 }));
   const overlay = document.createElement('div');
   overlay.id = 'ai-live-monitor-modal';
@@ -184,13 +199,15 @@ export function openAiLiveMonitor({ title = 'Menyusun perangkat ajar', subtitle 
       controller.abort(new DOMException('Proses dibatalkan oleh pengguna.', 'AbortError'));
       finish('cancelled', 'Permintaan pembatalan dikirim');
       find('#monitor-message').textContent = 'Hasil yang belum lengkap tidak dinyatakan selesai.';
-      fetch('/api/ai-jobs/cancel-active', { method: 'POST', credentials: 'include' }).catch(() => {});
+      try { sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY); } catch {}
+      postCancelActiveJob();
       onCancel?.();
     },
     close() {
       if (disposed) return;
       if (monitor.state === 'running') monitor.cancel();
-      else if (monitor.state === 'failed') fetch('/api/ai-jobs/cancel-active', { method: 'POST', credentials: 'include' }).catch(() => {});
+      else if (monitor.state === 'failed') postCancelActiveJob();
+      try { sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY); } catch {}
       stopTimer(); disposed = true; statusObserver.disconnect(); closeUiDialog(overlay); overlay.remove(); restore?.remove();
       if (activeMonitor === monitor) activeMonitor = null;
     },

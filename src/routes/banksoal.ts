@@ -4,7 +4,7 @@
  */
 
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors } from '../lib/response';
 import { BANK_SOAL_ACCESS_PREDICATE, BANK_SOAL_PUBLIC_PREDICATE, ensureBankSoalModerationSchema } from '../lib/bank-soal-policy';
 import { AssessmentPackageWriteError, canonicalContent, copyAccessibleAssessmentPackage, createOwnedAssessmentPackage, findAssetIds, legacyImageSource, normalizeAssetUrls, preparePackageContent, saveOwnedAssessmentPackage, type LegacyImageSource } from '../lib/assessment-packages';
@@ -245,7 +245,7 @@ banksoal.get('/moderation/queue', async (c) => {
     const token = getCookie(c.req.header('Cookie') || '', 'session') || c.req.header('Authorization')?.replace(/^Bearer /, '');
     const user: any = await getCurrentUser(c.env.DB, token);
     if (!user) return Errors.unauthorized(c);
-    if (user.role !== 'admin') return Errors.forbidden(c, 'Akses moderator admin diperlukan');
+    if (!isAdminRole(user)) return Errors.forbidden(c, 'Akses moderator admin diperlukan');
     await ensureBankSoalTables(c.env.DB);
     const page = Math.max(1, parseInt(c.req.query('page') || '1'));
     const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '20')));
@@ -262,7 +262,7 @@ banksoal.post('/moderation/:id/:action', async (c) => {
     const token = getCookie(c.req.header('Cookie') || '', 'session') || c.req.header('Authorization')?.replace(/^Bearer /, '');
     const user: any = await getCurrentUser(c.env.DB, token);
     if (!user) return Errors.unauthorized(c);
-    if (user.role !== 'admin') return Errors.forbidden(c, 'Akses moderator admin diperlukan');
+    if (!isAdminRole(user)) return Errors.forbidden(c, 'Akses moderator admin diperlukan');
     await ensureBankSoalTables(c.env.DB);
     const { id, action } = c.req.param();
     if (action !== 'approve' && action !== 'hide') return Errors.validation(c, 'Aksi moderasi tidak valid');
@@ -658,7 +658,7 @@ banksoal.delete('/:id', async (c) => {
         if (!row) return Errors.notFound(c, 'Soal tidak ditemukan');
 
         // Only owner or admin can delete
-        if ((row as any).user_id !== user.id && user.role !== 'admin') {
+        if ((row as any).user_id !== user.id && !isAdminRole(user)) {
             return Errors.forbidden(c, 'Anda hanya bisa menghapus soal milik sendiri');
         }
 

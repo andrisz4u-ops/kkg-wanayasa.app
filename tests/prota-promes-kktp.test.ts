@@ -203,7 +203,7 @@ describe('4-in-1 Engine DOCX Generators (Prota, Promes, KKTP)', () => {
         ...sampleInput,
         metadata: {
           ...sampleInput.metadata,
-          kop_surat_url: 'http://localhost/static/kop_surat.png'
+          kop_surat_url: 'https://cdn.ruangkkg.id/static/kop_surat.png'
         }
       };
 

@@ -94,7 +94,7 @@ export function renderLogin() {
       <div class="max-w-md w-full relative z-10 animate-slide-up">
         <div class="text-center mb-10">
           <div class="inline-flex items-center justify-center w-20 h-20 bg-white border border-[var(--color-border-subtle)] rounded-3xl mb-6 shadow-sm mx-auto">
-            <i class="fas fa-graduation-cap text-3xl text-[#111111]"></i>
+            <i class="fas fa-graduation-cap text-3xl text-[var(--color-primary)]" aria-hidden="true"></i>
           </div>
           <h1 id="kkg-name" class="font-display text-4xl font-semibold text-[var(--color-text-primary)] tracking-tighter mb-2">RuangKKG Digital</h1>
           <p id="kkg-address-subtitle" class="text-[var(--color-text-secondary)] font-medium text-xs">Portal Guru SD dan KKG</p>
@@ -103,20 +103,26 @@ export function renderLogin() {
         <div class="bg-white rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] p-8 md:p-10 border border-[var(--color-border-subtle)] relative overflow-hidden group">
           <div class="absolute top-0 right-0 w-32 h-32 bg-[#f8f9fa] rounded-bl-full pointer-events-none opacity-50 group-hover:scale-110 transition-transform duration-700"></div>
           
-          <div class="flex p-1.5 mb-8 bg-[#f8f9fa] rounded-2xl border border-[var(--color-border-subtle)] relative z-10">
+          <div class="flex p-1.5 mb-8 bg-[#f8f9fa] rounded-2xl border border-[var(--color-border-subtle)] relative z-10" role="tablist" aria-label="Pilih mode masuk atau daftar">
             <button 
+              type="button"
+              role="tab"
+              aria-selected="true"
               id="tab-login" 
               onclick="switchAuthTab('login')"
-              class="flex-1 py-3 rounded-xl font-semibold text-xs tracking-wide uppercase transition-all duration-300 text-[#111111] bg-white shadow-sm border border-[var(--color-border-subtle)]"
+              class="flex-1 py-3 rounded-xl font-semibold text-xs tracking-wide uppercase transition-all duration-200 text-[var(--color-primary)] bg-white shadow-sm border border-[var(--color-border-subtle)]"
             >
-              <i class="fas fa-sign-in-alt flex items-center justify-center mx-auto mb-1 text-[16px] pt-1"></i> Masuk
+              <i class="fas fa-sign-in-alt flex items-center justify-center mx-auto mb-1 text-[16px] pt-1" aria-hidden="true"></i> Masuk
             </button>
             <button 
+              type="button"
+              role="tab"
+              aria-selected="false"
               id="tab-register" 
               onclick="switchAuthTab('register')"
-              class="flex-1 py-3 rounded-xl font-semibold text-xs tracking-wide uppercase transition-all duration-300 text-[var(--color-text-tertiary)] hover:text-[#111111] hover:bg-white/50 border border-transparent hover:border-[var(--color-border-subtle)]"
+              class="flex-1 py-3 rounded-xl font-semibold text-xs tracking-wide uppercase transition-all duration-200 text-[var(--color-text-tertiary)] hover:text-[var(--color-primary)] hover:bg-white/50 border border-transparent"
             >
-              <i class="fas fa-user-plus flex items-center justify-center mx-auto mb-1 text-[16px] pt-1"></i> Daftar
+              <i class="fas fa-user-plus flex items-center justify-center mx-auto mb-1 text-[16px] pt-1" aria-hidden="true"></i> Daftar
             </button>
           </div>
 
@@ -124,48 +130,59 @@ export function renderLogin() {
             <div>
               <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-2 ml-1">Email</label>
               <div class="relative group/input">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[#111111] transition-colors pointer-events-none">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[var(--color-primary)] transition-colors pointer-events-none">
                   <i class="fas fa-envelope"></i>
                 </span>
                 <input 
                   type="email" 
                   name="email" 
                   placeholder="nama@email.com"
-                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
+                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
                   required
                 />
               </div>
             </div>
 
             <div>
-              <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-2 ml-1">Password</label>
+              <label for="login-password" class="block text-[var(--color-text-secondary)] text-sm font-medium mb-2 ml-1">Password</label>
               <div class="relative group/input">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[#111111] transition-colors pointer-events-none">
-                  <i class="fas fa-lock"></i>
+                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[var(--color-primary)] transition-colors pointer-events-none">
+                  <i class="fas fa-lock" aria-hidden="true"></i>
                 </span>
                 <input 
+                  id="login-password"
                   type="password" 
                   name="password" 
+                  autocomplete="current-password"
                   placeholder="Masukkan password"
-                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
+                  class="input-field pl-11 pr-12 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
                   required
                 />
+                <button
+                  type="button"
+                  onclick="window.toggleAuthPasswordVisibility('login-password', this)"
+                  aria-label="Tampilkan password"
+                  title="Tampilkan password"
+                  class="absolute inset-y-0 right-0 flex items-center justify-center w-11 text-[var(--color-text-tertiary)] hover:text-[var(--color-primary)] transition-colors"
+                >
+                  <i class="fas fa-eye" aria-hidden="true"></i>
+                </button>
               </div>
             </div>
 
             <button 
               type="submit" 
               id="login-btn"
-              class="w-full mt-6 py-4 bg-[#111111] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center justify-center group/btn"
+              class="btn-primary w-full mt-6 py-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex items-center justify-center group/btn"
             >
-              <span class="btn-text group-hover/btn:tracking-widest transition-all uppercase tracking-wider text-xs font-semibold">Masuk Aplikasi</span>
+              <span class="btn-text uppercase tracking-wider text-xs font-semibold">Masuk Aplikasi</span>
               <span class="btn-loading hidden">
-                <i class="fas fa-circle-notch fa-spin mr-2"></i>Memproses...
+                <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>Memproses...
               </span>
             </button>
             
             <div class="text-center pt-4">
-              <a href="javascript:void(0)" onclick="navigate('reset-password')" class="text-xs font-medium text-[var(--color-text-tertiary)] hover:text-[#111111] transition-colors border-b border-transparent hover:border-[#111111] pb-0.5">
+              <a href="javascript:void(0)" onclick="navigate('reset-password')" class="text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors border-b border-transparent hover:border-[var(--color-primary)] pb-0.5">
                 Lupa Password?
               </a>
             </div>
@@ -175,14 +192,14 @@ export function renderLogin() {
             <div>
               <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Nama Lengkap <span class="text-red-500">*</span></label>
               <div class="relative group/input">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[#111111] transition-colors pointer-events-none">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[var(--color-primary)] transition-colors pointer-events-none">
                   <i class="fas fa-user"></i>
                 </span>
                 <input 
                   type="text" 
                   name="nama" 
                   placeholder="Nama lengkap Anda"
-                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
+                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
                   required
                 />
               </div>
@@ -191,39 +208,65 @@ export function renderLogin() {
             <div>
               <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Email <span class="text-red-500">*</span></label>
               <div class="relative group/input">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[#111111] transition-colors pointer-events-none">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[var(--color-primary)] transition-colors pointer-events-none">
                   <i class="fas fa-envelope"></i>
                 </span>
                 <input 
                   type="email" 
                   name="email" 
                   placeholder="nama@email.com"
-                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
+                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
                   required
                 />
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Password <span class="text-red-500">*</span></label>
-                <input 
-                  type="password" 
-                  name="password" 
-                  placeholder="Min. 8 kar"
-                  class="input-field bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
-                  required
-                />
+                <label for="register-password" class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Password <span class="text-red-500">*</span></label>
+                <div class="relative">
+                  <input 
+                    id="register-password"
+                    type="password" 
+                    name="password" 
+                    autocomplete="new-password"
+                    placeholder="Min. 8 kar"
+                    class="input-field pr-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onclick="window.toggleAuthPasswordVisibility('register-password', this)"
+                    aria-label="Tampilkan password"
+                    title="Tampilkan password"
+                    class="absolute inset-y-0 right-0 flex items-center justify-center w-10 text-[var(--color-text-tertiary)] hover:text-[var(--color-primary)] transition-colors"
+                  >
+                    <i class="fas fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
               <div>
-                <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Konfirmasi <span class="text-red-500">*</span></label>
-                <input 
-                  type="password" 
-                  name="confirm_password" 
-                  placeholder="Ulangi"
-                  class="input-field bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
-                  required
-                />
+                <label for="register-confirm-password" class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Konfirmasi <span class="text-red-500">*</span></label>
+                <div class="relative">
+                  <input 
+                    id="register-confirm-password"
+                    type="password" 
+                    name="confirm_password" 
+                    autocomplete="new-password"
+                    placeholder="Ulangi"
+                    class="input-field pr-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onclick="window.toggleAuthPasswordVisibility('register-confirm-password', this)"
+                    aria-label="Tampilkan konfirmasi password"
+                    title="Tampilkan konfirmasi password"
+                    class="absolute inset-y-0 right-0 flex items-center justify-center w-10 text-[var(--color-text-tertiary)] hover:text-[var(--color-primary)] transition-colors"
+                  >
+                    <i class="fas fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -234,7 +277,7 @@ export function renderLogin() {
                   type="text" 
                   name="nip" 
                   placeholder="NIP (ops)"
-                  class="input-field bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
+                  class="input-field bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
                 />
               </div>
               <div>
@@ -243,7 +286,7 @@ export function renderLogin() {
                   type="tel" 
                   name="no_hp" 
                   placeholder="08xxx (ops)"
-                  class="input-field bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111]"
+                  class="input-field bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]"
                 />
               </div>
             </div>
@@ -251,14 +294,14 @@ export function renderLogin() {
             <div>
               <label class="block text-[var(--color-text-secondary)] text-sm font-medium mb-1.5 ml-1">Asal Sekolah / Satuan Pendidikan <span class="text-red-500">*</span></label>
               <div class="relative group/input">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[#111111] transition-colors pointer-events-none">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--color-text-tertiary)] group-focus-within/input:text-[var(--color-primary)] transition-colors pointer-events-none">
                   <i class="fas fa-school"></i>
                 </span>
                 <select 
                   name="sekolah" 
                   id="register-sekolah-select"
                   onchange="window.handleSekolahSelectChange && window.handleSekolahSelectChange(this)"
-                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[#111111] focus:ring-1 focus:ring-[#111111] appearance-none"
+                  class="input-field pl-11 bg-[#f8f9fa] border-[var(--color-border-subtle)] text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)] appearance-none"
                   required
                 >
                   <option value="" class="text-[var(--color-text-secondary)] bg-white">-- Pilih Asal Sekolah / Instansi --</option>
@@ -291,19 +334,19 @@ export function renderLogin() {
             <button 
               type="submit" 
               id="register-btn"
-              class="w-full mt-8 py-4 bg-[#111111] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex items-center justify-center group/btn"
+              class="btn-primary w-full mt-8 py-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex items-center justify-center group/btn"
             >
-              <span class="btn-text group-hover/btn:tracking-widest transition-all uppercase tracking-wider text-xs font-semibold">Daftar Sekarang</span>
+              <span class="btn-text uppercase tracking-wider text-xs font-semibold">Daftar Sekarang</span>
               <span class="btn-loading hidden">
-                <i class="fas fa-circle-notch fa-spin mr-2"></i>Memproses...
+                <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>Memproses...
               </span>
             </button>
           </form>
         </div>
 
         <div class="text-center mt-10">
-          <button onclick="navigate('home')" class="text-[var(--color-text-tertiary)] hover:text-[#111111] transition-colors text-xs font-medium uppercase tracking-wide flex items-center justify-center mx-auto gap-3 group">
-            <i class="fas fa-arrow-left group-hover:-translate-x-2 transition-transform"></i> Kembali ke Beranda
+          <button type="button" onclick="navigate('home')" class="text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors text-xs font-medium uppercase tracking-wide flex items-center justify-center mx-auto gap-3 group">
+            <i class="fas fa-arrow-left group-hover:-translate-x-1 transition-transform" aria-hidden="true"></i> Kembali ke Beranda
           </button>
         </div>
       </div>
@@ -347,6 +390,23 @@ export async function initAuth() {
   }
 }
 
+window.toggleAuthPasswordVisibility = function (inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const showing = input.type === 'text';
+  input.type = showing ? 'password' : 'text';
+  const icon = btn?.querySelector('i');
+  if (icon) {
+    icon.classList.toggle('fa-eye', showing);
+    icon.classList.toggle('fa-eye-slash', !showing);
+  }
+  if (btn) {
+    const label = showing ? 'Tampilkan password' : 'Sembunyikan password';
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+  }
+};
+
 /**
  * Switch between login and register tabs
  */
@@ -361,28 +421,31 @@ window.switchAuthTab = function (tab) {
   clearFormErrors('login-form');
   clearFormErrors('register-form');
 
+  const activeClasses = ['text-[var(--color-primary)]', 'bg-white', 'shadow-sm', 'border-[var(--color-border-subtle)]'];
+  const inactiveClasses = ['text-[var(--color-text-tertiary)]', 'hover:text-[var(--color-primary)]', 'hover:bg-white/50', 'border-transparent'];
+
   if (tab === 'login') {
     loginForm.classList.remove('hidden');
     registerForm.classList.add('hidden');
-
     loginForm.classList.add('animate-slide-up');
 
-    tabLogin.classList.remove('text-cream-400', 'hover:text-cream-200', 'hover:bg-coffee-700/50');
-    tabLogin.classList.add('text-cream-100', 'bg-gradient-to-r', 'from-terracotta-500', 'to-sunset-500', 'shadow-lg', 'shadow-terracotta-500/20');
-
-    tabRegister.classList.add('text-cream-400', 'hover:text-cream-200', 'hover:bg-coffee-700/50');
-    tabRegister.classList.remove('text-cream-100', 'bg-gradient-to-r', 'from-terracotta-500', 'to-sunset-500', 'shadow-lg', 'shadow-terracotta-500/20');
+    tabLogin?.setAttribute('aria-selected', 'true');
+    tabRegister?.setAttribute('aria-selected', 'false');
+    tabLogin?.classList.remove(...inactiveClasses);
+    tabLogin?.classList.add(...activeClasses);
+    tabRegister?.classList.remove(...activeClasses);
+    tabRegister?.classList.add(...inactiveClasses);
   } else {
     loginForm.classList.add('hidden');
     registerForm.classList.remove('hidden');
-
     registerForm.classList.add('animate-slide-up');
 
-    tabLogin.classList.add('text-cream-400', 'hover:text-cream-200', 'hover:bg-coffee-700/50');
-    tabLogin.classList.remove('text-cream-100', 'bg-gradient-to-r', 'from-terracotta-500', 'to-sunset-500', 'shadow-lg', 'shadow-terracotta-500/20');
-
-    tabRegister.classList.remove('text-cream-400', 'hover:text-cream-200', 'hover:bg-coffee-700/50');
-    tabRegister.classList.add('text-cream-100', 'bg-gradient-to-r', 'from-terracotta-500', 'to-sunset-500', 'shadow-lg', 'shadow-terracotta-500/20');
+    tabLogin?.setAttribute('aria-selected', 'false');
+    tabRegister?.setAttribute('aria-selected', 'true');
+    tabLogin?.classList.remove(...activeClasses);
+    tabLogin?.classList.add(...inactiveClasses);
+    tabRegister?.classList.remove(...inactiveClasses);
+    tabRegister?.classList.add(...activeClasses);
 
     const sekolahSelect = document.getElementById('register-sekolah-select');
     if (sekolahSelect) {

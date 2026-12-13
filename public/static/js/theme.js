@@ -1,185 +1,119 @@
 /**
- * Theme Manager - Dark Mode Toggle
- * Handles theme switching with localStorage persistence and system preference detection
+ * Theme Manager - Light Mode Lock (Educator-Friendly High Readability)
+ * Forces crisp Light Mode across all devices regardless of OS dark-mode preference,
+ * while preserving the 6 official portal color themes managed by theme-color.js.
  */
 
 const THEME_KEY = 'kkg-theme';
 const THEMES = {
     LIGHT: 'light',
-    DARK: 'dark',
-    SYSTEM: 'system'
+    DARK: 'light',
+    SYSTEM: 'light'
 };
 
 /**
- * Get system color scheme preference
+ * Resolve active brand primary color for browser theme-color meta tag
+ */
+function resolveBrandMetaColor() {
+    try {
+        const storedColor = localStorage.getItem('kkg_theme_color') || 'teal';
+        const presets = typeof window !== 'undefined' ? window.THEME_PRESETS : null;
+        if (presets && presets[storedColor]?.primary) {
+            return presets[storedColor].primary;
+        }
+    } catch (e) {}
+    return '#269494';
+}
+
+/**
+ * Always returns light mode
  */
 function getSystemTheme() {
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        return THEMES.DARK;
-    }
     return THEMES.LIGHT;
 }
 
 /**
- * Get saved theme preference
+ * Always returns light mode
  */
 function getSavedTheme() {
-    try {
-        return localStorage.getItem(THEME_KEY) || THEMES.SYSTEM;
-    } catch (e) {
-        return THEMES.SYSTEM;
-    }
+    return THEMES.LIGHT;
 }
 
 /**
- * Get effective theme (resolves 'system' to actual theme)
+ * Always returns light mode
  */
 function getEffectiveTheme() {
-    const saved = getSavedTheme();
-    if (saved === THEMES.SYSTEM) {
-        return getSystemTheme();
-    }
-    return saved;
+    return THEMES.LIGHT;
 }
 
 /**
- * Apply theme to document
+ * Apply locked Light Mode to document
  */
-function applyTheme(theme) {
-    const effectiveTheme = theme === THEMES.SYSTEM ? getSystemTheme() : theme;
+function applyTheme() {
+    document.documentElement.classList.remove('dark');
+    document.documentElement.classList.add('light');
+    document.documentElement.setAttribute('data-theme', 'light');
+    document.documentElement.style.colorScheme = 'light';
 
-    // Remove existing theme classes
-    document.documentElement.classList.remove('dark', 'light');
-    document.documentElement.removeAttribute('data-theme');
-
-    // Apply new theme
-    if (effectiveTheme === THEMES.DARK) {
-        document.documentElement.classList.add('dark');
-        document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-        document.documentElement.classList.add('light');
-        document.documentElement.setAttribute('data-theme', 'light');
-    }
-
-    // Update meta theme-color for mobile browsers
+    // Keep mobile browser chrome synced with active portal color preset
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-        metaThemeColor.setAttribute('content', effectiveTheme === THEMES.DARK ? '#0f172a' : '#1e40af');
+        metaThemeColor.setAttribute('content', resolveBrandMetaColor());
     }
 
-    // Dispatch custom event for components that need to react
     window.dispatchEvent(new CustomEvent('themechange', {
-        detail: { theme: effectiveTheme }
+        detail: { theme: THEMES.LIGHT }
     }));
 }
 
 /**
- * Save theme preference
+ * Persist light preference and clear any stale dark setting
  */
-function saveTheme(theme) {
+function saveTheme() {
     try {
-        localStorage.setItem(THEME_KEY, theme);
-    } catch (e) {
-        console.warn('Could not save theme preference');
-    }
+        localStorage.setItem(THEME_KEY, THEMES.LIGHT);
+    } catch (e) {}
 }
 
 /**
- * Toggle between light and dark theme
+ * Legacy export kept as safe no-op returning light mode
  */
 function toggleTheme() {
-    const current = getEffectiveTheme();
-    const newTheme = current === THEMES.DARK ? THEMES.LIGHT : THEMES.DARK;
-    saveTheme(newTheme);
-    applyTheme(newTheme);
-    return newTheme;
+    saveTheme();
+    applyTheme();
+    return THEMES.LIGHT;
 }
 
 /**
- * Set specific theme
+ * Legacy export kept as safe no-op enforcing light mode
  */
-function setTheme(theme) {
-    if (!Object.values(THEMES).includes(theme)) {
-        console.warn('Invalid theme:', theme);
-        return;
-    }
-    saveTheme(theme);
-    applyTheme(theme);
+function setTheme() {
+    saveTheme();
+    applyTheme();
 }
 
 /**
- * Initialize theme on page load
+ * Initialize locked Light Mode on page load
  */
 function initTheme() {
-    // Apply saved/system theme immediately
-    const savedTheme = getSavedTheme();
-    applyTheme(savedTheme);
-
-    // Listen for system theme changes
-    if (window.matchMedia) {
-        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        mediaQuery.addEventListener('change', (e) => {
-            // Only react if user preference is 'system'
-            if (getSavedTheme() === THEMES.SYSTEM) {
-                applyTheme(THEMES.SYSTEM);
-            }
-        });
-    }
+    saveTheme();
+    applyTheme();
 }
 
 /**
- * Render theme toggle button component
+ * Legacy component exports (hidden — portal uses Light Mode + 6 color themes)
  */
-function renderThemeToggle(className = '') {
-    const currentTheme = getEffectiveTheme();
-    const isDark = currentTheme === THEMES.DARK;
-
-    return `
-    <button 
-      onclick="toggleTheme()" 
-      class="theme-toggle ${className}"
-      aria-label="${isDark ? 'Switch to light mode' : 'Switch to dark mode'}"
-      title="${isDark ? 'Switch to light mode' : 'Switch to dark mode'}"
-    >
-      <i class="fas fa-sun icon-sun ${isDark ? 'hidden' : ''}"></i>
-      <i class="fas fa-moon icon-moon ${isDark ? '' : 'hidden'}"></i>
-      <span class="sr-only">${isDark ? 'Switch to light mode' : 'Switch to dark mode'}</span>
-    </button>
-  `;
+function renderThemeToggle() {
+    return '';
 }
 
-/**
- * Render theme selector dropdown
- */
 function renderThemeSelector() {
-    const currentTheme = getSavedTheme();
-
-    return `
-    <div class="theme-selector">
-      <label for="theme-select" class="sr-only">Select theme</label>
-      <select 
-        id="theme-select" 
-        onchange="setTheme(this.value)"
-        class="bg-transparent border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm"
-      >
-        <option value="light" ${currentTheme === THEMES.LIGHT ? 'selected' : ''}>
-          ☀️ Light
-        </option>
-        <option value="dark" ${currentTheme === THEMES.DARK ? 'selected' : ''}>
-          🌙 Dark
-        </option>
-        <option value="system" ${currentTheme === THEMES.SYSTEM ? 'selected' : ''}>
-          💻 System
-        </option>
-      </select>
-    </div>
-  `;
+    return '';
 }
 
 // Initialize theme on script load
 initTheme();
 
-// Export functions for use in other modules
 export {
     THEMES,
     getEffectiveTheme,
@@ -191,6 +125,7 @@ export {
     renderThemeSelector
 };
 
-// Also expose to global scope for inline handlers
-window.toggleTheme = toggleTheme;
-window.setTheme = setTheme;
+if (typeof window !== 'undefined') {
+    window.toggleTheme = toggleTheme;
+    window.setTheme = setTheme;
+}

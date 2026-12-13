@@ -57,6 +57,8 @@ ttsRoutes.post('/generate', requireAIAdmission, async (c) => {
         `;
 
         const ai = new AIService(c.env);
+        ai.setAbortSignal(c.req.raw.signal);
+        try { ai.setExecutionContext(c.executionCtx); } catch {}
         await ai.loadProviders(c.env.DB);
 
         const slugMap: Record<string, string> = {

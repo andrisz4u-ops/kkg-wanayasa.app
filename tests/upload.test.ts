@@ -143,11 +143,11 @@ describe('isAllowedFileType', () => {
         expect(isAllowedFileType('application/x-executable', '.exe')).toBe(false);
     });
 
-    it('should reject if either MIME or extension matches', () => {
-        // Unknown MIME but allowed extension
-        expect(isAllowedFileType('application/unknown', '.pdf')).toBe(true);
-        // Allowed MIME but unknown extension
-        expect(isAllowedFileType('application/pdf', '.xyz')).toBe(true);
+    it('should reject if either MIME or extension is not allowed', () => {
+        // Unknown MIME even with allowed extension
+        expect(isAllowedFileType('application/unknown', '.pdf')).toBe(false);
+        // Allowed MIME even with unknown extension
+        expect(isAllowedFileType('application/pdf', '.xyz')).toBe(false);
     });
 });
 

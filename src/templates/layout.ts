@@ -123,15 +123,6 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       --band-bg: ${t.deepDark} !important;
       --band-card: ${t.accent} !important;
     }
-    html.dark .rk-landing {
-      --brand: ${t.primary} !important;
-      --brand-strong: ${t.cardLight} !important;
-      --brand-ink: ${t.cardLight} !important;
-      --brand-tint: color-mix(in srgb, ${t.primary} 22%, #0e1613) !important;
-      --btn-ink: #ffffff !important;
-      --band-bg: ${t.deepDark} !important;
-      --band-card: ${t.accent} !important;
-    }
     body {
       background-image:
         radial-gradient(ellipse 600px 400px at 85% 10%, ${t.glow}, transparent),
@@ -306,12 +297,6 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       border-color: ${t.primary}33 !important;
       border-top-color: ${t.primary} !important;
       color: ${t.deepDark} !important;
-    }
-    .dark .ai-generation-notice {
-      background: color-mix(in srgb, ${t.deepDark} 42%, #111827) !important;
-      border-color: ${t.primary}55 !important;
-      border-top-color: color-mix(in srgb, ${t.primary} 55%, #ffffff) !important;
-      color: #f1f5f9 !important;
     }
     .slide-classroom-studio {
       --slide-accent: ${t.primary} !important;
@@ -507,10 +492,6 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     .ui-page-loading i {
       color: ${t.primary};
     }
-    .dark .ui-loading-card i,
-    .dark .ui-page-loading i {
-      color: color-mix(in srgb, ${t.primary} 52%, #ffffff);
-    }
 
     /* Focus Outlines */
     button:focus-visible,
@@ -520,28 +501,6 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     .feature-workspace .fw-field:focus {
       outline-color: ${t.primary} !important;
     }
-
-    /* Dark Mode Theme Support */
-    .dark .feature-workspace[data-feature-page="rpp"] #btn-generate-rpp.rpp-generate-btn,
-    .dark .feature-workspace[data-feature-page="kisi"] #asesmen-form .asesmen-action-footer > .asesmen-generate-btn.fw-action,
-    .dark .feature-workspace[data-feature-page="analisis-cp"][data-composition="analisis-cp"] .fw-cp-generate-action #btn-submit-generate {
-      background: linear-gradient(120deg, ${t.deepDark}, ${t.accent}) !important;
-      border-color: ${t.primary} !important;
-    }
-    .dark #panel-dashboard > :first-child {
-      background: linear-gradient(125deg, ${t.deepDark}, ${t.accent}) !important;
-      border-color: ${t.primary}44 !important;
-    }
-    .dark #panel-dashboard > .grid:has(#total-guru) > div > div:first-child > span:first-child {
-      background: ${t.deepDark} !important;
-      color: ${t.light} !important;
-      border-color: ${t.primary}44 !important;
-    }
-    .dark .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
-      background: ${t.deepDark} !important;
-      border-color: ${t.primary}44 !important;
-      color: ${t.light} !important;
-    }
   `;
 }
 
@@ -549,8 +508,13 @@ function htmlText(value: string): string {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 }
 
+declare const __BUILD_VERSION__: string | undefined;
+const STATIC_APP_VERSION: string = (typeof __BUILD_VERSION__ === 'string' && __BUILD_VERSION__)
+  ? __BUILD_VERSION__
+  : '20261213';
+
 export function renderHTML(initialTheme: string = 'teal', profile: Record<string, string> = {}): string {
-  const APP_VERSION = Date.now().toString(36);
+  const APP_VERSION = STATIC_APP_VERSION;
   const theme = THEME_PRESETS[initialTheme] || THEME_PRESETS.teal;
   const themeCss = getThemeCss(initialTheme);
   const appName = htmlText(profile.app_name || 'RuangKKG');
@@ -566,7 +530,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
   const bootProfile = JSON.stringify(profile).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
-<html lang="id" class="scroll-smooth" data-color-theme="${theme.id}">
+<html lang="id" class="scroll-smooth light" data-theme="light" data-color-theme="${theme.id}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -589,6 +553,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
   <meta name="twitter:description" content="Analisis CP, draf RPP dan asesmen, slide, serta game edukasi untuk guru SD di KKG.">
   <meta name="twitter:image" content="${htmlText(ogImageUrl)}">
   <meta name="theme-color" content="${theme.primary}">
+  <meta name="color-scheme" content="light">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -614,6 +579,12 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
   <script>
     (function() {
       try {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+        document.documentElement.setAttribute('data-theme', 'light');
+        if (localStorage.getItem('kkg-theme') === 'dark') {
+          localStorage.setItem('kkg-theme', 'light');
+        }
         var localTheme = localStorage.getItem('kkg_theme_color');
         if (localTheme && localTheme !== '${theme.id}') {
           document.documentElement.setAttribute('data-color-theme', localTheme);
@@ -630,11 +601,6 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Cinzel:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,500&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/landing-redesign.css?v=${APP_VERSION}">
-
-  <script defer src="https://cdn.jsdelivr.net/npm/docx@7.1.0/build/index.js"></script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body class="bg-[var(--color-bg-secondary)] text-[var(--color-text-primary)] antialiased selection:bg-primary-500 selection:text-white">
   <script>
@@ -1391,7 +1357,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
             <span class="fx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
           </button>
           <div class="faq-a">
-            <p><b>Sangat nyaman dan ringan di HP.</b> Portal dilengkapi antarmuka mobile responsif, dukungan tema warna serta mode gelap, dan mendukung PWA sehingga dapat ditambahkan langsung ke layar utama HP tanpa perlu mengunduh aplikasi berat.</p>
+            <p><b>Sangat nyaman dan ringan di HP.</b> Portal dirancang dengan tampilan terang ber-kontras tinggi yang ramah di mata, antarmuka mobile responsif, 6 pilihan tema warna, dan dukungan PWA sehingga dapat ditambahkan langsung ke layar utama HP tanpa perlu mengunduh aplikasi berat.</p>
           </div>
         </div>
 
@@ -1451,7 +1417,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
             <span class="fx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
           </button>
           <div class="faq-a">
-            <p><b>Bisa langsung diatur dari Panel Kontrol Admin.</b> Tersedia 6 pilihan tema warna resmi (Teal Emerald, Biru Pendidikan, Biru Safir, Salem Muda, Cokelat Cendana, dan Merah Marun) serta mode gelap yang otomatis selaras dari landing page hingga ruang kerja guru.</p>
+            <p><b>Bisa langsung diatur dari Panel Kontrol Admin.</b> Tersedia 6 pilihan tema warna resmi (Teal Emerald, Biru Pendidikan, Biru Safir, Salem Muda, Cokelat Cendana, dan Merah Marun) dalam tampilan terang yang nyaman dibaca dan otomatis selaras dari landing page hingga ruang kerja guru.</p>
           </div>
         </div>
 

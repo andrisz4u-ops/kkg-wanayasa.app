@@ -140,7 +140,7 @@ export function openArchiveDrawer({ module, moduleName = 'Dokumen', onSelect, on
               <p class="text-xs text-indigo-200/80">${items.length} dokumen tersimpan di perangkat ini</p>
             </div>
           </div>
-          <button id="kkg-drawer-close" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors">
+          <button type="button" id="kkg-drawer-close" aria-label="Tutup panel riwayat" title="Tutup" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors">
             <i class="fas fa-times text-sm"></i>
           </button>
         </div>
@@ -174,7 +174,7 @@ export function openArchiveDrawer({ module, moduleName = 'Dokumen', onSelect, on
                     ${escapeHtml(item.title)}
                   </h4>
                 </div>
-                <button class="btn-del-archive p-1.5 text-slate-400 hover:text-red-500 transition-colors" data-id="${item.id}" title="Hapus Dokumen">
+                <button type="button" class="btn-del-archive p-1.5 text-slate-400 hover:text-red-500 transition-colors" data-id="${item.id}" title="Hapus Dokumen" aria-label="Hapus dokumen arsip">
                   <i class="fas fa-trash-alt text-xs"></i>
                 </button>
               </div>
@@ -259,10 +259,10 @@ export function openArchiveDrawer({ module, moduleName = 'Dokumen', onSelect, on
 
   // Delete single item
   root.querySelectorAll('.btn-del-archive').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.id;
-      if (confirm('Hapus dokumen ini dari riwayat lokal?')) {
+      if (await confirm('Hapus dokumen ini dari riwayat lokal?')) {
         deleteDocArchive(module, id);
         showToast('Dokumen dihapus dari riwayat.', 'info');
         openArchiveDrawer({ module, moduleName, onSelect, onDownloadDocx }); // re-render
@@ -271,8 +271,8 @@ export function openArchiveDrawer({ module, moduleName = 'Dokumen', onSelect, on
   });
 
   // Clear all
-  document.getElementById('kkg-drawer-clear-all')?.addEventListener('click', () => {
-    if (confirm('Apakah Anda yakin ingin menghapus SEMUA riwayat dokumen tersimpan di modul ini?')) {
+  document.getElementById('kkg-drawer-clear-all')?.addEventListener('click', async () => {
+    if (await confirm('Apakah Anda yakin ingin menghapus SEMUA riwayat dokumen tersimpan di modul ini?')) {
       clearDocArchives(module);
       showToast('Semua riwayat telah dibersihkan.', 'info');
       openArchiveDrawer({ module, moduleName, onSelect, onDownloadDocx }); // re-render

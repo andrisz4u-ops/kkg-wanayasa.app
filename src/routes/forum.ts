@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import type { CreateThreadRequest, CreateReplyRequest, ForumThreadWithAuthor, ForumReplyWithAuthor } from '../types';
 import { createNotification } from '../lib/notification';
@@ -221,7 +221,7 @@ forum.delete('/threads/:id', async (c) => {
       return Errors.notFound(c, 'Topik diskusi');
     }
 
-    if (thread.user_id !== user.id && user.role !== 'admin') {
+    if (thread.user_id !== user.id && !isAdminRole(user)) {
       return Errors.forbidden(c, 'Anda tidak memiliki akses untuk menghapus topik ini');
     }
 
@@ -239,7 +239,7 @@ forum.put('/threads/:id/pin', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !isAdminRole(user)) {
     return Errors.forbidden(c);
   }
 

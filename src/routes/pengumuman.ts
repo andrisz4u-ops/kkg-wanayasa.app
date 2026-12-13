@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import type { CreatePengumumanRequest, PengumumanWithAuthor } from '../types';
 import { createAnnouncementWithOutbox, drainAnnouncementOutbox } from '../lib/announcement-outbox';
@@ -49,7 +49,7 @@ pengumuman.post('/', async (c) => {
     return Errors.unauthorized(c);
   }
 
-  if (user.role !== 'admin') {
+  if (!isAdminRole(user)) {
     return Errors.forbidden(c, 'Hanya admin yang dapat membuat pengumuman');
   }
 
@@ -100,7 +100,7 @@ pengumuman.post('/:id/notifications/retry', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
   if (!user) return Errors.unauthorized(c);
-  if (user.role !== 'admin') return Errors.forbidden(c, 'Hanya admin yang dapat memproses notifikasi pengumuman');
+  if (!isAdminRole(user)) return Errors.forbidden(c, 'Hanya admin yang dapat memproses notifikasi pengumuman');
 
   const id = Number(c.req.param('id'));
   if (!Number.isSafeInteger(id) || id <= 0) return Errors.validation(c, 'ID pengumuman tidak valid');
@@ -150,7 +150,7 @@ pengumuman.put('/:id', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !isAdminRole(user)) {
     return Errors.forbidden(c);
   }
 
@@ -196,7 +196,7 @@ pengumuman.delete('/:id', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !isAdminRole(user)) {
     return Errors.forbidden(c);
   }
 

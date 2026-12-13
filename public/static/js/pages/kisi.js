@@ -1141,10 +1141,10 @@ function saveLocalAssessmentCopy(data = _lastGeneratedData, formData = _lastForm
   });
 }
 
-function preserveLocalBeforeSwitch() {
+async function preserveLocalBeforeSwitch() {
   const dirty = assessmentPackageSync.snapshot && assessmentPackageSync.savedVersion < assessmentPackageSync.version;
   if (!dirty && !['failed', 'conflict'].includes(assessmentPackageSync.status)) return true;
-  if (!confirm('Ada perubahan yang belum tersimpan di server. Simpan salinan lokal sebelum beralih dokumen?')) return false;
+  if (!await confirm('Ada perubahan yang belum tersimpan di server. Simpan salinan lokal sebelum beralih dokumen?')) return false;
   const localCopy = saveLocalAssessmentCopy();
   if (!localCopy) {
     showToast('Salinan lokal gagal disimpan; dokumen tetap dibuka agar perubahan tidak hilang.', 'error');
@@ -1755,9 +1755,9 @@ export function initKisi() {
 
   populateAiModelSelect('select[name="aiProvider"]');
 
-  document.getElementById('btn-recover-local-assessment')?.addEventListener('click', () => {
+  document.getElementById('btn-recover-local-assessment')?.addEventListener('click', async () => {
     const key = getPendingAssessmentBackupKey(state.user?.id);
-    if (!key || !confirm('Pulihkan salinan lokal tersimpan? Paket server asli tidak akan ditimpa.')) return;
+    if (!key || !await confirm('Pulihkan salinan lokal tersimpan? Paket server asli tidak akan ditimpa.')) return;
     try {
       const backup = JSON.parse(localStorage.getItem(key) || 'null');
       if (!backup?.content || !backup?.inputData) throw new Error('Salinan lokal tidak lengkap.');
@@ -2063,7 +2063,7 @@ export function initKisi() {
     const pageRoot = document.getElementById('asesmen-page');
     const owner = String(state.user?.id ?? '');
     const priorContext = assessmentPackageSync.context;
-    if (!preserveLocalBeforeSwitch()) return;
+    if (!await preserveLocalBeforeSwitch()) return;
     if (_lastGeneratedData && !document.getElementById('asesmen-result-view')?.classList.contains('hidden')) {
       const backup = saveLocalAssessmentCopy();
       if (!backup) {
@@ -2075,7 +2075,7 @@ export function initKisi() {
     const dataAtStart = _lastGeneratedData;
     const formDataAtStart = _lastFormData;
     const clientDocumentAtStart = priorContext?.clientDocumentId ?? null;
-    if (!confirm('Periksa hasil dari proses sebelumnya menggunakan ID yang sama. Jika proses masih berjalan/berakhir tanpa hasil, server akan menolak tanpa memulai AI baru.')) return;
+    if (!await confirm('Periksa hasil dari proses sebelumnya menggunakan ID yang sama. Jika proses masih berjalan/berakhir tanpa hasil, server akan menolak tanpa memulai AI baru.')) return;
     button.disabled = true;
     try {
       const result = await api('/kisi/generate', { method: 'POST', headers: { 'X-Assessment-Replay-Only': '1' }, body: attempt.payload, timeout: 300000 });
@@ -2110,8 +2110,8 @@ export function initKisi() {
     openArchiveDrawer({
       module: 'kisi',
       moduleName: 'Asesmen & Soal',
-      onSelect: (item) => {
-        if (!preserveLocalBeforeSwitch()) return;
+      onSelect: async (item) => {
+        if (!await preserveLocalBeforeSwitch()) return;
         _editModeActive = false;
         const localContent = { ...(item.content || {}) };
         delete localContent._persistence;
@@ -2323,7 +2323,7 @@ export function initKisi() {
   });
   document.getElementById('kisi-save-server')?.addEventListener('click', async () => {
     const contextAtStart = assessmentPackageSync.context;
-    if (!contextAtStart?.packageId || !confirm('Muat versi server? Salinan lokal perubahan saat ini akan disimpan terlebih dahulu.')) return;
+    if (!contextAtStart?.packageId || !await confirm('Muat versi server? Salinan lokal perubahan saat ini akan disimpan terlebih dahulu.')) return;
     const backup = saveLocalAssessmentCopy();
     if (!backup) {
       showToast('Salinan lokal gagal disimpan (ruang penyimpanan mungkin penuh). Versi server tidak dimuat dan perubahan tetap terbuka.', 'error');
@@ -2495,7 +2495,7 @@ function renderResult(data, formData, packageOptions = {}) {
       ${image.credit ? `<div class="image-credit-badge print:hidden text-[10px] text-slate-500 mt-1.5">${escapeHtml(image.credit)}</div>` : ''}
       <div class="image-hover-actions print:hidden absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-hover:opacity-100">
         <button type="button" class="btn-change-soal-image rounded bg-blue-600 px-2 py-1 text-[10px] font-bold text-white" data-type="${type}" data-qindex="${index}">Ganti</button>
-        <button type="button" class="btn-remove-soal-image rounded bg-rose-600 px-2 py-1 text-[10px] font-bold text-white" data-type="${type}" data-qindex="${index}">Hapus</button>
+        <button type="button" aria-label="Hapus gambar soal" class="btn-remove-soal-image rounded bg-rose-600 px-2 py-1 text-[10px] font-bold text-white" data-type="${type}" data-qindex="${index}">Hapus</button>
       </div>
       <div class="image-failed-alert ${failed ? '' : 'hidden'} items-center gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950">
         <span>Gambar soal #${escapeHtml(question.no)} tidak tersedia.${describeImageFailure(image)} Unggah file asli atau pilih pengganti.</span>
@@ -2598,7 +2598,7 @@ function renderResult(data, formData, packageOptions = {}) {
       const actionsHTML = `<div class="soal-actions print:hidden flex items-center gap-1.5">
         <button type="button" class="btn-regenerate-soal" data-type="pg" data-index="${pgIdx}" data-no="${q.no}" title="Regenerate Soal No. ${q.no} dengan AI"><i class="fas fa-wand-magic-sparkles text-violet-500"></i> Ganti</button>
         <button type="button" class="btn-edit-soal" data-type="pg" data-index="${pgIdx}" title="Edit Soal No. ${q.no}"><i class="fas fa-pencil-alt"></i> Edit</button>
-        <button type="button" class="btn-delete-soal" data-type="pg" data-index="${pgIdx}" title="Hapus Soal No. ${q.no}"><i class="fas fa-trash-alt"></i></button>
+        <button type="button" class="btn-delete-soal" data-type="pg" data-index="${pgIdx}" title="Hapus Soal No. ${q.no}" aria-label="Hapus soal nomor ${q.no}"><i class="fas fa-trash-alt"></i></button>
       </div>`;
 
       // Quality Gate badge tidak ditampilkan di canvas butir soal
@@ -2632,7 +2632,7 @@ function renderResult(data, formData, packageOptions = {}) {
                         <button type="button" class="btn-change-soal-image bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded flex items-center gap-1 text-[10px] font-bold shadow cursor-pointer" title="Ganti gambar ini (upload / link URL)" data-type="pg" data-qindex="${pgIdx}">
                           <i class="fas fa-camera"></i> Ganti
                         </button>
-                        <button type="button" class="btn-remove-soal-image bg-rose-600 hover:bg-rose-700 text-white w-6 h-6 rounded flex items-center justify-center text-[10px] shadow cursor-pointer" title="Hapus gambar dari butir soal ini" data-type="pg" data-qindex="${pgIdx}">
+                        <button type="button" aria-label="Hapus gambar soal" class="btn-remove-soal-image bg-rose-600 hover:bg-rose-700 text-white w-6 h-6 rounded flex items-center justify-center text-[10px] shadow cursor-pointer" title="Hapus gambar dari butir soal ini" data-type="pg" data-qindex="${pgIdx}">
                           <i class="fas fa-trash-alt"></i>
                         </button>
                       </div>
@@ -2640,7 +2640,7 @@ function renderResult(data, formData, packageOptions = {}) {
                         <span class="flex items-center gap-1.5 font-medium"><i class="fas fa-exclamation-triangle text-amber-600"></i> Gambar soal #${q.no} tidak dapat dimuat.${describeImageFailure(pgImage)} Unggah ulang file asli atau pilih pengganti.</span>
                         <div class="flex items-center gap-1.5">
                           <button type="button" class="btn-change-soal-image px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-bold shadow cursor-pointer" data-type="pg" data-qindex="${pgIdx}"><i class="fas fa-camera mr-1"></i>Ganti</button>
-                          <button type="button" class="btn-remove-soal-image px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold shadow cursor-pointer" data-type="pg" data-qindex="${pgIdx}"><i class="fas fa-trash-alt mr-1"></i>Hapus</button>
+                          <button type="button" aria-label="Hapus gambar soal" class="btn-remove-soal-image px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold shadow cursor-pointer" data-type="pg" data-qindex="${pgIdx}"><i class="fas fa-trash-alt mr-1"></i>Hapus</button>
                         </div>
                       </div>
                     </div>
@@ -2792,7 +2792,7 @@ function renderResult(data, formData, packageOptions = {}) {
         const isianActionsHTML = `<div class="soal-actions print:hidden flex items-center gap-1.5">
           <button type="button" class="btn-regenerate-soal" data-type="isian" data-index="${isianIdx}" data-no="${q.no}" title="Regenerate Soal No. ${q.no} dengan AI"><i class="fas fa-wand-magic-sparkles text-violet-500"></i> Ganti</button>
           <button type="button" class="btn-edit-soal" data-type="isian" data-index="${isianIdx}" title="Edit Soal No. ${q.no}"><i class="fas fa-pencil-alt"></i> Edit</button>
-          <button type="button" class="btn-delete-soal" data-type="isian" data-index="${isianIdx}" title="Hapus Soal No. ${q.no}"><i class="fas fa-trash-alt"></i></button>
+          <button type="button" class="btn-delete-soal" data-type="isian" data-index="${isianIdx}" title="Hapus Soal No. ${q.no}" aria-label="Hapus soal nomor ${q.no}"><i class="fas fa-trash-alt"></i></button>
         </div>`;
         htmlSoal += `
           <div class="soal-item-wrapper ${isChecked ? 'soal-item-selected' : ''}" data-type="isian" data-no="${q.no}">
@@ -2831,7 +2831,7 @@ function renderResult(data, formData, packageOptions = {}) {
       const uraianActionsHTML = `<div class="soal-actions print:hidden flex items-center gap-1.5">
         <button type="button" class="btn-regenerate-soal" data-type="uraian" data-index="${uraianIdx}" data-no="${q.no}" title="Regenerate Soal No. ${q.no} dengan AI"><i class="fas fa-wand-magic-sparkles text-violet-500"></i> Ganti</button>
         <button type="button" class="btn-edit-soal" data-type="uraian" data-index="${uraianIdx}" title="Edit Soal No. ${q.no}"><i class="fas fa-pencil-alt"></i> Edit</button>
-        <button type="button" class="btn-delete-soal" data-type="uraian" data-index="${uraianIdx}" title="Hapus Soal No. ${q.no}"><i class="fas fa-trash-alt"></i></button>
+        <button type="button" class="btn-delete-soal" data-type="uraian" data-index="${uraianIdx}" title="Hapus Soal No. ${q.no}" aria-label="Hapus soal nomor ${q.no}"><i class="fas fa-trash-alt"></i></button>
       </div>`;
       htmlSoal += `
         <div class="soal-item-wrapper ${isChecked ? 'soal-item-selected' : ''}" data-type="uraian" data-no="${q.no}" style="margin-bottom:16px;">
@@ -4173,12 +4173,12 @@ function updateBatchBarUI() {
   }
 }
 
-function batchDeleteSoal(data, formData) {
+async function batchDeleteSoal(data, formData) {
   const selected = Array.from(_selectedBatchItems.values());
   if (selected.length === 0) return;
 
   const nosText = selected.map(s => `#${s.no}`).sort((a, b) => a - b).join(', ');
-  if (!confirm(`Yakin ingin menghapus ${selected.length} butir soal terpilih (${nosText})?\nNomor soal yang tersisa akan diperbarui secara otomatis.`)) {
+  if (!await confirm(`Yakin ingin menghapus ${selected.length} butir soal terpilih (${nosText})?\nNomor soal yang tersisa akan diperbarui secara otomatis.`)) {
     return;
   }
 
@@ -4238,7 +4238,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
             </p>
           </div>
         </div>
-        <button type="button" class="btn-batch-modal-close text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg p-1 cursor-pointer">
+        <button type="button" aria-label="Tutup modal tambah soal" class="btn-batch-modal-close text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg p-1 cursor-pointer">
           <i class="fas fa-times"></i>
         </button>
       </div>
@@ -4530,10 +4530,10 @@ function openInteractiveCrosswordGame(cw, data, formData) {
           <button id="btn-tts-hint" class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer" title="Buka 1 Huruf">
             <i class="fas fa-lightbulb"></i> Bantuan
           </button>
-          <button id="btn-tts-reset" class="px-3 py-1.5 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-all cursor-pointer" title="Kosongkan Kotak">
+          <button type="button" id="btn-tts-reset" aria-label="Atur ulang teka-teki silang" class="px-3 py-1.5 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-all cursor-pointer" title="Kosongkan Kotak">
             <i class="fas fa-undo"></i>
           </button>
-          <button id="btn-tts-close" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer">
+          <button type="button" id="btn-tts-close" aria-label="Tutup modal teka-teki silang" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer">
             <i class="fas fa-times"></i>
           </button>
         </div>
@@ -4876,7 +4876,7 @@ function bindShareButtons(scope) {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.id;
-      if (!confirm('Tarik kembali soal ini ke privat? Soal tidak lagi tampil untuk guru lain.')) return;
+      if (!await confirm('Tarik kembali soal ini ke privat? Soal tidak lagi tampil untuk guru lain.')) return;
       btn.disabled = true;
       try {
         await setBankSoalShare(id, false);
@@ -4898,7 +4898,7 @@ let activeBankSoalRefresh = null;
 let _bankSoalLoadNonce = 0;
 
 async function applyBankSoalPackage(id) {
-  if (!preserveLocalBeforeSwitch()) return;
+  if (!await preserveLocalBeforeSwitch()) return;
   const loadNonce = ++_bankSoalLoadNonce;
   const ownerAtStart = String(state.user?.id ?? '');
   try {
@@ -5011,10 +5011,10 @@ async function openBankSoalDrawer(initialFilters = {}) {
         </div>
         <div class="flex items-center gap-2">
           ${state.user?.role === 'admin' ? `<button id="bs-moderation-btn" class="h-9 px-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-white text-xs font-semibold transition-colors cursor-pointer" title="Antrean moderasi: hanya ajuan eksplisit pemilik">Moderasi</button>` : ''}
-          <button id="bs-refresh-btn" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Segarkan data">
+          <button type="button" id="bs-refresh-btn" aria-label="Muat ulang bank soal" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Segarkan data">
             <i class="fas fa-rotate text-xs"></i>
           </button>
-          <button id="bs-modal-close" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Tutup">
+          <button type="button" id="bs-modal-close" aria-label="Tutup modal bank soal" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Tutup">
             <i class="fas fa-times text-sm"></i>
           </button>
         </div>
@@ -5028,7 +5028,7 @@ async function openBankSoalDrawer(initialFilters = {}) {
           <div class="sm:col-span-6 relative">
             <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             <input type="text" id="bs-filter-topik" value="${escBs(filters.topik)}" placeholder="Cari topik atau materi asesmen..." class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all">
-            <button id="bs-clear-topik" type="button" class="${filters.topik ? '' : 'hidden'} absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+            <button id="bs-clear-topik" aria-label="Hapus kata kunci pencarian" type="button" class="${filters.topik ? '' : 'hidden'} absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
               <i class="fas fa-times"></i>
             </button>
           </div>
@@ -5207,7 +5207,7 @@ async function openBankSoalDrawer(initialFilters = {}) {
 
                   <div class="flex items-center gap-1 shrink-0">
                     ${isMine ? `
-                      <button type="button" class="bs-quick-delete-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer" data-id="${item.id}" data-topik="${escBs(item.topik)}" title="Hapus paket soal ini dari Bank Soal">
+                      <button type="button" aria-label="Hapus soal dari bank soal" class="bs-quick-delete-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer" data-id="${item.id}" data-topik="${escBs(item.topik)}" title="Hapus paket soal ini dari Bank Soal">
                         <i class="fas fa-trash-alt text-xs"></i>
                       </button>
                     ` : ''}
@@ -5306,7 +5306,7 @@ async function openBankSoalDrawer(initialFilters = {}) {
           e.stopPropagation();
           const id = btn.dataset.id;
           const topikName = btn.dataset.topik || 'paket ini';
-          if (!confirm(`Hapus paket soal "${topikName}" dari Bank Soal? Tindakan ini tidak dapat dibatalkan.`)) return;
+          if (!await confirm(`Hapus paket soal "${topikName}" dari Bank Soal? Tindakan ini tidak dapat dibatalkan.`)) return;
 
           try {
             const delRes = await api(`/banksoal/${id}`, { method: 'DELETE' });
@@ -5491,7 +5491,7 @@ async function openBankSoalDetail(id) {
           <h3 class="font-display text-lg font-bold text-slate-900 dark:text-white">${escBs(soal.topik)}</h3>
           <p class="text-xs text-slate-500 mt-1">Dibuat oleh <strong>${escBs(soal.user_nama)}</strong> · ${escBs(soal.sekolah || '')} · ${formatBsDate(soal.created_at)}</p>
         </div>
-        <button id="bs-detail-close" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm shrink-0 cursor-pointer">
+        <button type="button" id="bs-detail-close" aria-label="Tutup detail soal" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all shadow-sm shrink-0 cursor-pointer">
           <i class="fas fa-times text-xs"></i>
         </button>
       </div>
@@ -5620,7 +5620,7 @@ async function openBankSoalDetail(id) {
 
   // Delete own soal
   document.getElementById('bs-delete-btn')?.addEventListener('click', async () => {
-    if (!confirm('Yakin ingin menghapus soal ini dari Bank Soal?')) return;
+    if (!await confirm('Yakin ingin menghapus soal ini dari Bank Soal?')) return;
     try {
       await api(`/banksoal/${id}`, { method: 'DELETE' });
       showToast('Soal berhasil dihapus dari Bank Soal.', 'info');
@@ -5654,7 +5654,7 @@ async function openBankSoalModerationQueue() {
     <div class="bg-white dark:bg-slate-900 w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl relative z-10 border border-slate-200/70 p-6">
       <div class="flex items-center justify-between mb-2">
         <h3 class="font-bold text-base">Antrean moderasi bank soal</h3>
-        <button id="bs-mod-close" class="w-8 h-8 rounded-full border border-slate-200 cursor-pointer"><i class="fas fa-times text-xs"></i></button>
+        <button type="button" id="bs-mod-close" aria-label="Tutup modal moderasi" class="w-8 h-8 rounded-full border border-slate-200 cursor-pointer"><i class="fas fa-times text-xs"></i></button>
       </div>
       <p class="text-xs text-slate-500 mb-4">Hanya ajuan eksplisit pemilik (pending, bukan legacy). Menyetujui tidak membuat soal privat menjadi publik.</p>
       <p role="status" class="text-xs text-slate-500">Memuat antrean…</p>
@@ -5734,7 +5734,7 @@ function openBankSoalRatingModal(soalId, existingReview) {
 
       <div class="flex justify-center gap-2 mb-6" id="bs-star-selector">
         ${[1,2,3,4,5].map(n => `
-          <button type="button" class="bs-star-btn text-3xl transition-transform hover:scale-110 cursor-pointer ${n <= currentRating ? 'text-amber-400' : 'text-slate-200 hover:text-amber-300'}" data-star="${n}">
+          <button type="button" aria-label="Beri rating ${n} bintang" class="bs-star-btn text-3xl transition-transform hover:scale-110 cursor-pointer ${n <= currentRating ? 'text-amber-400' : 'text-slate-200 hover:text-amber-300'}" data-star="${n}">
             <i class="fas fa-star"></i>
           </button>
         `).join('')}
@@ -5927,10 +5927,10 @@ export async function openVisualCatalogModal() {
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <button id="vc-modal-refresh" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Segarkan pustaka katalog">
+          <button type="button" id="vc-modal-refresh" aria-label="Muat ulang katalog visual" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Segarkan pustaka katalog">
             <i class="fas fa-rotate text-xs"></i>
           </button>
-          <button id="vc-modal-close" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Tutup">
+          <button type="button" id="vc-modal-close" aria-label="Tutup katalog visual" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Tutup">
             <i class="fas fa-times text-sm"></i>
           </button>
         </div>
@@ -5943,7 +5943,7 @@ export async function openVisualCatalogModal() {
           <div class="relative flex-1">
             <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             <input type="text" id="vc-search-input" placeholder="Cari template SD (misal: fotosintesis, kubus satuan, bingkai sepuluh, kalender, pecahan, koding panah)..." class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all">
-            <button id="vc-clear-search" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+            <button id="vc-clear-search" aria-label="Hapus pencarian katalog visual" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
               <i class="fas fa-times"></i>
             </button>
           </div>
@@ -6211,7 +6211,7 @@ export async function openVisualCatalogModal() {
               <button type="button" class="btn-vc-insert flex-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer" data-id="${escBs(item.id)}">
                 <i class="fas fa-plus-circle text-[11px]"></i> Sisipkan
               </button>
-              <button type="button" class="btn-vc-copy w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs flex items-center justify-center transition-all cursor-pointer" title="Salin Tag Stimulus" data-id="${escBs(item.id)}">
+              <button type="button" aria-label="Salin ilustrasi visual" class="btn-vc-copy w-8 h-8 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs flex items-center justify-center transition-all cursor-pointer" title="Salin Tag Stimulus" data-id="${escBs(item.id)}">
                 <i class="fas fa-copy"></i>
               </button>
             </div>
@@ -6358,7 +6358,7 @@ export async function openVisualPreviewModal(item) {
           </span>
           <h2 id="vc-preview-title" class="font-bold text-base text-white font-display">${escBs(item.name)}</h2>
         </div>
-        <button id="vc-preview-close" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Tutup">
+        <button type="button" id="vc-preview-close" aria-label="Tutup pratinjau visual" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Tutup">
           <i class="fas fa-times text-xs"></i>
         </button>
       </div>

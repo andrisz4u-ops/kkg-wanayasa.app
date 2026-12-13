@@ -3,6 +3,7 @@
  * Uses docx library to generate Word documents
  */
 
+import { fetchSafeRasterImage } from '../url-safety';
 import {
     Document,
     Paragraph,
@@ -306,12 +307,11 @@ export async function generateRppDocx(
     const kopSuratContent: (Paragraph | Table)[] = [];
     if (settings.kop_surat_url) {
         try {
-            const resp = await fetch(settings.kop_surat_url);
-            if (resp.ok) {
-                const contentType = resp.headers.get('content-type') || '';
-                const arrBuf = await resp.arrayBuffer();
-                if (arrBuf.byteLength > 100 && (contentType.includes('image') || settings.kop_surat_url.match(/\.(png|jpg|jpeg|webp)/i))) {
-                    let imageType = contentType.includes('jpeg') || contentType.includes('jpg') || settings.kop_surat_url.includes('jpg') ? 'jpg' : 'png';
+            const fetched = await fetchSafeRasterImage(settings.kop_surat_url, { maxBytes: 2 * 1024 * 1024, timeoutMs: 4000, allowedTypes: ['png', 'jpg'] });
+            if (fetched) {
+                const arrBuf = fetched.bytes.buffer.slice(fetched.bytes.byteOffset, fetched.bytes.byteOffset + fetched.bytes.byteLength) as ArrayBuffer;
+                const imageType = fetched.imageType === 'jpg' ? 'jpg' : 'png';
+                if (arrBuf.byteLength > 100) {
                     kopSuratContent.push(new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },

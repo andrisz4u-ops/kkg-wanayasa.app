@@ -9,15 +9,23 @@ const wranglerBin = resolve(root, 'node_modules/wrangler/bin/wrangler.js');
 
 const shouldMigrate = process.argv.includes('--migrate');
 
-console.log('🚀 [FLEET DEPLOY] Starting fleet build and deployment...');
-
-// 1. Build project once
-console.log('\n📦 [1/3] Building application bundle...');
-const buildResult = spawnSync('npm run build', { cwd: root, stdio: 'inherit', shell: true });
-if (buildResult.status !== 0) {
-  console.error('❌ Build failed. Aborting deployment.');
-  process.exit(1);
+function runNpmScript(scriptName, label) {
+  console.log(`\n🔎 ${label}...`);
+  const res = spawnSync(`npm run ${scriptName}`, { cwd: root, stdio: 'inherit', shell: true });
+  if (res.status !== 0) {
+    console.error(`❌ ${label} failed. Aborting fleet deployment.`);
+    process.exit(1);
+  }
 }
+
+console.log('🚀 [FLEET DEPLOY] Starting fleet preflight, build, and deployment...');
+
+// 0. Preflight migration verification before building or touching remote clusters
+runNpmScript('check:migrations', '[Preflight] Verifying D1 migration chain');
+
+// 1. Build project once + verify bundle budget
+runNpmScript('build', '[1/4] Building application bundle');
+runNpmScript('check:build-budget', '[2/4] Checking bundle size budgets');
 
 // 2. Discover all installations
 const installationsDir = resolve(root, 'installations');
@@ -31,7 +39,7 @@ for (const file of files) {
   }
 }
 
-console.log(`\n📋 [2/3] Found ${profiles.length} cluster installations + 1 primary (kkg-wanayasa).`);
+console.log(`\n📋 [3/4] Found ${profiles.length} cluster installations + 1 primary (kkg-wanayasa).`);
 
 // Ensure each cluster's wrangler.json exists (generated on the fly on CI/CD)
 for (const p of profiles) {
@@ -56,27 +64,44 @@ function runWrangler(args, cwd = root) {
   return res.status === 0;
 }
 
+// Track clusters whose remote D1 migration failed so we NEVER deploy new code over an unmigrated schema
+const failedMigrationTargets = new Set();
+
 // Optional DB migration across all
 if (shouldMigrate) {
-  console.log('\n🗄️ Applying D1 migrations across fleet...');
+  console.log('\n🗄️ Applying D1 migrations across fleet (non-interactive --yes)...');
   console.log('-> Migrating primary: kkg-wanayasa-db');
-  runWrangler(['d1', 'migrations', 'apply', 'kkg-wanayasa-db', '--remote']);
+  const primaryMigrated = runWrangler(['d1', 'migrations', 'apply', 'kkg-wanayasa-db', '--remote', '--yes']);
+  if (!primaryMigrated) {
+    failedMigrationTargets.add('primary');
+    console.error('⚠️ Skipping Pages deploy for primary (kkg-wanayasa) because D1 migration failed.');
+  }
 
   for (const p of profiles) {
-    console.log(`-> Migrating ${p.databaseName}`);
-    runWrangler(['d1', 'migrations', 'apply', p.databaseName, '--remote', '--config', resolve(root, '.installations', p.slug, 'wrangler.json')]);
+    console.log(`-> Migrating ${p.databaseName} (${p.slug})`);
+    const ok = runWrangler([
+      'd1', 'migrations', 'apply', p.databaseName, '--remote', '--yes',
+      '--config', resolve(root, '.installations', p.slug, 'wrangler.json'),
+    ]);
+    if (!ok) {
+      failedMigrationTargets.add(p.slug);
+      console.error(`⚠️ Skipping Pages deploy for cluster ${p.projectName} (${p.slug}) because D1 migration failed.`);
+    }
   }
 }
 
-// 3. Deploy to all Pages projects
-console.log('\n🌐 [3/3] Deploying to Cloudflare Pages fleet...');
+// 4. Deploy to all Pages projects whose migrations succeeded
+console.log('\n🌐 [4/4] Deploying to Cloudflare Pages fleet...');
 
-// 3a. Primary (kkg-wanayasa)
-console.log('\n--> Deploying Primary: kkg-wanayasa (ruangkkg.my.id)...');
-runWrangler(['pages', 'deploy', resolve(root, 'dist'), '--project-name', 'kkg-wanayasa', '--commit-dirty=true']);
+// 4a. Primary (kkg-wanayasa)
+if (!failedMigrationTargets.has('primary')) {
+  console.log('\n--> Deploying Primary: kkg-wanayasa (ruangkkg.my.id)...');
+  runWrangler(['pages', 'deploy', resolve(root, 'dist'), '--project-name', 'kkg-wanayasa', '--commit-dirty=true']);
+}
 
-// 3b. Each cluster installation
+// 4b. Each cluster installation
 for (const p of profiles) {
+  if (failedMigrationTargets.has(p.slug)) continue;
   console.log(`\n--> Deploying Cluster: ${p.projectName} (${p.slug})...`);
   const clusterDir = resolve(root, '.installations', p.slug);
   runWrangler(['pages', 'deploy', resolve(root, 'dist'), '--project-name', p.projectName, '--commit-dirty=true'], clusterDir);
@@ -88,4 +113,3 @@ if (hasFailure) {
 }
 
 console.log('\n✨ [FLEET DEPLOY COMPLETE] All clusters updated successfully!');
-

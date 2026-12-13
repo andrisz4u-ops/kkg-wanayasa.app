@@ -19,6 +19,7 @@ import { type AppBindings, type AppVariables } from '../types/env';
 import { requireAIAdmission } from '../lib/ai-admission';
 import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { getOrganizationSettings } from '../lib/organization';
+import { isSafeLogoOrKopUrl } from '../lib/url-safety';
 
 function sanitizeDownloadFilename(name: string, fallback: string): string {
   const clean = String(name || fallback)
@@ -1693,7 +1694,10 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
 // ============================================
 // Self-healing: Database Table Schema
 // ============================================
+const ensuredProgramSekolahDbs = new WeakSet<D1Database>();
+
 export async function ensureProgramSekolahTables(db: D1Database): Promise<void> {
+  if (ensuredProgramSekolahDbs.has(db)) return;
   try {
     await db.prepare('SELECT 1 FROM program_sekolah_history LIMIT 1').first();
   } catch {
@@ -1717,6 +1721,7 @@ export async function ensureProgramSekolahTables(db: D1Database): Promise<void> 
       db.prepare('CREATE INDEX IF NOT EXISTS idx_program_sekolah_template ON program_sekolah_history(template_id)'),
     ]);
   }
+  ensuredProgramSekolahDbs.add(db);
 }
 
 // ============================================
@@ -2151,6 +2156,10 @@ programSekolah.post('/docx', async (c) => {
 
     if (!data || !data.metadata) {
       return Errors.badRequest(c, 'Data dokumen program sekolah tidak valid');
+    }
+
+    if (data.metadata.kop_surat_url && !isSafeLogoOrKopUrl(data.metadata.kop_surat_url)) {
+      data.metadata.kop_surat_url = undefined;
     }
 
     // Lengkapi kop_surat_url resmi sekolah untuk Lampiran 1 (SK Kepala Sekolah) jika belum dikirim di payload

@@ -16,6 +16,7 @@ import { getDynamicCPWithSource, getFaseFromKelas } from '../lib/cp-data';
 import type { CurriculumOrigin } from '../lib/curriculum-provenance';
 import { copyBytesToArrayBuffer } from '../lib/binary';
 import { formatTopKVisualPromptBlock, generateVisualStimulus, detectStimulusFromSoalText } from '../lib/visual-engine';
+import { isSafeLogoOrKopUrl } from '../lib/url-safety';
 
 const rpp = new Hono<{ Bindings: AppBindings }>();
 
@@ -264,6 +265,8 @@ rpp.post('/generate', requireSession, requireAIAdmission, async (c) => {
     } = body;
 
     const ai = new AIService(c.env);
+    ai.setAbortSignal(c.req.raw.signal);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const { totalMinutes, timeDist } = calculateTimeDistribution(body.alokasiWaktu);
@@ -328,6 +331,8 @@ rpp.post('/generate-stream', async (c) => {
     }
 
     const ai = new AIService(c.env);
+    ai.setAbortSignal(c.req.raw.signal);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const { totalMinutes, timeDist } = calculateTimeDistribution(body.alokasiWaktu);
@@ -460,7 +465,7 @@ rpp.post('/generate-stream', async (c) => {
 });
 
 // Download RPP as DOCX (server-side generation)
-rpp.post('/docx', async (c) => {
+rpp.post('/docx', requireSession, async (c) => {
   try {
     const body = await c.req.json().catch(() => ({}));
     let inputData = body.inputData;
@@ -499,8 +504,8 @@ rpp.post('/docx', async (c) => {
         alamat_sekretariat: kkg.alamat_sekretariat,
         tahun_ajaran: kkg.tahun_ajaran,
         nama_organisasi: kkg.nama_organisasi,
-        // Gunakan kop_surat_url dari sekolah user (dikirim dari frontend)
-        kop_surat_url: kopSuratUrl || null,
+        // Gunakan kop_surat_url dari sekolah user (divalidasi aman terhadap SSRF)
+        kop_surat_url: (typeof kopSuratUrl === 'string' && isSafeLogoOrKopUrl(kopSuratUrl)) ? kopSuratUrl : null,
       },
       lampiran || null  // Lampiran rubrik & penilaian (jika sudah digenerate)
     );
@@ -533,6 +538,8 @@ rpp.post('/lampiran', requireSession, requireAIAdmission, async (c) => {
     }
 
     const ai = new AIService(c.env);
+    ai.setAbortSignal(c.req.raw.signal);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const prompt = `Bertindaklah sebagai Ahli Asesmen Pendidikan Kurikulum Merdeka.

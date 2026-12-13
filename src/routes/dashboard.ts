@@ -138,7 +138,7 @@ dashboard.get('/activity', async (c) => {
           judul as title,
           kategori as description,
           created_at as timestamp,
-          user_id,
+          uploaded_by as user_id,
           NULL as user_name
         FROM materi
         ORDER BY created_at DESC
@@ -610,92 +610,78 @@ dashboard.get('/summary', async (c) => {
         const db = c.env.DB;
 
         const [
-            totalUsers,
-            totalKegiatan,
-            totalSurat,
+            usersStats,
+            kegiatanStats,
+            suratStats,
             totalMateri,
             totalForum,
             todayAbsensi,
-            thisWeekKegiatan,
             recentAudit
         ] = await Promise.all([
-            db.prepare('SELECT COUNT(*) as count FROM users').first(),
-            db.prepare('SELECT COUNT(*) as count FROM kegiatan').first(),
-            db.prepare('SELECT COUNT(*) as count FROM surat_undangan').first(),
+            db.prepare(`
+                SELECT
+                    COUNT(*) as total,
+                    SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) as this_week,
+                    SUM(CASE WHEN created_at >= datetime('now', '-14 days') AND created_at < datetime('now', '-7 days') THEN 1 ELSE 0 END) as last_week
+                FROM users
+            `).first(),
+            db.prepare(`
+                SELECT
+                    COUNT(*) as total,
+                    SUM(CASE WHEN tanggal >= date('now', '-7 days') THEN 1 ELSE 0 END) as this_week
+                FROM kegiatan
+            `).first(),
+            db.prepare(`
+                SELECT
+                    COUNT(*) as total,
+                    SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) as this_week,
+                    SUM(CASE WHEN created_at >= datetime('now', '-14 days') AND created_at < datetime('now', '-7 days') THEN 1 ELSE 0 END) as last_week
+                FROM surat_undangan
+            `).first(),
             db.prepare('SELECT COUNT(*) as count FROM materi').first(),
             db.prepare('SELECT COUNT(*) as count FROM forum_threads').first(),
             db.prepare(`
                 SELECT COUNT(*) as count FROM absensi
-                WHERE DATE(waktu_checkin) = DATE('now')
-            `).first(),
-            db.prepare(`
-                SELECT COUNT(*) as count FROM kegiatan
-                WHERE DATE(tanggal) >= DATE('now', '-7 days')
+                WHERE waktu_checkin >= datetime('now', 'start of day')
             `).first(),
             db.prepare(`
                 SELECT COUNT(*) as count FROM audit_logs
-                WHERE DATE(created_at) = DATE('now')
+                WHERE created_at >= datetime('now', 'start of day')
             `).first(),
         ]);
-
-        // Percentages (compared to last week)
-        const [
-            lastWeekUsers,
-            lastWeekSurat
-        ] = await Promise.all([
-            db.prepare(`
-                SELECT COUNT(*) as count FROM users
-                WHERE DATE(created_at) >= DATE('now', '-14 days')
-                AND DATE(created_at) < DATE('now', '-7 days')
-            `).first(),
-            db.prepare(`
-                SELECT COUNT(*) as count FROM surat_undangan
-                WHERE DATE(created_at) >= DATE('now', '-14 days')
-                AND DATE(created_at) < DATE('now', '-7 days')
-            `).first(),
-        ]);
-
-        const thisWeekUsers = await db.prepare(`
-            SELECT COUNT(*) as count FROM users
-            WHERE DATE(created_at) >= DATE('now', '-7 days')
-        `).first();
-
-        const thisWeekSurat = await db.prepare(`
-            SELECT COUNT(*) as count FROM surat_undangan
-            WHERE DATE(created_at) >= DATE('now', '-7 days')
-        `).first();
 
         const calcChange = (current: number, previous: number) => {
             if (previous === 0) return current > 0 ? 100 : 0;
             return Math.round(((current - previous) / previous) * 100);
         };
 
+        const totalUsersCount = Number((usersStats as any)?.total) || 0;
+        const thisWeekUsersCount = Number((usersStats as any)?.this_week) || 0;
+        const lastWeekUsersCount = Number((usersStats as any)?.last_week) || 0;
+        const totalSuratCount = Number((suratStats as any)?.total) || 0;
+        const thisWeekSuratCount = Number((suratStats as any)?.this_week) || 0;
+        const lastWeekSuratCount = Number((suratStats as any)?.last_week) || 0;
+
         const summary = {
             totals: {
-                users: (totalUsers as any)?.count || 0,
-                kegiatan: (totalKegiatan as any)?.count || 0,
-                surat: (totalSurat as any)?.count || 0,
-                materi: (totalMateri as any)?.count || 0,
-                forum: (totalForum as any)?.count || 0,
+                users: totalUsersCount,
+                kegiatan: Number((kegiatanStats as any)?.total) || 0,
+                surat: totalSuratCount,
+                materi: Number((totalMateri as any)?.count) || 0,
+                forum: Number((totalForum as any)?.count) || 0,
             },
             today: {
-                absensi: (todayAbsensi as any)?.count || 0,
-                auditLogs: (recentAudit as any)?.count || 0,
+                absensi: Number((todayAbsensi as any)?.count) || 0,
+                auditLogs: Number((recentAudit as any)?.count) || 0,
             },
             thisWeek: {
-                kegiatan: (thisWeekKegiatan as any)?.count || 0,
-                newUsers: (thisWeekUsers as any)?.count || 0,
-                newSurat: (thisWeekSurat as any)?.count || 0,
+                kegiatan: Number((kegiatanStats as any)?.this_week) || 0,
+                newUsers: thisWeekUsersCount,
+                newSurat: thisWeekSuratCount,
             },
             changes: {
-                users: calcChange(
-                    (thisWeekUsers as any)?.count || 0,
-                    (lastWeekUsers as any)?.count || 0
-                ),
-                surat: calcChange(
-                    (thisWeekSurat as any)?.count || 0,
-                    (lastWeekSurat as any)?.count || 0
-                ),
+                users: calcChange(thisWeekUsersCount, lastWeekUsersCount),
+                surat: calcChange(thisWeekSuratCount, lastWeekSuratCount),
             },
             timestamp: new Date().toISOString(),
         };

@@ -496,7 +496,7 @@ export async function openCpKolaboratifDrawer(callbacks = {}) {
     const btnDelete = e.target.closest('.cpk-delete-btn');
     if (btnDelete) {
       const id = btnDelete.dataset.id;
-      if (!confirm('Apakah Anda yakin ingin menghapus dokumen ini dari CP Kolaboratif?')) return;
+      if (!await confirm('Apakah Anda yakin ingin menghapus dokumen ini dari CP Kolaboratif?')) return;
       try {
         const delRes = await api(`/analisis-cp/${id}`, { method: 'DELETE' });
         if (delRes && delRes.success) {

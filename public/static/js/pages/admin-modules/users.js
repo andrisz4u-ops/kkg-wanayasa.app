@@ -117,7 +117,7 @@ function renderUsersPagination() {
       </div>
       <div class="flex gap-1">
         <button 
-          onclick="loadAdminUsers(${page - 1})" 
+          type="button" aria-label="Halaman sebelumnya" onclick="loadAdminUsers(${page - 1})" 
           ${page <= 1 ? 'disabled' : ''}
           class="px-3 py-1 rounded-lg border border-slate-200/70 text-sm ${page <= 1 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-50 backdrop-blur-xl'}"
         >
@@ -133,7 +133,7 @@ function renderUsersPagination() {
           >${p}</button>`;
   }).join('')}
         <button 
-          onclick="loadAdminUsers(${page + 1})" 
+          type="button" aria-label="Halaman berikutnya" onclick="loadAdminUsers(${page + 1})" 
           ${page >= totalPages ? 'disabled' : ''}
           class="px-3 py-1 rounded-lg border border-slate-200/70 text-sm ${page >= totalPages ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-50 backdrop-blur-xl'}"
         >
@@ -241,14 +241,14 @@ function renderAdminUsersTable() {
         <td class="${spacing.td} text-center">
           ${canManageUsers ? `
           <div class="flex items-center justify-center gap-1 opacity-100 md:opacity-70 md:group-hover:opacity-100 transition-opacity">
-            <button onclick="editUserById(${Number(u.id)})" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors" title="Edit User">
+            <button type="button" onclick="editUserById(${Number(u.id)})" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors" title="Edit User" aria-label="Edit pengguna">
               <i class="fas fa-pen"></i>
             </button>
-            <button onclick="resetUserPassword(${Number(u.id)})" class="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors" title="Reset Password">
+            <button type="button" onclick="resetUserPassword(${Number(u.id)})" class="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors" title="Reset Password" aria-label="Reset password pengguna">
               <i class="fas fa-key"></i>
             </button>
             ${(effectiveRole !== 'admin' && effectiveRole !== 'super_admin') || u.id !== state.user?.id ? `
-            <button onclick="deleteUser(${Number(u.id)})" class="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors" title="Hapus User">
+            <button type="button" onclick="deleteUser(${Number(u.id)})" class="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors" title="Hapus User" aria-label="Hapus pengguna">
               <i class="fas fa-trash-alt"></i>
             </button>` : ''}
           </div>

@@ -851,6 +851,6 @@ Pusat Game Edukasi ${window.state?.settings?.nama_kkg || 'Portal KKG'}`;
       }, 2500);
     }
   }).catch(() => {
-    alert('Gagal menyalin rekap. Silakan salin secara manual.');
+    window.showToast?.('Gagal menyalin rekap. Silakan salin secara manual.', 'error');
   });
 }

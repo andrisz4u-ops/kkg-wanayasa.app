@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { formatDate, formatDateTime, escapeHtml, showToast, sanitizeSafeUrl } from '../utils.js';
+import { formatDate, formatDateTime, escapeHtml, showToast, promptDialog, sanitizeSafeUrl } from '../utils.js';
 import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
 import { generateQrSvgDataUri } from '../lib/qrcode-svg.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
@@ -1538,7 +1538,13 @@ function fallbackCopyText(text) {
       return;
     }
   } catch (_) {}
-  window.prompt('Salin tautan verifikasi:', text);
+  promptDialog({
+    title: 'Salin Tautan Verifikasi',
+    message: 'Salin tautan verifikasi sertifikat di bawah ini:',
+    confirmText: 'Tutup',
+    hideCancel: true,
+    fields: [{ name: 'url', label: 'Tautan Verifikasi Publik', value: text, readOnly: true }]
+  });
 }
 
 window.handleCertAction = function (btn) {

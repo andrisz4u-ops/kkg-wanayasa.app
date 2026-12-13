@@ -1,4 +1,4 @@
-import { showToast, showLoading, hideLoading, escapeHtml, populateAiModelSelect, getActiveAiProviders, renderTahunAjaranOptions, detectUserDefaultKelas, detectUserDefaultMapel, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
+import { showToast, showLoading, hideLoading, escapeHtml, promptDialog, populateAiModelSelect, getActiveAiProviders, renderTahunAjaranOptions, detectUserDefaultKelas, detectUserDefaultMapel, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { navigate } from '../router.js';
@@ -22,6 +22,7 @@ let activePromesSemester = 'all'; // 'all' | 1 | 2
 let lastLoadedUserId = null;
 let availableBookProfiles = [];
 let selectedBookProfileId = null;
+let analisisCpDocAbort = null;
 
 function handleSemesterChange(newSem) {
   activePromesSemester = newSem;
@@ -724,7 +725,9 @@ export function initAnalisisCp() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  // Multi-Tab 4-in-1 Output Switcher
+  // Multi-Tab 4-in-1 Output Switcher (with AbortController teardown to prevent duplicate listeners on re-mount)
+  if (analisisCpDocAbort) analisisCpDocAbort.abort();
+  analisisCpDocAbort = new AbortController();
   document.addEventListener('click', (e) => {
     const tabBtn = e.target.closest('.analisis-tab-btn');
     if (tabBtn && tabBtn.dataset.tab) {
@@ -738,7 +741,7 @@ export function initAnalisisCp() {
         renderAnalysisCanvas(currentAnalysisData, currentInputData, activeAnalysisTab, activePromesSemester, handleSemesterChange);
       }
     }
-  });
+  }, { signal: analisisCpDocAbort.signal });
 
   // Download DOCX button (tab-aware)
   document.getElementById('btn-download-docx')?.addEventListener('click', async () => {
@@ -1112,7 +1115,7 @@ export function initAnalisisCp() {
     }
     const profile = availableBookProfiles.find(p => String(p.id) === String(selectedBookProfileId));
     const title = profile?.buku_judul || 'Buku ini';
-    if (!confirm(`Apakah Anda yakin ingin menghapus profil buku:\n"${title}"?`)) {
+    if (!await confirm(`Apakah Anda yakin ingin menghapus profil buku:\n"${title}"?`)) {
       return;
     }
     try {
@@ -1145,19 +1148,25 @@ export function initAnalisisCp() {
     const mapel = document.getElementById('select-mata-pelajaran')?.value || 'IPAS';
     const kelas = document.getElementById('select-jenjang-kelas')?.value || 'Kelas 5';
 
-    const inputTitle = prompt('Masukkan Judul / Nama Buku:', currentTitle);
-    if (!inputTitle || !inputTitle.trim()) return;
-
     let defaultYear = 2025;
-    const yearMatch = inputTitle.match(/\b(202[0-9])\b/);
+    const yearMatch = currentTitle.match(/\b(202[0-9])\b/);
     if (yearMatch) defaultYear = parseInt(yearMatch[1], 10);
 
-    const inputYearStr = prompt('Masukkan Tahun Terbit Buku (misal: 2025):', String(defaultYear));
-    if (!inputYearStr) return;
-    const inputYear = parseInt(inputYearStr.replace(/\D/g, ''), 10) || defaultYear;
+    const formValues = await promptDialog({
+      title: 'Simpan Profil Struktur Buku Baru',
+      message: `Simpan daftar bab ${mapel} (${kelas}) ke database bersama KKG.`,
+      confirmText: 'Simpan Profil',
+      fields: [
+        { name: 'judul', label: 'Judul / Nama Buku', value: currentTitle, placeholder: 'Misal: IPAS Kelas 5 Kurikulum Merdeka', required: true },
+        { name: 'tahun', label: 'Tahun Terbit', type: 'number', value: String(defaultYear), placeholder: '2025', required: true },
+        { name: 'penerbit', label: 'Penerbit / Pengarang', value: 'Kemendikbudristek', placeholder: 'Kemendikbudristek / Erlangga / Yudhistira' }
+      ]
+    });
+    if (!formValues || !formValues.judul) return;
 
-    const inputPenerbit = prompt('Masukkan Penerbit / Pengarang (misal: Kemendikbudristek / Erlangga / Yudhistira / Guru):', 'Kemendikbudristek');
-    if (inputPenerbit === null) return;
+    const inputTitle = formValues.judul;
+    const inputYear = parseInt(String(formValues.tahun).replace(/\D/g, ''), 10) || defaultYear;
+    const inputPenerbit = formValues.penerbit;
 
     try {
       showLoading('Menyimpan Profil Buku...', 'Menyimpan struktur bab ke database untuk digunakan bersama guru lain');
@@ -1194,7 +1203,7 @@ export function initAnalisisCp() {
       await loadBookProfilesForClass(kelas, mapel);
       showToast(`Berhasil memuat struktur 8 BAB resmi Kemendikbudristek untuk ${mapel} (${kelas})!`, 'success');
     }
-  });
+  }, { signal: analisisCpDocAbort.signal });
 
   // Toggle Collapsible Details Box for CP
   document.getElementById('btn-toggle-cp-details')?.addEventListener('click', () => {

@@ -187,15 +187,6 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --band-bg: ${t.deepDark} !important;
       --band-card: ${t.accent} !important;
     }
-    html.dark .rk-landing {
-      --brand: ${t.primary} !important;
-      --brand-strong: ${t.cardLight} !important;
-      --brand-ink: ${t.cardLight} !important;
-      --brand-tint: color-mix(in srgb, ${t.primary} 22%, #0e1613) !important;
-      --btn-ink: #ffffff !important;
-      --band-bg: ${t.deepDark} !important;
-      --band-card: ${t.accent} !important;
-    }
     body {
       background-image:
         radial-gradient(ellipse 600px 400px at 85% 10%, ${t.glow}, transparent),
@@ -224,7 +215,7 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     .text-teal-950, .text-teal-900 {
       color: ${t.accent} !important;
     }
-    .hover\\:text-teal-600:hover, .hover\\:text-teal-500:hover {
+    .hover\\:text-teal-600:hover, .hover\\:text-teal-500:hover, .group:hover .group-hover\\:text-teal-600 {
       color: ${t.dark} !important;
     }
 
@@ -240,10 +231,10 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     .bg-teal-50, .bg-teal-50\\/50, .bg-teal-500\\/5, .bg-teal-500\\/10 {
       background-color: ${t.light} !important;
     }
-    .bg-teal-100 {
+    .bg-teal-100, .hover\\:bg-teal-100:hover {
       background-color: ${t.cardLight} !important;
     }
-    .border-teal-500\\/10, .border-teal-500\\/20, .border-teal-100 {
+    .border-teal-500\\/10, .border-teal-500\\/20, .border-teal-100, .border-teal-200 {
       border-color: ${t.cardLight} !important;
     }
 
@@ -370,12 +361,6 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       border-color: ${t.primary}33 !important;
       border-top-color: ${t.primary} !important;
       color: ${t.deepDark} !important;
-    }
-    .dark .ai-generation-notice {
-      background: color-mix(in srgb, ${t.deepDark} 42%, #111827) !important;
-      border-color: ${t.primary}55 !important;
-      border-top-color: color-mix(in srgb, ${t.primary} 55%, #ffffff) !important;
-      color: #f1f5f9 !important;
     }
     .slide-classroom-studio {
       --slide-accent: ${t.primary} !important;
@@ -571,10 +556,6 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     .ui-page-loading i {
       color: ${t.primary};
     }
-    .dark .ui-loading-card i,
-    .dark .ui-page-loading i {
-      color: color-mix(in srgb, ${t.primary} 52%, #ffffff);
-    }
 
     /* Focus Outlines */
     button:focus-visible,
@@ -583,28 +564,6 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     textarea:focus-visible,
     .feature-workspace .fw-field:focus {
       outline-color: ${t.primary} !important;
-    }
-
-    /* Dark Mode Theme Support */
-    .dark .feature-workspace[data-feature-page="rpp"] #btn-generate-rpp.rpp-generate-btn,
-    .dark .feature-workspace[data-feature-page="kisi"] #asesmen-form .asesmen-action-footer > .asesmen-generate-btn.fw-action,
-    .dark .feature-workspace[data-feature-page="analisis-cp"][data-composition="analisis-cp"] .fw-cp-generate-action #btn-submit-generate {
-      background: linear-gradient(120deg, ${t.deepDark}, ${t.accent}) !important;
-      border-color: ${t.primary} !important;
-    }
-    .dark #panel-dashboard > :first-child {
-      background: linear-gradient(125deg, ${t.deepDark}, ${t.accent}) !important;
-      border-color: ${t.primary}44 !important;
-    }
-    .dark #panel-dashboard > .grid:has(#total-guru) > div > div:first-child > span:first-child {
-      background: ${t.deepDark} !important;
-      color: ${t.light} !important;
-      border-color: ${t.primary}44 !important;
-    }
-    .dark .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
-      background: ${t.deepDark} !important;
-      border-color: ${t.primary}44 !important;
-      color: ${t.light} !important;
     }
   `;
 }
@@ -616,10 +575,12 @@ export function renderThemeCards(currentTheme = 'teal') {
   return Object.values(THEME_PRESETS).map(t => {
     const isSelected = t.id === currentTheme;
     return `
-      <div 
+      <button
+        type="button"
         onclick="selectThemeColor('${t.id}')"
         id="theme-card-${t.id}"
-        class="theme-card cursor-pointer p-4 rounded-2xl border-2 transition-all duration-300 relative overflow-hidden group ${
+        aria-pressed="${isSelected ? 'true' : 'false'}"
+        class="theme-card w-full text-left cursor-pointer p-4 rounded-2xl border-2 transition-all duration-300 relative overflow-hidden group ${
           isSelected 
             ? 'border-slate-900 bg-white shadow-md ring-2 ring-slate-900/10' 
             : 'border-slate-200/80 bg-white/70 hover:border-slate-400 hover:bg-white'
@@ -630,7 +591,7 @@ export function renderThemeCards(currentTheme = 'teal') {
             class="w-11 h-11 rounded-xl shadow-inner shrink-0 flex items-center justify-center text-white"
             style="background: ${t.swatch}"
           >
-            <i class="fas fa-check text-xs transition-opacity ${isSelected ? 'opacity-100' : 'opacity-0'}"></i>
+            <i class="fas fa-check text-xs transition-opacity ${isSelected ? 'opacity-100' : 'opacity-0'}" aria-hidden="true"></i>
           </div>
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between gap-1">
@@ -642,7 +603,7 @@ export function renderThemeCards(currentTheme = 'teal') {
             <p class="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">${t.desc}</p>
           </div>
         </div>
-      </div>
+      </button>
     `;
   }).join('');
 }
@@ -665,6 +626,7 @@ if (typeof window !== 'undefined') {
 
     // Update active visual state on cards
     document.querySelectorAll('.theme-card').forEach(card => {
+      card.setAttribute('aria-pressed', 'false');
       card.classList.remove('border-slate-900', 'ring-2', 'ring-slate-900/10');
       card.classList.add('border-slate-200/80');
       const checkIcon = card.querySelector('.fa-check');
@@ -678,6 +640,7 @@ if (typeof window !== 'undefined') {
 
     const activeCard = document.getElementById(`theme-card-${themeId}`);
     if (activeCard) {
+      activeCard.setAttribute('aria-pressed', 'true');
       activeCard.classList.remove('border-slate-200/80');
       activeCard.classList.add('border-slate-900', 'ring-2', 'ring-slate-900/10');
       const checkIcon = activeCard.querySelector('.fa-check');

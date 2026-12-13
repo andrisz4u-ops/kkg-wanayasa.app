@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import type { CreateMateriRequest, MateriWithUploader } from '../types';
 
 import { uploadFile, deleteFile, StorageBindings } from '../lib/storage';
+import { validateUpload } from '../lib/file-ownership';
 import { createBulkNotifications } from '../lib/notification';
 
 type Bindings = {
@@ -110,6 +111,11 @@ materi.post('/', async (c) => {
         return Errors.validation(c, 'Ukuran file maksimal 10MB');
       }
 
+      const fileBytes = new Uint8Array(await file.arrayBuffer());
+      const uploadValidationError = validateUpload(file, fileBytes);
+      if (uploadValidationError) {
+        return Errors.validation(c, uploadValidationError);
+      }
       const storageEnv = await import('../lib/storage').then(m => m.resolveStorageConfig(c.env.DB, c.env));
       const uploadResult = await uploadFile(storageEnv, file, 'materi');
       if (uploadResult.error) {
@@ -240,7 +246,7 @@ materi.put('/:id', async (c) => {
       return Errors.notFound(c, 'Materi');
     }
 
-    if (existing.uploaded_by !== user.id && user.role !== 'admin') {
+    if (existing.uploaded_by !== user.id && !isAdminRole(user)) {
       return Errors.forbidden(c, 'Anda tidak memiliki akses untuk mengedit materi ini');
     }
 
@@ -324,7 +330,7 @@ materi.delete('/:id', async (c) => {
     }
 
     // Check ownership or admin
-    if (existing.uploaded_by !== user.id && user.role !== 'admin') {
+    if (existing.uploaded_by !== user.id && !isAdminRole(user)) {
       return Errors.forbidden(c, 'Anda tidak memiliki akses untuk menghapus materi ini');
     }
 
@@ -359,7 +365,7 @@ materi.get('/:id/reviews', async (c) => {
     const materiId = Number(id);
 
     const results = await c.env.DB.prepare(`
-      SELECT r.*, u.nama as user_name
+      SELECT r.id, r.materi_id, r.user_id, r.rating, r.comment, r.comment as komentar, r.created_at, u.nama as user_name
       FROM materi_reviews r
       JOIN users u ON r.user_id = u.id
       WHERE r.materi_id = ?
@@ -432,22 +438,24 @@ materi.post('/:id/reviews', async (c) => {
       'SELECT id FROM materi_reviews WHERE materi_id = ? AND user_id = ?'
     ).bind(materiId, user.id).first();
 
+    const commentText = (komentar ?? '').trim() || null;
+
     if (existing) {
-      // Update existing review
+      // Update existing review (schema uses `comment` from 0002_enhancements.sql)
       await c.env.DB.prepare(`
-        UPDATE materi_reviews 
-        SET rating = ?, komentar = ?, updated_at = datetime('now')
+        UPDATE materi_reviews
+        SET rating = ?, comment = ?
         WHERE id = ?
-      `).bind(rating, komentar?.trim() || null, (existing as any).id).run();
+      `).bind(rating, commentText, (existing as any).id).run();
 
       return successResponse(c, { updated: true }, 'Review berhasil diperbarui');
     }
 
     // Insert new review
     const result = await c.env.DB.prepare(`
-      INSERT INTO materi_reviews (materi_id, user_id, rating, komentar)
+      INSERT INTO materi_reviews (materi_id, user_id, rating, comment)
       VALUES (?, ?, ?, ?)
-    `).bind(materiId, user.id, rating, komentar?.trim() || null).run();
+    `).bind(materiId, user.id, rating, commentText).run();
 
     return successResponse(c, {
       id: result.meta.last_row_id,
@@ -503,7 +511,7 @@ materi.get('/:id/my-review', async (c) => {
     const materiId = Number(id);
 
     const review = await c.env.DB.prepare(
-      'SELECT * FROM materi_reviews WHERE materi_id = ? AND user_id = ?'
+      'SELECT id, materi_id, user_id, rating, comment, comment as komentar, created_at FROM materi_reviews WHERE materi_id = ? AND user_id = ?'
     ).bind(materiId, user.id).first();
 
     return successResponse(c, review || null);

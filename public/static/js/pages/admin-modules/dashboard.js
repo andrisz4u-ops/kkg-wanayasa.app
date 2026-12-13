@@ -1,5 +1,6 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
+import { ensureExternalLib } from '../../lib/cdn-loader.js';
 import { debounce, escapeHtml, formatDate, formatDateTime, formatRelativeTime, sanitizeCsvCell } from '../../utils.js';
 import {
   dashboardRefreshInterval, setDashboardRefreshInterval,
@@ -306,6 +307,7 @@ window.initDashboardCharts = async function () {
     const [trendsRes, memberRes] = await Promise.all([
       api(`/dashboard/trends?period=${dashboardTrendPeriod}`),
       api('/dashboard/members'),
+      ensureExternalLib('chartjs').catch(() => {}),
     ]);
     const trends = trendsRes.data;
     const memberData = memberRes.data;

@@ -5,7 +5,7 @@ import { AIService } from '../services/ai';
 import { successResponse, Errors } from '../lib/response';
 import { getOfficialCP, getOfficialCPElements, cpElementsData, getDynamicCP, getDynamicCPElements, getDynamicCPWithSource, getDynamicCPElementsWithSource, getFaseFromKelas } from '../lib/cp-data';
 import { recordCurriculumSnapshot, attachCurriculumProvenance, type CurriculumProvenance } from '../lib/curriculum-provenance';
-import { getCookie, getCurrentUser } from '../lib/auth';
+import { getCookie, getCurrentUser, isAdminRole } from '../lib/auth';
 import { recordAIGeneration } from '../lib/telemetry';
 import { generateAnalisisCpDocxBuffer, type AnalisisCpDocxInput } from '../lib/docx/analisis-cp';
 import { generateProtaDocxBuffer } from '../lib/docx/prota';
@@ -688,6 +688,8 @@ analisisCp.post('/extract-structure', requireSession, requireAIAdmission, async 
     }
 
     const ai = new AIService(c.env);
+    ai.setAbortSignal(c.req.raw.signal);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const prompt = buildStructurePrompt(text, mataPelajaran, jenjangKelas, effectiveTarget);
@@ -1401,6 +1403,8 @@ analisisCp.post('/generate', requireSession, requireAIAdmission, async (c) => {
     }
 
     const ai = new AIService(c.env);
+    ai.setAbortSignal(c.req.raw.signal);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const resolved = await resolveOfficialCP(mataPelajaran, jenjangKelas, c.env.DB);
@@ -1510,6 +1514,8 @@ analisisCp.post('/generate-stream', async (c) => {
     }
 
     const ai = new AIService(c.env);
+    ai.setAbortSignal(c.req.raw.signal);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const resolved = await resolveOfficialCP(mataPelajaran, jenjangKelas, c.env.DB);
@@ -2040,7 +2046,10 @@ analisisCp.get('/official-cp', async (c) => {
 // ============================================
 // Self-healing: Ensure analisis_cp_history Table Exists
 // ============================================
+const ensuredAnalisisCpDbs = new WeakSet<D1Database>();
+
 export async function ensureAnalisisCpTables(db: D1Database): Promise<void> {
+  if (ensuredAnalisisCpDbs.has(db)) return;
   try {
     await db.prepare('SELECT 1 FROM analisis_cp_history LIMIT 1').first();
   } catch {
@@ -2133,16 +2142,10 @@ export async function ensureAnalisisCpTables(db: D1Database): Promise<void> {
   } catch {
     try { await db.prepare('ALTER TABLE curriculum_standard_chapters ADD COLUMN penerbit TEXT').run(); } catch (_) {}
   }
-  // Drop obsolete unique indexes so multiple books/editions can be saved per subject & grade
-  try {
-    await db.prepare('DROP INDEX IF EXISTS idx_curriculum_mapel_kelas').run();
-  } catch (_) {}
-  try {
-    await db.prepare('DROP INDEX IF EXISTS idx_curr_mapel_kelas').run();
-  } catch (_) {}
   try {
     await db.prepare('CREATE INDEX IF NOT EXISTS idx_curr_mapel_kelas ON curriculum_standard_chapters(mata_pelajaran, jenjang_kelas)').run();
   } catch (_) {}
+  ensuredAnalisisCpDbs.add(db);
 }
 
 // 5. Simpan Hasil Analisis ke Database & CP Kolaboratif
@@ -2406,7 +2409,7 @@ analisisCp.delete('/:id', async (c) => {
     const item: any = await c.env.DB.prepare(`SELECT user_id FROM analisis_cp_history WHERE id = ?`).bind(id).first();
     if (!item) return Errors.notFound(c, 'Dokumen Analisis CP tidak ditemukan');
 
-    if (item.user_id !== user.id && user.role !== 'admin') {
+    if (item.user_id !== user.id && !isAdminRole(user)) {
       return Errors.forbidden(c, 'Hanya pembuat dokumen atau admin yang dapat menghapus dokumen ini');
     }
 

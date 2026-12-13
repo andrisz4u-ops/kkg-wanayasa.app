@@ -819,7 +819,7 @@ Organ pencernaan yang ditunjuk oleh huruf X berfungsi untuk menghasilkan enzim .
                 expect(chunkedBigRes.status).toBe(413);
                 expect(cancelled).toBe(true);
 
-                vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png; charset=binary' } })));
+                vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]), { status: 200, headers: { 'Content-Type': 'image/png; charset=binary' } })));
                 const okRes = await kisiRoute.request('/proxy-image?url=https://example.com/ok.png', authInit, authEnv);
                 expect(okRes.status).toBe(200);
                 expect(okRes.headers.get('Content-Type')).toBe('image/png');

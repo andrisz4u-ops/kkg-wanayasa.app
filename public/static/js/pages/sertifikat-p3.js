@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { escapeHtml, showToast, confirm, sanitizeCsvCell } from '../utils.js';
+import { escapeHtml, showToast, confirm, promptDialog, sanitizeCsvCell } from '../utils.js';
 import { renderEmptyState } from '../ui-load-state.js';
 
 let cachedSummary = {
@@ -454,14 +454,25 @@ window.revokeCertFromUi = async function (btn) {
   const nomor = btn?.dataset?.revokeNomor || '';
   if (!id) return;
 
-  const ok = await confirm(`Cabut sertifikat nomor ${nomor}? Setelah dicabut, verifikasi QR akan menampilkan status DICABUT secara permanen.`, 'Konfirmasi Pencabutan Sertifikat');
-  if (!ok) return;
-
-  const reason = window.prompt('Masukkan alasan resmi pencabutan sertifikat (minimal 5 karakter):', '');
-  if (!reason || reason.trim().length < 5) {
-    showToast('Pencabutan dibatalkan: alasan minimal 5 karakter wajib diisi.', 'warning');
-    return;
-  }
+  const result = await promptDialog({
+    title: 'Konfirmasi Pencabutan Sertifikat',
+    message: `Cabut sertifikat nomor ${nomor}? Setelah dicabut, verifikasi QR akan menampilkan status DICABUT secara permanen.`,
+    confirmText: 'Cabut Sertifikat',
+    danger: true,
+    fields: [
+      {
+        name: 'reason',
+        label: 'Alasan resmi pencabutan (minimal 5 karakter)',
+        type: 'textarea',
+        rows: 3,
+        placeholder: 'Contoh: Kesalahan penulisan nama peserta / diterbitkan ganda',
+        required: true,
+        minLength: 5,
+      }
+    ]
+  });
+  if (!result || !result.reason || result.reason.trim().length < 5) return;
+  const reason = result.reason.trim();
 
   try {
     await api(`/sertifikat/${id}/revoke`, {

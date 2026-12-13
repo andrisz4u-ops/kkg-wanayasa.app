@@ -1,4 +1,5 @@
 
+import { ensureDocxLibs } from '../lib/cdn-loader.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { formatDate, escapeHtml, showToast, populateAiModelSelect } from '../utils.js';
@@ -342,7 +343,7 @@ export function renderSurat() {
           <div class="flex flex-col md:flex-row items-center justify-between gap-4 p-6 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-blue-500/10 to-indigo-500/10 border border-emerald-500/20">
             <div>
               <div class="font-bold text-[var(--color-text-primary)] flex items-center gap-2">
-                <i class="fas fa-sparkles text-amber-500"></i> AI Generator Resume Hasil Pekerjaan (LHP)
+                <i class="fas fa-wand-magic-sparkles text-amber-500" aria-hidden="true"></i> AI Generator Resume Hasil Pekerjaan (LHP)
               </div>
               <p class="text-xs text-[var(--color-text-secondary)] mt-1">AI otomatis menyusun butir-butir resume hasil pelaksanaan tugas KKG secara substansial & formal.</p>
             </div>
@@ -1501,6 +1502,7 @@ window.downloadSuratDocxClientSide = async function () {
   }
 
   try {
+    await ensureDocxLibs();
     const docxLib = window.docx;
     if (!docxLib) throw new Error('Library DOCX belum dimuat. Silakan refresh halaman.');
 
@@ -1763,7 +1765,7 @@ window.viewSurat = async function (id) {
 }
 
 window.deleteSurat = async function (id) {
-  if (!confirm('Yakin ingin menghapus surat ini?')) return;
+  if (!await confirm('Yakin ingin menghapus surat ini?')) return;
   try {
     await api(`/surat/${id}`, { method: 'DELETE' });
     showToast('Surat berhasil dihapus', 'success');

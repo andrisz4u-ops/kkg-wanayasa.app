@@ -3,7 +3,12 @@
 
 import { DEFAULT_TENANT_ID } from './tenant';
 
-export type SessionUser = Record<string, unknown> & { id: number };
+export type SessionUser = Record<string, unknown> & {
+  id: number;
+  role?: unknown;
+  role_label?: unknown;
+  role_extended?: unknown;
+};
 
 const ITERATIONS = 100000;
 const KEY_LENGTH = 256;
@@ -247,4 +252,16 @@ export function validatePassword(password: string): { valid: boolean; message: s
     return { valid: false, message: 'Password harus mengandung angka' };
   }
   return { valid: true, message: '' };
+}
+
+/**
+ * Centralized admin role check supporting both `admin` and `super_admin`
+ * across `role_extended`, `role_label`, and base `role`.
+ */
+export function isAdminRole(
+  user: { role?: unknown; role_label?: unknown; role_extended?: unknown } | null | undefined
+): boolean {
+  if (!user) return false;
+  const r = String(user.role_extended || user.role_label || user.role || '').trim().toLowerCase();
+  return r === 'admin' || r === 'super_admin';
 }

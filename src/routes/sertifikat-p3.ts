@@ -40,6 +40,11 @@ function canViewAllCerts(user: any): boolean {
 
 function canIssueManualCerts(user: any): boolean {
   const role = getRole(user);
+  return ['super_admin', 'admin', 'pengawas'].includes(role);
+}
+
+function canCreateSeriesProgram(user: any): boolean {
+  const role = getRole(user);
   return ['super_admin', 'admin', 'ketua_kkg', 'operator'].includes(role);
 }
 
@@ -383,7 +388,7 @@ export function registerSertifikatP3Routes(sertifikat: Hono<{ Bindings: AppBindi
   async function handleManualOrBulkIssue(c: any, sourceType: 'manual' | 'bulk') {
     const user = c.get('user');
     if (!canIssueManualCerts(user)) {
-      return Errors.forbidden(c, 'Hanya Admin, Operator, atau Ketua KKG yang dapat menerbitkan sertifikat manual/bulk');
+      return Errors.forbidden(c, 'Hanya Admin atau Pengawas Pembina yang dapat menerbitkan sertifikat manual/bulk bertanda tangan ganda');
     }
 
     let body: any;
@@ -650,7 +655,7 @@ export function registerSertifikatP3Routes(sertifikat: Hono<{ Bindings: AppBindi
   sertifikat.post('/programs', requireSession, async (c) => {
     try {
       const user = c.get('user');
-      if (!canIssueManualCerts(user)) {
+      if (!canCreateSeriesProgram(user)) {
         return Errors.forbidden(c, 'Hanya Admin, Operator, atau Ketua KKG yang dapat membuat program seri');
       }
 

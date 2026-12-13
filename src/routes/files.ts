@@ -299,6 +299,15 @@ files.get('/:key{.+}', async (c) => {
                     if (object.httpEtag) {
                         headers.set('etag', object.httpEtag);
                     }
+                    const safeInlineRasterMimes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+                    const servedMime = (headers.get('content-type') || 'application/octet-stream').toLowerCase().split(';')[0].trim();
+                    if (!safeInlineRasterMimes.has(servedMime)) {
+                        headers.set('content-disposition', 'attachment');
+                        if (servedMime === 'text/html' || servedMime === 'application/xhtml+xml' || servedMime === 'image/svg+xml' || servedMime === 'text/xml' || servedMime === 'application/xml') {
+                            headers.set('content-type', 'application/octet-stream');
+                        }
+                    }
+                    headers.set('content-security-policy', "default-src 'none'; sandbox");
                     headers.set('x-content-type-options', 'nosniff');
                     headers.set('cache-control', metadata?.visibility === 'private' ? 'private, no-store' : 'public, max-age=86400');
                     if (metadata?.visibility !== 'private') {

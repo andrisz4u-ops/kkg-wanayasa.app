@@ -3,6 +3,7 @@
  * Uses docx library to generate Word documents
  */
 
+import { fetchSafeRasterImage, detectRasterImageMagic } from '../url-safety';
 import {
     Document,
     Paragraph,
@@ -1281,18 +1282,20 @@ export async function generateKopSuratDocx(kopSuratUrl?: string | null, isLandsc
                 if (commaIdx !== -1) {
                     const header = kopSuratUrl.slice(0, commaIdx);
                     const base64Str = kopSuratUrl.slice(commaIdx + 1);
-                    contentType = header.includes('jpeg') || header.includes('jpg') ? 'image/jpeg' : 'image/png';
-                    const bytes = base64ToBytes(base64Str);
-                    arrBuf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+                    if (/^data:image\/(png|jpeg|jpg);base64$/i.test(header.trim())) {
+                        const bytes = base64ToBytes(base64Str);
+                        const magic = detectRasterImageMagic(bytes);
+                        if (bytes.byteLength <= 2 * 1024 * 1024 && (magic === 'png' || magic === 'jpg')) {
+                            contentType = magic === 'jpg' ? 'image/jpeg' : 'image/png';
+                            arrBuf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+                        }
+                    }
                 }
             } else {
-                const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
-                    ? AbortSignal.timeout(3500)
-                    : undefined;
-                const resp = await fetch(kopSuratUrl, { signal });
-                if (resp.ok) {
-                    contentType = resp.headers.get('content-type') || '';
-                    arrBuf = await resp.arrayBuffer();
+                const fetched = await fetchSafeRasterImage(kopSuratUrl, { maxBytes: 2 * 1024 * 1024, timeoutMs: 3500, allowedTypes: ['png', 'jpg'] });
+                if (fetched) {
+                    contentType = fetched.contentType;
+                    arrBuf = fetched.bytes.buffer.slice(fetched.bytes.byteOffset, fetched.bytes.byteOffset + fetched.bytes.byteLength) as ArrayBuffer;
                 }
             }
 

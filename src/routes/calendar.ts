@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import { createAuditLog } from '../lib/audit';
 import { createReservedCalendarEvent, repairCalendarReservation, syncUpcomingCalendarActivities, updateCalendarEvent } from '../lib/calendar-reservations';
@@ -205,7 +205,7 @@ calendar.put('/events/:id', async (c) => {
         }
 
         // Check ownership or admin
-        if (existing.created_by !== user.id && user.role !== 'admin') {
+        if (existing.created_by !== user.id && !isAdminRole(user)) {
             return Errors.forbidden(c, 'Anda tidak memiliki akses untuk mengubah event ini');
         }
 
@@ -227,7 +227,7 @@ calendar.put('/events/:id', async (c) => {
         }
 
         const updated = await updateCalendarEvent(c.env.DB, {
-            eventId: Number(id), userId: user.id, isAdmin: user.role === 'admin',
+            eventId: Number(id), userId: user.id, isAdmin: isAdminRole(user),
             linkChanged, kegiatanId: nextKegiatanId == null ? null : Number(nextKegiatanId),
             oldKegiatanId: existing.kegiatan_id == null ? null : Number(existing.kegiatan_id),
             updateValues: [
@@ -280,7 +280,7 @@ calendar.delete('/events/:id', async (c) => {
         }
 
         // Check ownership or admin
-        if (existing.created_by !== user.id && user.role !== 'admin') {
+        if (existing.created_by !== user.id && !isAdminRole(user)) {
             return Errors.forbidden(c, 'Anda tidak memiliki akses untuk menghapus event ini');
         }
 
@@ -324,7 +324,7 @@ calendar.post('/sync-kegiatan', async (c) => {
     const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-    if (!user || user.role !== 'admin') {
+    if (!user || !isAdminRole(user)) {
         return Errors.forbidden(c, 'Hanya admin yang dapat melakukan sinkronisasi');
     }
 

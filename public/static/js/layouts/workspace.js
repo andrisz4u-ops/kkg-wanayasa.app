@@ -137,7 +137,7 @@ export function renderWorkspaceLayout({ content, page, meta, name, topNav, sideb
           <p class="wk-sidebar-note">Ruang bersama guru SD dan KKG</p>
         </aside>
         <div class="wk-workspace-page">
-          <div class="wk-context-bar print:hidden"><div class="wk-context-inner"><span>Ruang kerja</span><span aria-hidden="true">/</span><strong>${escapeHtml(page === 'home' ? 'Beranda' : meta.title)}</strong></div></div>
+          <nav class="wk-context-bar print:hidden" aria-label="Breadcrumb"><div class="wk-context-inner">${page === 'home' ? '<span>Ruang kerja</span>' : '<button type="button" onclick="navigate(\'home\')" class="hover:underline cursor-pointer bg-transparent border-0 p-0 font-inherit text-inherit">Ruang kerja</button>'}<span aria-hidden="true">/</span><strong aria-current="page">${escapeHtml(page === 'home' ? 'Beranda' : meta.title)}</strong></div></nav>
           <main id="main-content" tabindex="-1" class="wk-main"><div id="page-content-wrapper" class="wk-page ${['games', 'tts'].includes(page) ? 'wk-page-wide' : ''}">${content}</div></main>
         </div>
       </div>

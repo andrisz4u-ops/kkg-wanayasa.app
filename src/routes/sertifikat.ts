@@ -1146,6 +1146,24 @@ sertifikat.post('/kegiatan/:id/approval-link', requireSession, async (c) => {
       }, 409);
     }
 
+    // Mencegah pemalsuan tanda tangan lintas peran: jika pembuat link tidak memiliki hak tanda tangan
+    // untuk role_type target (mis. operator/ketua_kkg membuat link untuk pengawas), profil penandatangan
+    // target wajib sudah mengaktifkan PIN 6 digit.
+    const requiredSignPerm = roleType === 'pengawas'
+      ? PERMISSIONS.SERTIFIKAT_SIGN_PENGAWAS
+      : PERMISSIONS.SERTIFIKAT_SIGN_KETUA;
+    const callerCanSignTarget = isStrictAdminRole(userRole) || hasPermission(userRole, requiredSignPerm);
+    if (!callerCanSignTarget) {
+      const targetSigner = await getSignerProfileSafe(c.env.DB, roleType);
+      const hasActivePin = Boolean(String(targetSigner?.pin_hash || '').trim());
+      if (!hasActivePin) {
+        return Errors.forbidden(
+          c,
+          `Profil penandatangan ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} wajib mengaktifkan PIN 6 digit terlebih dahulu sebelum link pengesahan dapat dibuat oleh pihak lain.`
+        );
+      }
+    }
+
     const rawToken = generateMagicApprovalToken();
     const tokenHash = await hashMagicApprovalToken(rawToken);
     const expiresMs = Date.now() + expiresHours * 3600 * 1000;
@@ -2305,14 +2323,15 @@ sertifikat.get('/kegiatan/:id/list', requireSession, async (c) => {
       const mRes = await c.env.DB.prepare(`
         SELECT id, source_type as source, kegiatan_id, program_id, nomor_sertifikat, token_hash, status,
                issued_at as diterbitkan_at, recipient_role,
+               recipient_name as nama_guru, recipient_nip as nip, recipient_school as sekolah,
                judul_kegiatan as nama_kegiatan, jenis_kegiatan,
                tanggal_mulai as tanggal, tempat, alokasi_jp, narasumber,
                ttd_ketua_nama, ttd_ketua_nip, ttd_ketua_at,
                ttd_pengawas_nama, ttd_pengawas_nip, ttd_pengawas_at
         FROM sertifikat_manual
-        WHERE user_id = ? AND status = 'terbit'
+        WHERE kegiatan_id = ? AND status = 'terbit'
         ORDER BY tanggal_mulai DESC
-      `).bind(user.id).all();
+      `).bind(kegiatanId).all();
       manualRows = mRes.results || [];
     } catch (err) {
       if (!isMissingSchemaError(err)) throw err;

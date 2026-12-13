@@ -110,7 +110,7 @@ app.use('*', secureHeaders({
 app.use('/api/*', cors({
   origin: (origin, c) => allowedCorsOrigin(origin, c.req.url, c.env.ENVIRONMENT, c.env.CORS_ORIGINS),
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-AI-Job-Id'],
+  allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-AI-Job-Id', 'X-AI-Force-New', 'X-Assessment-Replay-Only'],
   credentials: true,
   maxAge: 86400,
 }));

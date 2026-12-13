@@ -75,9 +75,22 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
     expect(issuedCount).toBe(1);
 
     // 2. Also issue a Manual Narasumber certificate (8 JP) linked to user_id 904 in 2025
-    const manualRes = await app.request('/api/sertifikat/manual', {
+    // Ketua KKG alone must NOT bypass Pengawas dual sign-off on instant manual issuance
+    const blockedManualRes = await app.request('/api/sertifikat/manual', {
       method: 'POST',
       headers: { Cookie: 'session=sess_ketua', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        judul_kegiatan: 'Bimtek Kurikulum Merdeka',
+        tanggal_mulai: '2025-08-17',
+        alokasi_jp: 8,
+        recipient_name: 'Ibu Rina, S.Pd',
+      }),
+    }, envObj());
+    expect(blockedManualRes.status).toBe(403);
+
+    const manualRes = await app.request('/api/sertifikat/manual', {
+      method: 'POST',
+      headers: { Cookie: 'session=sess_admin', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         user_id: 904,
         recipient_name: 'Ibu Rina, S.Pd',

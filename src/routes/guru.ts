@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import type { User, UserPublic } from '../types';
 
@@ -188,7 +188,7 @@ guru.put('/:id/role', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const currentUser: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!currentUser || currentUser.role !== 'admin') {
+  if (!currentUser || !isAdminRole(currentUser)) {
     return Errors.forbidden(c);
   }
 
@@ -205,7 +205,7 @@ guru.put('/:id/role', async (c) => {
     }
 
     // Prevent self-demotion
-    if (Number(id) === currentUser.id && role !== 'admin') {
+    if (Number(id) === currentUser.id && role !== 'admin' && role !== 'super_admin') {
       return Errors.validation(c, 'Anda tidak dapat menghapus role admin dari diri sendiri');
     }
 

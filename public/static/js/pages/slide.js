@@ -568,7 +568,7 @@ function showConflictActions() {
   actions.innerHTML = '<button type="button" id="sg-use-server-copy">Gunakan versi server</button><button type="button" id="sg-save-local-copy">Simpan draf lokal sebagai salinan baru</button>';
   status.after(actions);
   actions.querySelector('#sg-use-server-copy').addEventListener('click', async () => {
-    try { const client = syncClient; const saved = await client.read(client.conflict.documentId); if (!confirm('Ganti draf di layar dengan versi server? Perubahan lokal tetap ada di perangkat ini.')) return; await restoreServerDraft(saved, client); }
+    try { const client = syncClient; const saved = await client.read(client.conflict.documentId); if (!await confirm('Ganti draf di layar dengan versi server? Perubahan lokal tetap ada di perangkat ini.')) return; await restoreServerDraft(saved, client); }
     catch (error) { showToast(error.message || 'Tidak dapat memuat versi server.', 'error'); }
   });
   actions.querySelector('#sg-save-local-copy').addEventListener('click', () => { actions.remove(); S.serverDocumentId = createDraftDocumentId(); S.serverRevision = 0; initializeSyncClient(); save(); });
@@ -611,7 +611,7 @@ async function openServerDrafts() {
     root.innerHTML = `<h2 id="sg-server-drafts-title">Draf presentasi di server</h2><p>Hanya draf milik akun ini. Memulihkan draf akan mengganti isi yang sedang dibuka; draf lokal tetap tersimpan.</p><div>${drafts.length ? drafts.map((draft, index) => `<button type="button" class="ss-server-draft" data-index="${index}">${esc(draft.title)} · Revisi ${Number(draft.revision)} · ${esc(draft.server_updated_at || '')}</button>`).join('') : '<p>Belum ada draf presentasi di server.</p>'}</div><button type="button" id="sg-close-server-drafts">Tutup</button>`;
     root.querySelector('#sg-close-server-drafts').addEventListener('click', () => closeUiDialog(root));
     root.querySelectorAll('.ss-server-draft').forEach(button => button.addEventListener('click', async () => {
-      if (!confirm('Buka draf server ini? Isi yang sedang terbuka akan diganti; draf lokal tetap tersimpan.')) return;
+      if (!await confirm('Buka draf server ini? Isi yang sedang terbuka akan diganti; draf lokal tetap tersimpan.')) return;
       try { if (client === syncClient && await restoreServerDraft(await client.read(drafts[Number(button.dataset.index)].document_id), client)) closeUiDialog(root); }
       catch (error) { showToast(error.message || 'Tidak dapat membuka draf server.', 'error'); }
     }));

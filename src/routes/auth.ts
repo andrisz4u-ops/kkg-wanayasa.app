@@ -8,7 +8,9 @@ import {
   getCurrentUser,
   getCookie,
   generateCSRFToken,
-  invalidateSessionUserCache
+  invalidateSessionUserCache,
+  isAdminRole,
+  validatePassword
 } from '../lib/auth';
 import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { successResponse, Errors, ErrorCodes } from '../lib/response';
@@ -25,7 +27,7 @@ import { findMatchingSchool, formatStandardSchoolName } from '../lib/school-norm
 import { DEFAULT_TENANT_ID } from '../lib/tenant';
 import type { User, LoginRequest, RegisterRequest } from '../types';
 
-type Bindings = { DB: D1Database };
+type Bindings = { DB: D1Database; ENVIRONMENT?: string; APP_URL?: string };
 
 const auth = new Hono<{ Bindings: Bindings }>();
 
@@ -74,15 +76,31 @@ auth.post('/login', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
 
     const { email, password } = validation.data;
 
-    // Find user with school information
-    const user: any = await c.env.DB.prepare(`
-      SELECT u.id, u.email, u.password_hash, u.nama, COALESCE(u.role_label, u.role) as role, u.role_label,
-             u.nip, u.sekolah, u.mata_pelajaran, u.no_hp, u.foto_url, u.is_approved, u.is_active, u.sekolah_id, u.tenant_id,
-             s.nama as sekolah_nama, s.kepala_sekolah, s.nip_kepala_sekolah, s.kop_surat_url
-      FROM users u
-      LEFT JOIN sekolah s ON u.sekolah_id = s.id
-      WHERE u.email = ?
-    `).bind(email.toLowerCase().trim()).first();
+    // Find user with school information (support extended roles with pre-0045 fallback)
+    let user: any;
+    try {
+      user = await c.env.DB.prepare(`
+        SELECT u.id, u.email, u.password_hash, u.nama,
+               COALESCE(u.role_extended, u.role_label, u.role) as role,
+               COALESCE(u.role_extended, u.role_label, u.role) as role_label,
+               COALESCE(u.role_extended, u.role_label, u.role) as role_extended,
+               u.nip, u.sekolah, u.mata_pelajaran, u.no_hp, u.foto_url, u.is_approved, u.is_active, u.sekolah_id, u.tenant_id,
+               s.nama as sekolah_nama, s.kepala_sekolah, s.nip_kepala_sekolah, s.kop_surat_url
+        FROM users u
+        LEFT JOIN sekolah s ON u.sekolah_id = s.id
+        WHERE u.email = ?
+      `).bind(email.toLowerCase().trim()).first();
+    } catch (loginColErr: any) {
+      if (!String(loginColErr?.message || loginColErr).includes('role_extended')) throw loginColErr;
+      user = await c.env.DB.prepare(`
+        SELECT u.id, u.email, u.password_hash, u.nama, COALESCE(u.role_label, u.role) as role, u.role_label,
+               u.nip, u.sekolah, u.mata_pelajaran, u.no_hp, u.foto_url, u.is_approved, u.is_active, u.sekolah_id, u.tenant_id,
+               s.nama as sekolah_nama, s.kepala_sekolah, s.nip_kepala_sekolah, s.kop_surat_url
+        FROM users u
+        LEFT JOIN sekolah s ON u.sekolah_id = s.id
+        WHERE u.email = ?
+      `).bind(email.toLowerCase().trim()).first();
+    }
 
     if (!user) {
       logger.auth('login_failed', undefined, { reason: 'user_not_found', email });
@@ -100,7 +118,7 @@ auth.post('/login', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
     // Actually, it's safer to check for everyone if they are in the users table
     if (user.is_approved === 0 || user.is_approved === null) {
       // Allow if role is admin (just in case they were added via SQL and is_approved wasn't set)
-      if (user.role !== 'admin' && user.role !== 'operator') {
+      if (!isAdminRole(user) && user.role !== 'operator') {
         logger.auth('login_failed', user.id, { reason: 'not_approved', email });
         return c.json({
           success: false,
@@ -275,21 +293,8 @@ auth.post('/register', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
           sekolahId = matched.id;
           resolvedSekolahName = matched.nama; // Use canonical registered name
         } else {
-          // Standardize school format: e.g. "sd negeri 5 wanayasa" -> "SDN 5 Wanayasa"
+          // Standardize school format on user row; defer master sekolah creation until admin approval
           resolvedSekolahName = formatStandardSchoolName(resolvedSekolahName);
-          // Register new school into sekolah table to prevent future duplicate fragmentation
-          try {
-            const isSwasta = /^(sdit|smpit|smait|smk\s+swasta|swasta)/i.test(resolvedSekolahName);
-            const insResult = await c.env.DB.prepare(`
-              INSERT INTO sekolah (nama, tipe, is_sekretariat, is_sekolah_penggerak)
-              VALUES (?, ?, 0, 0)
-            `).bind(resolvedSekolahName, isSwasta ? 'swasta' : 'negeri').run();
-            if (insResult?.meta?.last_row_id) {
-              sekolahId = insResult.meta.last_row_id as number;
-            }
-          } catch (insertErr) {
-            console.warn('Auto-create sekolah note:', insertErr);
-          }
         }
       } catch (err) {
         console.error('Error resolving canonical sekolah:', err);
@@ -540,9 +545,9 @@ auth.post('/forgot-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =
       'INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (?, ?, ?)'
     ).bind(user.id, token, expiresAt).run();
 
-    // Get email settings
+    // Get email & canonical origin settings
     const emailSettings = await c.env.DB.prepare(
-      "SELECT key, value FROM settings WHERE key IN ('email_provider', 'email_api_key', 'email_from')"
+      "SELECT key, value FROM settings WHERE key IN ('email_provider', 'email_api_key', 'email_from', 'app_url', 'nama_kkg')"
     ).all();
 
     const settings: any = {};
@@ -550,8 +555,10 @@ auth.post('/forgot-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =
       settings[row.key] = row.value;
     });
 
-    // Build reset URL
-    const baseUrl = c.req.raw.url.split('/api')[0];
+    // Build reset URL from trusted APP_URL / settings.app_url (prevents Host header poisoning)
+    const configuredBase = String(settings.app_url || c.env?.APP_URL || '').trim().replace(/\/+$/, '');
+    const fallbackOrigin = new URL(c.req.url).origin;
+    const baseUrl = /^https?:\/\//i.test(configuredBase) ? configuredBase : fallbackOrigin;
     const resetUrl = `${baseUrl}/#/reset-password?token=${token}`;
 
     // Send email if configured
@@ -574,13 +581,15 @@ auth.post('/forgot-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =
 
       logger.auth('forgot_password', user.id, { email: user.email, email_sent: true });
     } else {
-      // If email not configured, log the token for development
+      const isDev = c.env?.ENVIRONMENT === 'development';
       logger.auth('forgot_password', user.id, {
         email: user.email,
         email_sent: false,
-        dev_reset_url: resetUrl
+        ...(isDev ? { dev_reset_url: resetUrl } : {})
       });
-      console.log(`[DEV] Password reset link for ${email}: ${resetUrl}`);
+      if (isDev) {
+        console.log(`[DEV] Password reset link for ${email}: ${resetUrl}`);
+      }
     }
 
     return successResponse(c, null, 'Jika email terdaftar, Anda akan menerima link reset password.');
@@ -602,21 +611,22 @@ auth.post('/reset-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =>
       return Errors.validation(c, 'Token dan password baru harus diisi');
     }
 
-    // Validate password strength
-    if (new_password.length < 8) {
-      return Errors.validation(c, 'Password minimal 8 karakter');
+    // Validate password strength consistently with registration/change-password
+    const pwCheck = validatePassword(new_password);
+    if (!pwCheck.valid) {
+      return Errors.validation(c, pwCheck.message);
     }
 
-    // Find valid token
+    // Atomically consume valid non-expired token (normalizing ISO-8601 expires_at via datetime())
     const resetToken: any = await c.env.DB.prepare(`
-      SELECT prt.*, u.id as user_id, u.email 
-      FROM password_reset_tokens prt
-      JOIN users u ON prt.user_id = u.id
-      WHERE prt.token = ? AND prt.used = 0 AND prt.expires_at > datetime('now')
+      UPDATE password_reset_tokens
+      SET used = 1
+      WHERE token = ? AND used = 0 AND datetime(expires_at) > datetime('now')
+      RETURNING user_id
     `).bind(token).first();
 
     if (!resetToken) {
-      logger.auth('reset_password', undefined, { token: token.substring(0, 10) + '...', valid: false });
+      logger.auth('reset_password', undefined, { token: String(token).substring(0, 8) + '...', valid: false });
       return c.json({
         success: false,
         error: {
@@ -633,11 +643,6 @@ auth.post('/reset-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =>
     await c.env.DB.prepare(
       'UPDATE users SET password_hash = ?, updated_at = datetime("now") WHERE id = ?'
     ).bind(newHash, resetToken.user_id).run();
-
-    // Mark token as used
-    await c.env.DB.prepare(
-      'UPDATE password_reset_tokens SET used = 1 WHERE token = ?'
-    ).bind(token).run();
 
     // Invalidate all sessions for this user
     await c.env.DB.prepare(
@@ -662,7 +667,7 @@ auth.get('/verify-reset-token/:token', async (c) => {
 
     const resetToken: any = await c.env.DB.prepare(`
       SELECT id FROM password_reset_tokens 
-      WHERE token = ? AND used = 0 AND expires_at > datetime('now')
+      WHERE token = ? AND used = 0 AND datetime(expires_at) > datetime('now')
     `).bind(token).first();
 
     return successResponse(c, { valid: !!resetToken });

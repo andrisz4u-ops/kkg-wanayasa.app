@@ -48,13 +48,20 @@ export async function streamPost(endpoint, data, onEvent, options = {}) {
     timer = setTimeout(() => controller.abort(new DOMException('Koneksi tidak mengirim kabar. Coba lagi saat jaringan stabil.', 'TimeoutError')), options.idleTimeout ?? 120000);
   };
   const jobId = options.jobId || crypto.randomUUID();
+  const LAST_JOB_KEY = 'kkg_last_ai_job';
+  try { sessionStorage.setItem(LAST_JOB_KEY, JSON.stringify({ jobId, endpoint: url, startedAt: Date.now() })); } catch {}
   try {
     controller.signal.throwIfAborted();
     let csrf = await getCsrfToken();
     controller.signal.throwIfAborted();
+    const buildHeaders = () => {
+      const h = { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf || '', 'X-AI-Job-Id': jobId };
+      if (options.forceNew === true) h['X-AI-Force-New'] = '1';
+      return h;
+    };
     const send = () => fetch(url, {
       method: 'POST', credentials: 'include', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf || '', 'X-AI-Job-Id': jobId, 'X-AI-Force-New': '1' },
+      headers: buildHeaders(),
       body: JSON.stringify(data),
     });
     armTimeout();
@@ -116,6 +123,9 @@ export async function streamPost(endpoint, data, onEvent, options = {}) {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', abort);
     controller.signal.removeEventListener('abort', cancelReader);
+    if (completed) {
+      try { sessionStorage.removeItem(LAST_JOB_KEY); } catch {}
+    }
     await reader?.cancel().catch(() => {});
     activeRequests.delete(url);
   }

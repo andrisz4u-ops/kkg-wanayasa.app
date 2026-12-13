@@ -11,7 +11,7 @@ describe('browser module contracts', () => {
       'formatDate', 'formatDateTime', 'formatFileSize', 'formatRelativeTime', 'getActiveAiJobSignal',
       'getActiveAiProviders', 'getActiveTahunAjaran', 'getAvatarColor', 'getInitials',
       'getQueryParams', 'hasActiveAiJob', 'hideLoading', 'isAiJobRunning', 'moduleToast', 'nl2br',
-      'openAiLiveMonitor', 'parseDate', 'populateAiModelSelect', 'renderTahunAjaranOptions',
+      'openAiLiveMonitor', 'parseDate', 'populateAiModelSelect', 'promptDialog', 'renderTahunAjaranOptions',
       'sanitizeCsvCell', 'sanitizeSafeUrl', 'showLoading', 'showToast', 'skeletonCards', 'skeletonList', 'skeletonTable', 'streamPost',
       'truncate',
     ]);

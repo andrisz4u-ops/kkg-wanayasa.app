@@ -188,7 +188,7 @@ export function getFileExtension(filename: string): string {
  * Check if file type is allowed
  */
 export function isAllowedFileType(mimeType: string, extension: string): boolean {
-    return ALL_ALLOWED_MIME_TYPES.includes(mimeType) ||
+    return ALL_ALLOWED_MIME_TYPES.includes(mimeType) &&
         ALL_ALLOWED_EXTENSIONS.includes(extension.toLowerCase());
 }
 

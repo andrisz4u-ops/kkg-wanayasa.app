@@ -444,6 +444,123 @@ export function confirm(message, title = 'Konfirmasi') {
 }
 
 /**
+ * Accessible form/copy prompt dialog (replaces native window.prompt)
+ */
+export function promptDialog({
+  title = 'Masukkan Data',
+  message = '',
+  fields = [],
+  confirmText = 'Simpan',
+  cancelText = 'Batal',
+  danger = false,
+  hideCancel = false,
+} = {}) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const uid = `prompt-dialog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const titleId = `${uid}-title`;
+    const overlay = document.createElement('div');
+    overlay.id = uid;
+    overlay.className = 'fixed inset-0 bg-black/60 backdrop-blur-sm z-[10050] flex items-center justify-center p-4';
+
+    const fieldsHtml = fields.map((f, idx) => {
+      const fid = `${uid}-f-${idx}`;
+      const val = escapeHtml(f.value ?? '');
+      const ph = escapeHtml(f.placeholder ?? '');
+      const ro = f.readOnly ? 'readonly' : '';
+      const req = f.required ? 'required' : '';
+      const minAttr = f.minLength ? `minlength="${Number(f.minLength)}"` : '';
+      const baseCls = 'w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]';
+      const control = f.type === 'textarea'
+        ? `<textarea id="${fid}" name="${escapeHtml(f.name)}" rows="${Number(f.rows || 3)}" placeholder="${ph}" ${ro} ${req} ${minAttr} class="${baseCls}">${val}</textarea>`
+        : `<input id="${fid}" type="${escapeHtml(f.type || 'text')}" name="${escapeHtml(f.name)}" value="${val}" placeholder="${ph}" ${ro} ${req} ${minAttr} class="${baseCls}">`;
+      return `<div><label for="${fid}" class="block text-xs font-semibold text-slate-700 mb-1.5">${escapeHtml(f.label || f.name)}</label>${control}</div>`;
+    }).join('');
+
+    const okCls = danger
+      ? 'bg-red-600 hover:bg-red-700 text-white'
+      : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white';
+
+    overlay.innerHTML = `
+      <form class="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl max-w-md w-full transform scale-95 opacity-0 transition-all duration-150 space-y-4">
+        <div>
+          <h3 id="${titleId}" class="text-lg font-bold text-slate-900">${escapeHtml(title)}</h3>
+          ${message ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-line">${escapeHtml(message)}</p>` : ''}
+        </div>
+        <div class="space-y-3">${fieldsHtml}</div>
+        <p data-prompt-error class="hidden text-xs font-medium text-red-600"></p>
+        <div class="flex gap-3 pt-1">
+          ${hideCancel ? '' : `<button type="button" data-prompt-cancel class="flex-1 py-2.5 px-4 bg-slate-100 text-slate-800 rounded-xl font-semibold hover:bg-slate-200 transition-colors">${escapeHtml(cancelText)}</button>`}
+          <button type="submit" data-prompt-ok class="flex-1 py-2.5 px-4 ${okCls} rounded-xl font-semibold transition-colors">${escapeHtml(confirmText)}</button>
+        </div>
+      </form>
+    `;
+
+    document.body.appendChild(overlay);
+    const form = overlay.firstElementChild;
+    const errEl = overlay.querySelector('[data-prompt-error]');
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      closeUiDialog(overlay);
+      if (form) form.classList.add('scale-95', 'opacity-0');
+      setTimeout(() => {
+        overlay.remove();
+        resolve(result);
+      }, 150);
+    };
+
+    openUiDialog(overlay, {
+      nested: true,
+      labelledBy: titleId,
+      initialFocus: fields.length ? `#${uid}-f-0` : '[data-prompt-ok]',
+      onClose: () => {
+        if (!settled) {
+          settled = true;
+          overlay.remove();
+          resolve(null);
+        }
+      }
+    });
+
+    requestAnimationFrame(() => {
+      if (form) form.classList.remove('scale-95', 'opacity-0');
+      const firstReadOnly = fields.findIndex(f => f.readOnly);
+      if (firstReadOnly >= 0) {
+        const el = overlay.querySelector(`#${uid}-f-${firstReadOnly}`);
+        el?.select?.();
+      }
+    });
+
+    overlay.querySelector('[data-prompt-cancel]')?.addEventListener('click', () => finish(null));
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) finish(null);
+    });
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const values = {};
+      for (const f of fields) {
+        const input = form.elements.namedItem(f.name);
+        const v = String(input?.value ?? '').trim();
+        if (f.required && !v) {
+          if (errEl) { errEl.textContent = `${f.label || f.name} wajib diisi.`; errEl.classList.remove('hidden'); }
+          input?.focus?.();
+          return;
+        }
+        if (f.minLength && v.length < f.minLength) {
+          if (errEl) { errEl.textContent = `${f.label || f.name} minimal ${f.minLength} karakter.`; errEl.classList.remove('hidden'); }
+          input?.focus?.();
+          return;
+        }
+        values[f.name] = v;
+      }
+      finish(values);
+    });
+  });
+}
+
+/**
  * Copy text to clipboard
  */
 export async function copyToClipboard(text) {

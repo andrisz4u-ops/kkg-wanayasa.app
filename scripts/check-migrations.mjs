@@ -4,10 +4,21 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inspectLocalSchema } from './dev-schema-check.mjs';
 
+const LEGACY_DUPLICATE_PREFIXES = new Set(['0010']);
+
 /** Exercise shipped names and SQL entirely in memory, never remote bindings. */
 export async function verifyMigrations() {
   const names = readdirSync('migrations').filter(name => name.endsWith('.sql')).sort();
   if (!names.length || names.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) throw new Error('Migration inventory invalid');
+  const seenPrefixes = new Map();
+  for (const name of names) {
+    const prefix = name.slice(0, 4);
+    const prev = seenPrefixes.get(prefix);
+    if (prev && !LEGACY_DUPLICATE_PREFIXES.has(prefix)) {
+      throw new Error(`Duplicate migration prefix ${prefix}: ${prev} and ${name}`);
+    }
+    seenPrefixes.set(prefix, name);
+  }
   const checkpoint = names.findIndex(name => name.startsWith('0028_'));
   if (checkpoint < 1) throw new Error('Historical upgrade checkpoint missing');
   const results = [];

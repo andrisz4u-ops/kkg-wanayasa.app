@@ -254,7 +254,7 @@ function renderArchiveDrawerHtml(items, onSelectProgram) {
   drawer.querySelectorAll('.btn-delete-item').forEach(btn => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-id');
-      if (!confirm('Apakah Anda yakin ingin menghapus dokumen arsip ini?')) return;
+      if (!await confirm('Apakah Anda yakin ingin menghapus dokumen arsip ini?')) return;
 
       showLoading('Menghapus dokumen...');
       try {

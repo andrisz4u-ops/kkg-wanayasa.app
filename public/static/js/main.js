@@ -8,8 +8,11 @@ import { initRouter, navigate, readAdminPanelLocation } from './router.js';
 import { api } from './api.js';
 import { showToast, showLoading, hideLoading, confirm, avatar, escapeHtml } from './utils.js';
 
-// Components
-import { renderNavbar, renderFooter, toggleMobileMenu } from './components.js';
+// Mobile menu toggle (inlined to keep legacy components.js out of initial JS bundle)
+function toggleMobileMenu() {
+  const menu = document.getElementById('mobile-menu');
+  if (menu) menu.classList.toggle('hidden');
+}
 
 // Theme & Accessibility
 import { initTheme, toggleTheme, renderThemeToggle } from './theme.js';
@@ -78,25 +81,7 @@ window.closeMobileAiSheet = function() {
   if (sheet) sheet.classList.add('hidden');
 };
 
-// Register Service Worker for PWA (Progressive Web App)
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then((reg) => {
-      reg.addEventListener('updatefound', () => {
-        const newWorker = reg.installing;
-        if (newWorker) {
-          newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              console.log('[PWA] Versi baru tersedia.');
-            }
-          });
-        }
-      });
-    }).catch((err) => {
-      console.warn('[PWA] SW register error:', err);
-    });
-  });
-}
+// Service Worker registration is handled once inside init() via registerServiceWorker().
 
 // Handle PWA BeforeInstallPrompt (A2HS) & Standalone Detection
 let deferredPrompt = null;
@@ -442,28 +427,34 @@ function renderMobileAiSheet(activePage) {
       onclick="window.closeMobileAiSheet()"
     >
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label="Asisten AI Pendidik"
         class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[32px] shadow-2xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] animate-slide-up border-t border-slate-200/80 max-h-[85vh] overflow-y-auto"
         onclick="event.stopPropagation()"
       >
         <!-- Pull Handle -->
-        <div class="w-12 h-1.5 rounded-full bg-slate-200 mx-auto mb-4"></div>
+        <div class="w-12 h-1.5 rounded-full bg-slate-200 mx-auto mb-4" aria-hidden="true"></div>
 
         <!-- Header -->
         <div class="flex items-center justify-between mb-4 px-1">
           <div class="flex items-center gap-2.5">
-            <span class="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-700 flex items-center justify-center text-sm">
+            <span class="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-700 flex items-center justify-center text-sm" aria-hidden="true">
               <i class="fas fa-wand-magic-sparkles"></i>
             </span>
             <div>
               <h3 class="text-sm font-extrabold text-slate-900 tracking-tight leading-tight">Asisten AI Pendidik</h3>
-              <p class="text-[10.5px] text-slate-400 font-medium leading-tight">Pilih modul otomatisasi Kurikulum Merdeka</p>
+              <p class="text-[11px] text-slate-500 font-medium leading-tight">Pilih modul otomatisasi Kurikulum Merdeka</p>
             </div>
           </div>
           <button 
+            type="button"
             onclick="window.closeMobileAiSheet()" 
-            class="w-7 h-7 rounded-full bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+            aria-label="Tutup menu asisten AI"
+            title="Tutup menu asisten AI"
+            class="w-11 h-11 rounded-full bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 flex items-center justify-center cursor-pointer transition-colors"
           >
-            <i class="fas fa-times text-xs"></i>
+            <i class="fas fa-times text-sm" aria-hidden="true"></i>
           </button>
         </div>
 
@@ -923,6 +914,14 @@ async function init() {
 
   updateStatus('Syncing session and settings...');
 
+  // Hydrate SSR-injected organization settings immediately (eliminates blocking round-trip)
+  if (typeof window !== 'undefined' && window.__KKG_ORGANIZATION__ && typeof window.__KKG_ORGANIZATION__ === 'object') {
+    state.settings = { ...state.settings, ...window.__KKG_ORGANIZATION__ };
+    if (state.settings.theme_color) {
+      applyThemeColor(state.settings.theme_color, true);
+    }
+  }
+
   const sessionPromise = api('/auth/me', { timeout: 4000 })
     .then((res) => {
       if (res.success && res.data?.user) {
@@ -938,6 +937,8 @@ async function init() {
       try { document.cookie = 'kkg_logged_in=; Path=/; Max-Age=0'; } catch (e) {}
     });
 
+  // Refresh public settings, tenant, and schools in the background without blocking first render
+  const hasSsrSettings = Boolean(typeof window !== 'undefined' && window.__KKG_ORGANIZATION__ && Object.keys(window.__KKG_ORGANIZATION__).length > 0);
   const settingsPromise = api('/settings/public', { timeout: 4000 })
     .then((resSettings) => {
       if (resSettings.success && resSettings.data) {
@@ -951,48 +952,33 @@ async function init() {
         if (state.settings.theme_color) {
           applyThemeColor(state.settings.theme_color, true);
         }
-        console.log('✅ Settings loaded');
       }
     })
-    .catch(() => {
-      console.warn('⚠️ Settings load failed');
-    });
+    .catch(() => {});
 
-  const tenantPromise = api('/tenants/current', { timeout: 4000 })
+  api('/tenants/current', { timeout: 4000 })
     .then((resTenant) => {
-      if (resTenant.success && resTenant.data) {
-        state.tenant = resTenant.data;
-        console.log('✅ Tenant loaded:', state.tenant.nama);
-      }
+      if (resTenant.success && resTenant.data) state.tenant = resTenant.data;
     })
-    .catch(() => {
-      console.warn('ℹ️ Tenant fallback active');
-    });
+    .catch(() => {});
 
-  const sekolahPromise = api('/sekolah', { timeout: 4000 })
+  api('/sekolah', { timeout: 4000 })
     .then((resSekolah) => {
-      if (resSekolah.success && Array.isArray(resSekolah.data)) {
-        state.sekolahList = resSekolah.data;
-        console.log(`✅ Loaded ${resSekolah.data.length} schools`);
-      }
+      if (resSekolah.success && Array.isArray(resSekolah.data)) state.sekolahList = resSekolah.data;
     })
-    .catch(() => {
-      console.warn('ℹ️ Schools fallback active');
-    });
+    .catch(() => {});
 
   const csrfPromise = (async () => {
     const csrfCookie = document.cookie.split(';').find(c => c.trim().startsWith('csrf_token='));
     if (csrfCookie) return;
     try {
       await fetchWithTimeout('/api/auth/csrf-token', 3000);
-      console.log('✅ CSRF token initialized');
     } catch (e) { }
   })();
 
-  // Wait for all critical background data before first render
-  // This prevents the "3x spinner" flicker
+  // Only block first render on session + CSRF (plus settings only if SSR data was absent)
   updateStatus('Memuat konten...');
-  await Promise.allSettled([sessionPromise, settingsPromise, tenantPromise, sekolahPromise, csrfPromise]);
+  await Promise.allSettled(hasSsrSettings ? [sessionPromise, csrfPromise] : [sessionPromise, settingsPromise, csrfPromise]);
 
   // Set dynamic browser page title
   if (!state.user || state.currentPage === 'home') {
@@ -1016,7 +1002,11 @@ async function init() {
 
   // Background notification polling handled by single guarded interval below
 
+  let _lastRenderedUnread = -1;
   document.addEventListener('notifications-updated', () => {
+    const nextUnread = Number(state.unreadNotifications || 0);
+    if (nextUnread === _lastRenderedUnread) return;
+    _lastRenderedUnread = nextUnread;
     const topNav = document.getElementById('workspace-top-navigation');
     if (topNav) {
       window.closeWorkspaceTopMenus();

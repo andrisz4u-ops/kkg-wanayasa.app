@@ -585,7 +585,7 @@ window.viewProker = async function (id) {
 }
 
 window.deleteProker = async function (id) {
-  if (!confirm('Yakin ingin menghapus program kerja ini?')) return;
+  if (!await confirm('Yakin ingin menghapus program kerja ini?')) return;
   try { await api(`/proker/${id}`, { method: 'DELETE' }); showToast('Program kerja berhasil dihapus'); loadProkerHistory(); }
   catch (e) { showToast(e.message, 'error'); }
 }

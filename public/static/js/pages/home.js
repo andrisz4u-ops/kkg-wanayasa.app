@@ -852,7 +852,7 @@ async function renderPublicHome() {
             <span class="fx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
           </button>
           <div class="faq-a">
-            <p><b>Sangat nyaman dan ringan di HP.</b> Portal dilengkapi antarmuka mobile responsif, dukungan tema warna serta mode gelap, dan mendukung PWA sehingga dapat ditambahkan langsung ke layar utama HP tanpa perlu mengunduh aplikasi berat.</p>
+            <p><b>Sangat nyaman dan ringan di HP.</b> Portal dirancang dengan tampilan terang ber-kontras tinggi yang ramah di mata, antarmuka mobile responsif, 6 pilihan tema warna, dan dukungan PWA sehingga dapat ditambahkan langsung ke layar utama HP tanpa perlu mengunduh aplikasi berat.</p>
           </div>
         </div>
 
@@ -912,7 +912,7 @@ async function renderPublicHome() {
             <span class="fx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
           </button>
           <div class="faq-a">
-            <p><b>Bisa langsung diatur dari Panel Kontrol Admin.</b> Tersedia 6 pilihan tema warna resmi (Teal Emerald, Biru Pendidikan, Biru Safir, Salem Muda, Cokelat Cendana, dan Merah Marun) serta mode gelap yang otomatis selaras dari landing page hingga ruang kerja guru.</p>
+            <p><b>Bisa langsung diatur dari Panel Kontrol Admin.</b> Tersedia 6 pilihan tema warna resmi (Teal Emerald, Biru Pendidikan, Biru Safir, Salem Muda, Cokelat Cendana, dan Merah Marun) dalam tampilan terang yang nyaman dibaca dan otomatis selaras dari landing page hingga ruang kerja guru.</p>
           </div>
         </div>
 
@@ -1008,18 +1008,30 @@ async function renderPublicHome() {
 /**
  * Interactive behaviors for Paket 1 Landing Page
  */
+let _landingCleanup = null;
+
 function initPublicLandingRedesign() {
   const root = document.getElementById('landing-root');
   if (!root || root.dataset.landingInit === '1') return;
+  if (typeof _landingCleanup === 'function') {
+    try { _landingCleanup(); } catch {}
+    _landingCleanup = null;
+  }
   root.dataset.landingInit = '1';
 
+  const ac = new AbortController();
+  const { signal } = ac;
+  const observers = [];
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // 1. Sticky Header Scroll Effect
   const head = document.querySelector('.site-head');
   if (head) {
-    const onScroll = () => head.classList.toggle('scrolled', window.scrollY > 12);
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const onScroll = () => {
+      if (!root.isConnected) { ac.abort(); return; }
+      head.classList.toggle('scrolled', window.scrollY > 12);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true, signal });
     onScroll();
   }
 
@@ -1080,6 +1092,7 @@ function initPublicLandingRedesign() {
       });
     }, { rootMargin: '-28% 0px -55% 0px' });
     spySections.forEach(s => spy.observe(s));
+    observers.push(spy);
   }
 
   // 3.2. Hero 3-Tab Interactive Demo
@@ -1090,6 +1103,13 @@ function initPublicLandingRedesign() {
   const PROMPT = 'Buatkan RPP Deep Learning IPAS kelas 5 tentang ekosistem.';
   let typingTimer = null;
   let resultTimer = null;
+
+  _landingCleanup = () => {
+    ac.abort();
+    if (typingTimer) { clearInterval(typingTimer); typingTimer = null; }
+    if (resultTimer) { clearTimeout(resultTimer); resultTimer = null; }
+    observers.forEach(io => { try { io.disconnect(); } catch {} });
+  };
 
   function runRppTypingDemo() {
     if (!magic || !typeEl) return;

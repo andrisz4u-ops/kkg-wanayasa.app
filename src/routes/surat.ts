@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getOrganizationSettings, getDocumentOrganizationSettings } from '../lib/organization';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { AIService } from '../services/ai';
 import { buildSuratPrompt, buildSppdLhpPrompt } from '../lib/prompts';
 import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
@@ -530,7 +530,7 @@ surat.get('/:id', async (c) => {
     return Errors.unauthorized(c);
   }
 
-  if (user.role !== 'admin') {
+  if (!isAdminRole(user)) {
     return Errors.forbidden(c);
   }
 
@@ -590,7 +590,7 @@ surat.put('/:id', async (c) => {
     return Errors.unauthorized(c);
   }
 
-  if (user.role !== 'admin') {
+  if (!isAdminRole(user)) {
     return Errors.forbidden(c);
   }
 

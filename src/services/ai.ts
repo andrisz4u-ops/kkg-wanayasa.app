@@ -63,8 +63,8 @@ export interface CheckResult {
 }
 
 // Subrequest timeouts:
-// Default timeout untuk panggilan non-streaming biasa (180 detik / 3 menit)
-const DEFAULT_SUBREQUEST_TIMEOUT_MS = 180000;
+// Default timeout untuk panggilan non-streaming biasa (85 detik — aman di bawah batas 100s Cloudflare Proxy 524)
+const DEFAULT_SUBREQUEST_TIMEOUT_MS = 85000;
 
 // Streaming timeout settings (Sliding Idle Timeout / berbasis aktivitas aliran data):
 export const STREAM_INITIAL_TIMEOUT_MS = 60000;    // 60 detik batas waktu tunggu token pertama (TTFT fail-fast jika server antre/mati)
@@ -116,33 +116,99 @@ export function parseKeyPool(raw: string | null | undefined): string[] {
 function repairTruncatedJSON(str: string): string {
     const stack: string[] = [];
     let inString = false;
-    let i = 0;
+    let escaped = false;
 
-    while (i < str.length) {
+    for (let i = 0; i < str.length; i++) {
         const ch = str[i];
-        const prev = i > 0 ? str[i - 1] : '';
 
         if (inString) {
-            if (ch === '"' && prev !== '\\') inString = false;
-            i++;
+            if (escaped) {
+                escaped = false;
+            } else if (ch === '\\') {
+                escaped = true;
+            } else if (ch === '"') {
+                inString = false;
+            }
             continue;
         }
 
-        if (ch === '"') { inString = true; i++; continue; }
-        if (ch === '{') { stack.push('}'); i++; continue; }
-        if (ch === '[') { stack.push(']'); i++; continue; }
-        if (ch === '}' || ch === ']') { stack.pop(); i++; continue; }
-
-        i++;
+        if (ch === '"') { inString = true; continue; }
+        if (ch === '{') { stack.push('}'); continue; }
+        if (ch === '[') { stack.push(']'); continue; }
+        if (ch === '}' || ch === ']') { stack.pop(); continue; }
     }
 
     let result = str;
-    if (inString) result += '"';
+    if (inString) {
+        if (escaped) result += '\\';
+        result += '"';
+    }
     result = result.replace(/,\s*$/, '');
     while (stack.length > 0) {
         result += stack.pop();
     }
     return result;
+}
+
+/** O(n) scanner escaping raw control characters (\n, \r, \t) inside JSON string literals without ReDoS. */
+function escapeControlCharsInJsonStrings(str: string): string {
+    let out = '';
+    let inString = false;
+    let escaped = false;
+    for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (inString) {
+            if (escaped) {
+                out += ch;
+                escaped = false;
+            } else if (ch === '\\') {
+                out += ch;
+                escaped = true;
+            } else if (ch === '"') {
+                out += ch;
+                inString = false;
+            } else if (ch === '\n') {
+                out += '\\n';
+            } else if (ch === '\r') {
+                out += '\\r';
+            } else if (ch === '\t') {
+                out += '\\t';
+            } else {
+                out += ch;
+            }
+        } else {
+            if (ch === '"') inString = true;
+            out += ch;
+        }
+    }
+    return out;
+}
+
+function isKeyRotatableError(errMsg: string): boolean {
+    return /\b(?:401|402|403|429|529)\b|rate[_\s-]?limit|quota|unauthorized|forbidden|invalid_api_key/i.test(errMsg);
+}
+
+function getKeyCooldownMs(errMsg: string): number {
+    if (/\b(?:401|403)\b|unauthorized|forbidden|invalid_api_key/i.test(errMsg)) {
+        return 10 * 60 * 1000; // 10 menit cooldown untuk key mati / ditolak permanen
+    }
+    return 60 * 1000; // 60 detik untuk 429 / transient quota
+}
+
+function shouldFallbackStreamToNonStream(err: any): boolean {
+    if (!err) return false;
+    if (err.name === 'AbortError' || err.name === 'TimeoutError') return false;
+    const msg = String(err?.message || err);
+    if (isKeyRotatableError(msg)) return false;
+    if (/timeout|timed out|aborted|dibatalkan/i.test(msg)) return false;
+    return true;
+}
+
+function decodeBase64Utf8(b64: string): string {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
 }
 
 export function healTruncatedJsonArray(str: string): string | null {
@@ -178,11 +244,30 @@ export class AIService {
     private db?: D1Database;
     private abortSignal?: AbortSignal;
     private streamReset?: () => void | Promise<void>;
+    private executionCtx?: { waitUntil?: (promise: Promise<unknown>) => void };
 
     setAbortSignal(signal: AbortSignal, onReset?: () => void | Promise<void>) {
         this.abortSignal = signal;
         this.streamReset = onReset;
         return this;
+    }
+
+    setExecutionContext(ctx?: { waitUntil?: (promise: Promise<unknown>) => void } | null) {
+        if (ctx && typeof ctx.waitUntil === 'function') {
+            this.executionCtx = ctx;
+        }
+        return this;
+    }
+
+    private runBackground(promise: Promise<unknown>) {
+        const safe = promise.catch(() => {});
+        try {
+            if (this.executionCtx?.waitUntil) {
+                this.executionCtx.waitUntil(safe);
+            }
+        } catch {
+            // Outside Cloudflare runtime (e.g. unit tests) executionCtx may throw
+        }
     }
 
     private requestSignal(signal?: AbortSignal) {
@@ -354,12 +439,12 @@ export class AIService {
             parseErrors.push(`Layer 3 (Direct): ${e.message}`);
         }
 
-        // ── Layer 4: Fix unescaped newlines/tabs inside string values
+        // ── Layer 4: O(n) escape unescaped newlines/tabs inside ALL JSON string values (objects & arrays)
         try {
-            const cleaned = clean.replace(/(?<=:\s*"[^"]*)\n(?=[^"]*")/g, '\\n');
+            const cleaned = escapeControlCharsInJsonStrings(clean);
             return attachMeta(JSON.parse(cleaned));
         } catch (e: any) {
-            parseErrors.push(`Layer 4 (Newlines): ${e.message}`);
+            parseErrors.push(`Layer 4 (Newlines O(n)): ${e.message}`);
         }
 
         // ── Layer 5: Fix trailing commas
@@ -390,22 +475,13 @@ export class AIService {
             parseErrors.push(`Layer 6b (Smart Array Recovery): ${e.message}`);
         }
 
-        // ── Layer 7: Aggressive regex JSON repair
+        // ── Layer 7: Combined control-char escaping + truncation repair + trailing-comma cleanup
         try {
-            let fixed = clean
-                .replace(/,\s*([}\]])/g, '$1')
-                .replace(/([^\\])"/g, '$1\\"')
-                .replace(/^\\"/, '"')
-                .replace(/\\"$/, '"');
-
-            const reFirst = fixed.indexOf('{');
-            const reLast = fixed.lastIndexOf('}');
-            if (reFirst !== -1 && reLast > reFirst) {
-                fixed = fixed.substring(reFirst, reLast + 1);
-            }
-            return attachMeta(JSON.parse(fixed));
+            const normalized = escapeControlCharsInJsonStrings(clean);
+            const repaired = repairTruncatedJSON(normalized).replace(/,\s*([}\]])/g, '$1');
+            return attachMeta(JSON.parse(repaired));
         } catch (e: any) {
-            parseErrors.push(`Layer 7 (Aggressive regex): ${e.message}`);
+            parseErrors.push(`Layer 7 (Combined Repair): ${e.message}`);
         }
 
         console.error('All 7 JSON parse layers failed.');
@@ -416,7 +492,7 @@ export class AIService {
         // Layer 8: Last resort — try to find ANY valid JSON object in the content
         // (useful when model mixes reasoning text with JSON output in the same content stream)
         try {
-            const jsonBlocks = content.match(/\{[\s\S]*?"(?:pg|isian|uraian|soal|data|no)"[\s\S]*?\}(?=\s*$|\s*[^,\w])/g);
+            const jsonBlocks = content.match(/\{[\s\S]*?"(?:pg|isian|uraian|soal|data|no|identifikasi|desain|pertemuan|slides|semesters|metadata|judul|bab_1|bab1)"[\s\S]*?\}(?=\s*$|\s*[^,\w])/g);
             if (jsonBlocks && jsonBlocks.length > 0) {
                 const longest = jsonBlocks.reduce((a, b) => a.length >= b.length ? a : b, '');
                 const repaired = repairTruncatedJSON(longest).replace(/,\s*([}\]])/g, '$1');
@@ -508,20 +584,18 @@ CRITICAL JSON RULES:
                     const response = await this.callProvider(specificProvider, prompt, jsonMode);
 
                     if (specificProvider.last_check_ok !== 1) {
-                        this.recordRuntimeHealth(specificProvider, true).catch(() => {});
+                        this.runBackground(this.recordRuntimeHealth(specificProvider, true));
                     }
 
                     // Asynchronously record token usage in background
                     if (response.usage?.total_tokens && this.db) {
-                        this.recordUsage(specificProvider.id, response.usage.total_tokens).catch(e => {
-                            console.warn('[AI-USAGE] Failed to record usage:', e);
-                        });
+                        this.runBackground(this.recordUsage(specificProvider.id, response.usage.total_tokens));
                     }
 
                     return response;
                 } catch (err: any) {
                     const errMsg = err?.message || String(err);
-                    this.recordRuntimeHealth(specificProvider, false, errMsg).catch(() => {});
+                    this.runBackground(this.recordRuntimeHealth(specificProvider, false, errMsg));
                     console.error(`[AI-LOCKED] Provider "${specificProvider.name}" (${specificProvider.slug}) failed:`, errMsg);
                     throw new Error(`Provider "${specificProvider.name}" tidak dapat merespons: ${errMsg}. Silakan ganti model AI yang lain di menu pilihan AI Engine.`);
                 }
@@ -544,21 +618,19 @@ CRITICAL JSON RULES:
                 }
 
                 if (provider.last_check_ok !== 1) {
-                    this.recordRuntimeHealth(provider, true).catch(() => {});
+                    this.runBackground(this.recordRuntimeHealth(provider, true));
                 }
 
                 // Asynchronously record token usage in background
                 if (response.usage?.total_tokens && this.db) {
-                    this.recordUsage(provider.id, response.usage.total_tokens).catch(e => {
-                        console.warn('[AI-USAGE] Failed to record usage:', e);
-                    });
+                    this.runBackground(this.recordUsage(provider.id, response.usage.total_tokens));
                 }
 
                 return response;
             } catch (e: any) {
                 const errMsg = e?.message || String(e);
                 console.error(`[AI-FAILOVER] ${provider.slug} FAILED:`, errMsg);
-                this.recordRuntimeHealth(provider, false, errMsg).catch(() => {});
+                this.runBackground(this.recordRuntimeHealth(provider, false, errMsg));
                 failoverLog.push(`${provider.slug}: ${errMsg.substring(0, 200)}`);
                 previousFailedSlug = provider.slug;
             }
@@ -580,18 +652,16 @@ CRITICAL JSON RULES:
                 try {
                     const response = await this.callProviderStream(specificProvider, prompt, jsonMode, onToken);
                     if (specificProvider.last_check_ok !== 1) {
-                        this.recordRuntimeHealth(specificProvider, true).catch(() => {});
+                        this.runBackground(this.recordRuntimeHealth(specificProvider, true));
                     }
                     if (response.usage?.total_tokens && this.db) {
-                        this.recordUsage(specificProvider.id, response.usage.total_tokens).catch(e => {
-                            console.warn('[AI-USAGE] Failed to record usage:', e);
-                        });
+                        this.runBackground(this.recordUsage(specificProvider.id, response.usage.total_tokens));
                     }
                     return response;
                 } catch (err: any) {
                     const errMsg = err?.message || String(err);
                     this.abortSignal?.throwIfAborted();
-                    this.recordRuntimeHealth(specificProvider, false, errMsg).catch(() => {});
+                    this.runBackground(this.recordRuntimeHealth(specificProvider, false, errMsg));
                     console.error(`[AI-LOCKED] Provider "${specificProvider.name}" (${specificProvider.slug}) failed in stream:`, errMsg);
                     throw new Error(`Provider "${specificProvider.name}" tidak dapat merespons: ${errMsg}. Silakan ganti model AI yang lain di menu pilihan AI Engine.`);
                 }
@@ -613,13 +683,11 @@ CRITICAL JSON RULES:
                 }
 
                 if (provider.last_check_ok !== 1) {
-                    this.recordRuntimeHealth(provider, true).catch(() => {});
+                    this.runBackground(this.recordRuntimeHealth(provider, true));
                 }
 
                 if (response.usage?.total_tokens && this.db) {
-                    this.recordUsage(provider.id, response.usage.total_tokens).catch(e => {
-                        console.warn('[AI-USAGE] Failed to record usage:', e);
-                    });
+                    this.runBackground(this.recordUsage(provider.id, response.usage.total_tokens));
                 }
 
                 return response;
@@ -628,7 +696,7 @@ CRITICAL JSON RULES:
                 this.abortSignal?.throwIfAborted();
                 await this.resetStream();
                 console.error(`[AI-FAILOVER] ${provider.slug} FAILED in stream:`, errMsg);
-                this.recordRuntimeHealth(provider, false, errMsg).catch(() => {});
+                this.runBackground(this.recordRuntimeHealth(provider, false, errMsg));
                 failoverLog.push(`${provider.slug}: ${errMsg.substring(0, 200)}`);
                 previousFailedSlug = provider.slug;
             }
@@ -807,12 +875,11 @@ CRITICAL JSON RULES:
                 this.abortSignal?.throwIfAborted();
                 keyErrors.push(`Key #${currentIndex + 1}: ${errMsg.substring(0, 150)}`);
 
-                // Check for rate limits (429), quota limits (402/529), or invalid key (401)
-                const isRotatableError = /429|402|529|rate[_\s-]?limit|quota|unauthorized|401|invalid_api_key/i.test(errMsg);
+                // Check for rate limits (429), quota limits (402/529), or invalid/forbidden key (401/403)
+                const isRotatableError = isKeyRotatableError(errMsg);
 
                 if (isRotatableError && keyCount > 1) {
-                    // Place this specific key in 60s cooldown
-                    keyCooldownMap.set(cooldownKey, now + 60000);
+                    keyCooldownMap.set(cooldownKey, now + getKeyCooldownMs(errMsg));
                     console.warn(`[AI-KEY-POOL] ${provider.slug} key #${currentIndex + 1} hit rate limit / error (${errMsg.substring(0, 100)}). Auto-rotating to next key in pool...`);
                     continue; // Try next key in pool immediately
                 }
@@ -876,9 +943,10 @@ CRITICAL JSON RULES:
                         try {
                             res = await this.callOpenAICompatStream(pWithKey, prompt, jsonMode, onToken);
                         } catch (streamErr: any) {
+                            if (!shouldFallbackStreamToNonStream(streamErr)) throw streamErr;
                             await this.resetStream();
                             console.warn(`[AI-STREAM] Streaming failed for ${provider.name} (${provider.slug}): "${streamErr.message}". Otomatis fallback ke non-streaming call...`);
-                            res = await this.callOpenAICompat(pWithKey, prompt, jsonMode, timeoutMs);
+                            res = await this.callOpenAICompat(pWithKey, prompt, jsonMode, Math.min(timeoutMs, DEFAULT_SUBREQUEST_TIMEOUT_MS));
                             if (onToken && res.content) {
                                 onToken(res.content);
                             }
@@ -888,9 +956,10 @@ CRITICAL JSON RULES:
                         try {
                             res = await this.callGeminiSDKStream(pWithKey, prompt, jsonMode, onToken);
                         } catch (streamErr: any) {
+                            if (!shouldFallbackStreamToNonStream(streamErr)) throw streamErr;
                             await this.resetStream();
                             console.warn(`[AI-STREAM] Gemini streaming failed: "${streamErr.message}". Otomatis fallback ke non-streaming call...`);
-                            res = await this.callGeminiSDK(pWithKey, prompt, jsonMode, timeoutMs);
+                            res = await this.callGeminiSDK(pWithKey, prompt, jsonMode, Math.min(timeoutMs, DEFAULT_SUBREQUEST_TIMEOUT_MS));
                             if (onToken && res.content) {
                                 onToken(res.content);
                             }
@@ -900,9 +969,10 @@ CRITICAL JSON RULES:
                         try {
                             res = await this.callAnthropicStream(pWithKey, prompt, jsonMode, onToken);
                         } catch (streamErr: any) {
+                            if (!shouldFallbackStreamToNonStream(streamErr)) throw streamErr;
                             await this.resetStream();
                             console.warn(`[AI-STREAM] Anthropic streaming failed: "${streamErr.message}". Otomatis fallback ke non-streaming call...`);
-                            res = await this.callAnthropic(pWithKey, prompt, jsonMode, timeoutMs);
+                            res = await this.callAnthropic(pWithKey, prompt, jsonMode, Math.min(timeoutMs, DEFAULT_SUBREQUEST_TIMEOUT_MS));
                             if (onToken && res.content) {
                                 onToken(res.content);
                             }
@@ -913,9 +983,10 @@ CRITICAL JSON RULES:
                         try {
                             res = await this.callBedrockStream(pWithKey, prompt, jsonMode, onToken);
                         } catch (streamErr: any) {
+                            if (!shouldFallbackStreamToNonStream(streamErr)) throw streamErr;
                             await this.resetStream();
                             console.warn(`[AI-STREAM] Bedrock streaming failed: "${streamErr.message}". Otomatis fallback ke non-streaming call...`);
-                            res = await this.callBedrock(pWithKey, prompt, jsonMode, timeoutMs);
+                            res = await this.callBedrock(pWithKey, prompt, jsonMode, Math.min(timeoutMs, DEFAULT_SUBREQUEST_TIMEOUT_MS));
                             if (onToken && res.content) {
                                 onToken(res.content);
                             }
@@ -942,10 +1013,10 @@ CRITICAL JSON RULES:
                 this.abortSignal?.throwIfAborted();
                 keyErrors.push(`Key #${currentIndex + 1}: ${errMsg.substring(0, 150)}`);
 
-                const isRotatableError = /429|402|529|rate[_\s-]?limit|quota|unauthorized|401|invalid_api_key/i.test(errMsg);
+                const isRotatableError = isKeyRotatableError(errMsg);
 
                 if (isRotatableError && keyCount > 1) {
-                    keyCooldownMap.set(cooldownKey, now + 60000);
+                    keyCooldownMap.set(cooldownKey, now + getKeyCooldownMs(errMsg));
                     console.warn(`[AI-KEY-POOL] ${provider.slug} key #${currentIndex + 1} hit rate limit in stream. Auto-rotating to next key in pool...`);
                     continue;
                 }
@@ -1528,11 +1599,15 @@ CRITICAL JSON RULES:
         };
 
         const controller = new AbortController();
+        const maxTotalTimer: any = setTimeout(() => {
+            controller.abort(new Error(`Timeout: Total durasi stream Anthropic (${p.name}) melampaui batas.`));
+        }, STREAM_MAX_TOTAL_TIMEOUT_MS);
         let initialTimer: any = setTimeout(() => {
             controller.abort(new Error(`Timeout: Anthropic (${p.name}) tidak merespons dalam waktu ${STREAM_INITIAL_TIMEOUT_MS / 1000} detik.`));
         }, STREAM_INITIAL_TIMEOUT_MS);
 
         let idleTimer: any = null;
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
         const resetIdleTimer = () => {
             if (initialTimer) {
                 clearTimeout(initialTimer);
@@ -1558,7 +1633,7 @@ CRITICAL JSON RULES:
                 throw new Error(`Anthropic Error ${response.status}: ${errText.substring(0, 500)}`);
             }
 
-            const reader = response.body?.getReader();
+            reader = response.body?.getReader();
             if (!reader) throw new Error('Anthropic response stream reader unavailable');
 
             const decoder = new TextDecoder('utf-8');
@@ -1627,8 +1702,10 @@ CRITICAL JSON RULES:
                 }
             };
         } finally {
+            if (maxTotalTimer) clearTimeout(maxTotalTimer);
             if (initialTimer) clearTimeout(initialTimer);
             if (idleTimer) clearTimeout(idleTimer);
+            try { reader?.releaseLock(); } catch {}
         }
     }
 
@@ -1647,11 +1724,17 @@ CRITICAL JSON RULES:
         });
 
         const generatePromise = model.generateContent(SYSTEM_PROMPT + '\n\n' + prompt, { signal: this.requestSignal(AbortSignal.timeout(timeoutMs)) });
-        const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error(`Timeout ${timeoutMs}ms exceeded on ${p.name}`)), timeoutMs)
-        );
+        let timeoutId: any;
+        const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(() => reject(new Error(`Timeout ${timeoutMs}ms exceeded on ${p.name}`)), timeoutMs);
+        });
 
-        const result = await Promise.race([generatePromise, timeoutPromise]);
+        let result: any;
+        try {
+            result = await Promise.race([generatePromise, timeoutPromise]);
+        } finally {
+            clearTimeout(timeoutId);
+        }
         const response = await result.response;
         const content = response.text();
 
@@ -1814,11 +1897,15 @@ CRITICAL JSON RULES:
         }
 
         const controller = new AbortController();
+        const maxTotalTimer: any = setTimeout(() => {
+            controller.abort(new Error(`Timeout: Total durasi stream Bedrock (${p.name}) melampaui batas.`));
+        }, STREAM_MAX_TOTAL_TIMEOUT_MS);
         let initialTimer: any = setTimeout(() => {
             controller.abort(new Error(`Timeout: Bedrock (${p.name}) tidak merespons dalam waktu ${STREAM_INITIAL_TIMEOUT_MS / 1000} detik.`));
         }, STREAM_INITIAL_TIMEOUT_MS);
 
         let idleTimer: any = null;
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
         const resetIdleTimer = () => {
             if (initialTimer) {
                 clearTimeout(initialTimer);
@@ -1847,7 +1934,7 @@ CRITICAL JSON RULES:
                 throw new Error(`Bedrock Error ${response.status}: ${errText.substring(0, 500)}`);
             }
 
-            const reader = response.body?.getReader();
+            reader = response.body?.getReader();
             if (!reader) throw new Error('Bedrock response stream reader unavailable');
 
             const decoder = new TextDecoder('utf-8');
@@ -1869,7 +1956,7 @@ CRITICAL JSON RULES:
                     lastIndex = regex.lastIndex;
                     try {
                         const rawB64 = match[1];
-                        const jsonStr = atob(rawB64);
+                        const jsonStr = decodeBase64Utf8(rawB64);
                         const eventData = JSON.parse(jsonStr);
 
                         if (eventData.type === 'content_block_delta') {
@@ -1916,8 +2003,10 @@ CRITICAL JSON RULES:
                 }
             };
         } finally {
+            if (maxTotalTimer) clearTimeout(maxTotalTimer);
             if (initialTimer) clearTimeout(initialTimer);
             if (idleTimer) clearTimeout(idleTimer);
+            try { reader?.releaseLock(); } catch {}
         }
     }
 
@@ -2047,7 +2136,7 @@ CRITICAL JSON RULES:
                 }
                 return;
             }
-            const singleP: DBProvider = { ...provider, api_key: apiKey, max_tokens: 16, extra_body: testExtraBody };
+            const singleP: DBProvider = { ...provider, api_key: apiKey, api_keys: [apiKey], key_count: 1, max_tokens: 16, extra_body: testExtraBody };
             await this.callProvider(singleP, 'Hi', false, 35000);
         };
 

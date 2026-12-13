@@ -142,7 +142,7 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     .text-teal-950, .text-teal-900 {
       color: ${t.accent} !important;
     }
-    .hover\\:text-teal-600:hover, .hover\\:text-teal-500:hover {
+    .hover\\:text-teal-600:hover, .hover\\:text-teal-500:hover, .group:hover .group-hover\\:text-teal-600 {
       color: ${t.dark} !important;
     }
 
@@ -158,10 +158,10 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     .bg-teal-50, .bg-teal-50\\/50, .bg-teal-500\\/5, .bg-teal-500\\/10 {
       background-color: ${t.light} !important;
     }
-    .bg-teal-100 {
+    .bg-teal-100, .hover\\:bg-teal-100:hover {
       background-color: ${t.cardLight} !important;
     }
-    .border-teal-500\\/10, .border-teal-500\\/20, .border-teal-100 {
+    .border-teal-500\\/10, .border-teal-500\\/20, .border-teal-100, .border-teal-200 {
       border-color: ${t.cardLight} !important;
     }
 

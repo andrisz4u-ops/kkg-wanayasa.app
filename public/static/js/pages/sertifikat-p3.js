@@ -68,7 +68,7 @@ export function renderPortfolioTabsShell(renderCardFn) {
     <!-- KPI Ringkasan Portofolio PMM / E-Kinerja -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
       <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700 shadow-xs flex items-center gap-3.5">
-        <div class="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center text-lg shrink-0">
+        <div class="w-11 h-11 rounded-2xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 flex items-center justify-center text-lg shrink-0">
           <i class="fas fa-award"></i>
         </div>
         <div>
@@ -100,13 +100,13 @@ export function renderPortfolioTabsShell(renderCardFn) {
 
     <!-- Navigation Tabs -->
     <div class="flex flex-wrap items-center gap-2 mb-6 border-b border-slate-200 dark:border-slate-700 pb-3" role="tablist">
-      <button type="button" data-cert-tab="issued" onclick="window.switchSertifikatTab('issued')" class="cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${activeMainTab === 'issued' ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">
+      <button type="button" data-cert-tab="issued" onclick="window.switchSertifikatTab('issued')" class="cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${activeMainTab === 'issued' ? 'bg-teal-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">
         <i class="fas fa-certificate"></i>
         <span>Sertifikat Terbit</span>
         <span class="px-2 py-0.5 rounded-full text-[11px] bg-black/10">${cachedSummary.total_certificates}</span>
       </button>
 
-      <button type="button" data-cert-tab="pending" onclick="window.switchSertifikatTab('pending')" class="cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${activeMainTab === 'pending' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">
+      <button type="button" data-cert-tab="pending" onclick="window.switchSertifikatTab('pending')" class="cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${activeMainTab === 'pending' ? 'bg-teal-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">
         <i class="fas fa-list-check"></i>
         <span>Menunggu Penerbitan</span>
         <span class="px-2 py-0.5 rounded-full text-[11px] bg-black/10">${cachedSummary.pending_count}</span>
@@ -157,7 +157,7 @@ function renderIssuedTabHtml() {
       <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
         <div class="relative flex-1">
           <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-          <input type="text" id="cert-filter-search" value="${escapeHtml(filterState.search)}" oninput="window.updateCertFilters()" placeholder="Cari judul kegiatan atau nomor sertifikat..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <input type="text" id="cert-filter-search" value="${escapeHtml(filterState.search)}" oninput="window.updateCertFilters()" placeholder="Cari judul kegiatan atau nomor sertifikat..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500">
         </div>
         <select id="cert-filter-year" onchange="window.updateCertFilters()" class="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
           <option value="">Semua Tahun</option>
@@ -217,7 +217,7 @@ function renderPendingTabHtml() {
             <div class="space-y-2 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="font-bold text-slate-900 dark:text-white text-base">${escapeHtml(p.nama_kegiatan)}</h3>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">${Number(p.alokasi_jp)} JP</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-500/20 dark:border-teal-800">${Number(p.alokasi_jp)} JP</span>
               </div>
               <div class="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-3">
                 <span><i class="fas fa-calendar mr-1"></i>${escapeHtml(formatDateShort(p.tanggal))}</span>
@@ -258,11 +258,11 @@ function renderManageTabShellHtml() {
           <i class="fas fa-table-list mr-1.5"></i>Rekap per Kegiatan & Revoke
         </button>
         ${canIssueManualUi() ? `
-          <button type="button" onclick="window.switchCertManageSubTab('manual')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${activeManageSubTab === 'manual' ? 'bg-amber-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
+          <button type="button" onclick="window.switchCertManageSubTab('manual')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${activeManageSubTab === 'manual' ? 'bg-teal-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
             <i class="fas fa-user-plus mr-1.5"></i>Terbitkan Manual / Bulk (Narasumber & Tamu)
           </button>
         ` : ''}
-        <button type="button" onclick="window.switchCertManageSubTab('series')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${activeManageSubTab === 'series' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
+        <button type="button" onclick="window.switchCertManageSubTab('series')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${activeManageSubTab === 'series' ? 'bg-teal-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
           <i class="fas fa-layer-group mr-1.5"></i>Program Seri (32 JP / Semester)
         </button>
       </div>
@@ -398,7 +398,7 @@ window.loadCertRecapTable = async function (kegiatanId) {
                   </td>
                   <td class="px-3 py-2.5 text-right whitespace-nowrap">
                     ${item.status === 'terbit' && item.token_hash ? `
-                      <button type="button" data-cert-action="preview" data-cert-token="${escapeHtml(item.token_hash)}" onclick="window.handleCertAction(this)" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg font-semibold mr-1">Lihat</button>
+                      <button type="button" data-cert-action="preview" data-cert-token="${escapeHtml(item.token_hash)}" onclick="window.handleCertAction(this)" class="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg font-semibold mr-1">Lihat</button>
                     ` : ''}
                     ${allowRevoke && item.status === 'terbit' && item.sertifikat_id ? `
                       <button type="button" data-revoke-id="${Number(item.sertifikat_id)}" data-revoke-source="presensi" data-revoke-nomor="${escapeHtml(item.nomor_sertifikat)}" onclick="window.revokeCertFromUi(this)" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-semibold">Cabut</button>
@@ -540,7 +540,7 @@ async function renderManualBulkSubTab(container) {
           </div>
         </div>
 
-        <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
+        <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
           <i class="fas fa-paper-plane mr-1.5"></i>Terbitkan Sertifikat Sekarang
         </button>
       </form>
@@ -553,7 +553,7 @@ async function renderManualBulkSubTab(container) {
             <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                  <span class="font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">${escapeHtml(m.nomor_sertifikat)}</span>
+                  <span class="font-mono text-[10px] font-bold text-teal-700 dark:text-teal-300">${escapeHtml(m.nomor_sertifikat)}</span>
                   <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">${escapeHtml(m.recipient_role)}</span>
                   <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${m.status === 'revoked' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${m.status === 'revoked' ? 'Dicabut' : m.source_type}</span>
                 </div>
@@ -562,7 +562,7 @@ async function renderManualBulkSubTab(container) {
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 ${m.status === 'terbit' ? `
-                  <button type="button" data-cert-action="preview" data-cert-token="${escapeHtml(m.token_hash)}" onclick="window.handleCertAction(this)" class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[11px] font-bold">Lihat</button>
+                  <button type="button" data-cert-action="preview" data-cert-token="${escapeHtml(m.token_hash)}" onclick="window.handleCertAction(this)" class="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg text-[11px] font-bold">Lihat</button>
                   ${allowRevoke ? `<button type="button" data-revoke-id="${Number(m.id)}" data-revoke-source="manual" data-revoke-nomor="${escapeHtml(m.nomor_sertifikat)}" onclick="window.revokeCertFromUi(this)" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-[11px] font-semibold">Cabut</button>` : ''}
                 ` : ''}
               </div>
@@ -788,7 +788,7 @@ window.switchSertifikatTab = async function (tab) {
   document.querySelectorAll('.cert-main-tab').forEach((btn) => {
     const t = btn.dataset.certTab;
     if (t === tab) {
-      btn.className = `cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${t === 'issued' ? 'bg-amber-500' : t === 'pending' ? 'bg-indigo-600' : 'bg-teal-600'} text-white shadow-sm`;
+      btn.className = 'cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-teal-600 text-white shadow-sm';
     } else {
       btn.className = 'cert-main-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700';
     }

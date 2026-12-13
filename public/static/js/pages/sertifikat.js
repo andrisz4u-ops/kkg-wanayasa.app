@@ -225,12 +225,12 @@ export async function renderSertifikat() {
     <!-- Header Portofolio -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
       <div>
-        <div class="inline-flex items-center gap-2 px-3 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 rounded-full text-xs font-semibold mb-2 border border-amber-200 dark:border-amber-800">
-          <i class="fas fa-certificate text-amber-500"></i>
+        <div class="inline-flex items-center gap-2 px-3 py-1 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 rounded-full text-xs font-semibold mb-2 border border-teal-500/20 dark:border-teal-800">
+          <i class="fas fa-certificate text-teal-500"></i>
           <span>Pengembangan Kompetensi Guru (PMM & E-Kinerja)</span>
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
-          <span class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-400 text-white flex items-center justify-center text-lg shadow-md shadow-amber-500/20">
+          <span class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-teal-600 text-white flex items-center justify-center text-lg shadow-md shadow-teal-500/20">
             <i class="fas fa-award"></i>
           </span>
           Sertifikat & Portofolio KKG
@@ -249,7 +249,7 @@ export async function renderSertifikat() {
     </div>
 
     <!-- Alert / Infobox Standar PMM -->
-    <div class="bg-gradient-to-r from-teal-50 to-emerald-50 dark:from-teal-950/30 dark:to-emerald-950/30 border border-teal-200 dark:border-teal-800/60 rounded-2xl p-4 sm:p-5 mb-6 flex items-start gap-3.5 shadow-sm">
+    <div class="bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20 dark:border-teal-800/60 rounded-2xl p-4 sm:p-5 mb-6 flex items-start gap-3.5 shadow-sm">
       <div class="w-8 h-8 rounded-xl bg-teal-500 text-white flex items-center justify-center shrink-0 text-sm shadow-sm">
         <i class="fas fa-shield-halved"></i>
       </div>
@@ -273,10 +273,10 @@ export async function renderSertifikat() {
 function renderSertifikatCard(s) {
   const jp = Math.max(1, Math.round(Number(s.alokasi_jp) || 4));
   return `
-    <div class="bg-white dark:bg-slate-800 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-700/80 shadow-sm hover:shadow-xl hover:border-amber-300 dark:hover:border-amber-600/50 transition duration-300 flex flex-col justify-between group">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-700/80 shadow-sm hover:shadow-xl hover:border-teal-500 dark:hover:border-teal-500/60 transition duration-300 flex flex-col justify-between group">
       <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="px-3 py-1 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-mono font-bold rounded-lg tracking-wider break-all">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span class="px-2.5 py-1 bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-500/20 dark:border-teal-800 text-[11px] font-mono font-bold rounded-lg tracking-wide break-words">
             ${escapeHtml(s.nomor_sertifikat)}
           </span>
           <span class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
@@ -284,7 +284,7 @@ function renderSertifikatCard(s) {
           </span>
         </div>
 
-        <h3 class="font-bold text-slate-800 dark:text-slate-100 text-base leading-snug line-clamp-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">
+        <h3 class="font-bold text-slate-800 dark:text-slate-100 text-base leading-snug line-clamp-2 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition">
           ${escapeHtml(s.nama_kegiatan)}
         </h3>
         ${s.recipient_role && s.recipient_role !== 'PESERTA AKTIF' ? `
@@ -326,7 +326,7 @@ function renderSertifikatCard(s) {
       </div>
 
       <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-2">
-        <button type="button" data-cert-action="preview" data-cert-token="${escapeHtml(s.token_hash)}" onclick="window.handleCertAction(this)" class="flex-1 py-2.5 px-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2">
+        <button type="button" data-cert-action="preview" data-cert-token="${escapeHtml(s.token_hash)}" onclick="window.handleCertAction(this)" class="flex-1 py-2.5 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-teal-500/20 transition flex items-center justify-center gap-2">
           <i class="fas fa-award"></i>
           <span>Lihat & Cetak</span>
         </button>
@@ -446,9 +446,9 @@ export async function renderVerifikasi() {
 
         <!-- Detail Verifikasi -->
         <div class="p-6 sm:p-8 space-y-6">
-          <div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-2xl p-4 text-center">
-            <span class="text-xs text-amber-700 dark:text-amber-400 font-medium block">Nomor Registrasi Sertifikat</span>
-            <span class="font-mono font-bold text-base sm:text-lg text-amber-900 dark:text-amber-200 tracking-wider break-all">
+          <div class="bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20 dark:border-teal-800/50 rounded-2xl p-4 text-center">
+            <span class="text-xs text-teal-700 dark:text-teal-400 font-medium block">Nomor Registrasi Sertifikat</span>
+            <span class="font-mono font-bold text-base sm:text-lg text-teal-900 dark:text-teal-200 tracking-wider break-words">
               ${escapeHtml(cert.nomor_sertifikat)}
             </span>
           </div>
@@ -1051,7 +1051,7 @@ function syncToolbarControls() {
   pageBtns.forEach((btn) => {
     const active = btn.dataset.certPageTab === previewPageMode;
     btn.className = active
-      ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 dark:bg-amber-500 text-white dark:text-slate-950 shadow-xs transition cursor-pointer'
+      ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white shadow-xs transition cursor-pointer'
       : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition cursor-pointer';
   });
 
@@ -1142,7 +1142,7 @@ function ensurePreviewModal() {
       <!-- Top Bar -->
       <div class="px-4 sm:px-6 py-3 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div class="flex items-center gap-3 min-w-0">
-          <span class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center text-sm shrink-0">
+          <span class="w-9 h-9 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center text-sm shrink-0">
             <i class="fas fa-award"></i>
           </span>
           <div class="min-w-0">
@@ -1178,7 +1178,7 @@ function ensurePreviewModal() {
         <div class="flex flex-wrap items-center gap-2.5">
           <!-- Theme Preview Switcher -->
           <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <i class="fas fa-palette text-amber-500"></i>
+            <i class="fas fa-palette text-teal-600"></i>
             <select id="cert-theme-switcher" onchange="window.setCertPreviewTheme(this.value)" aria-label="Tema sertifikat" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer">
               <option value="classic_navy">Klasik Navy</option>
               <option value="merdeka_teal">Kurikulum Merdeka</option>

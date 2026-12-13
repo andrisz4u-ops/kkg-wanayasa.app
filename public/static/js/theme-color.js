@@ -178,6 +178,24 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --page-soft: ${t.cardLight} !important;
       --page-ink: ${t.deepDark} !important;
     }
+    .rk-landing {
+      --brand: ${t.primary} !important;
+      --brand-strong: ${t.dark} !important;
+      --brand-ink: ${t.deepDark} !important;
+      --brand-tint: ${t.cardLight} !important;
+      --btn-ink: #ffffff !important;
+      --band-bg: ${t.deepDark} !important;
+      --band-card: ${t.accent} !important;
+    }
+    html.dark .rk-landing {
+      --brand: ${t.primary} !important;
+      --brand-strong: ${t.cardLight} !important;
+      --brand-ink: ${t.cardLight} !important;
+      --brand-tint: color-mix(in srgb, ${t.primary} 22%, #0e1613) !important;
+      --btn-ink: #ffffff !important;
+      --band-bg: ${t.deepDark} !important;
+      --band-card: ${t.accent} !important;
+    }
     body {
       background-image:
         radial-gradient(ellipse 600px 400px at 85% 10%, ${t.glow}, transparent),

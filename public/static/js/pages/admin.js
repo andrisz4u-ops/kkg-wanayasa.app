@@ -410,7 +410,10 @@ export async function renderAdmin() {
                <div><label class="label" for="profil-app_name">Nama Aplikasi</label><input type="text" id="profil-app_name" class="input-field" placeholder="RuangKKG" autocomplete="off" data-lpignore="true"></div>
                <div><label class="label" for="profil-app_url">Alamat Website Aplikasi</label><input type="url" id="profil-app_url" class="input-field" placeholder="https://gugus-anda.pages.dev" autocomplete="off" data-lpignore="true"></div>
              </div>
-             <div><label class="label" for="profil-gugus">Nomor / Nama Gugus</label><input type="text" id="profil-gugus" class="input-field" placeholder="1" autocomplete="off" data-lpignore="true"></div>
+             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+               <div><label class="label" for="profil-gugus">Nomor / Nama Gugus</label><input type="text" id="profil-gugus" class="input-field" placeholder="1" autocomplete="off" data-lpignore="true"></div>
+               <div><label class="label" for="profil-kode_surat_kkg">Kode Surat &amp; Sertifikat KKG</label><input type="text" id="profil-kode_surat_kkg" class="input-field font-mono uppercase" placeholder="Contoh: KKG-G3.WNY" autocomplete="off" data-lpignore="true"></div>
+             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
                 <label class="label">Tahun Ajaran Aktif</label>
@@ -597,6 +600,257 @@ export async function renderAdmin() {
           </div>
       </div>
       
+      <!-- Profil Penandatangan, TTD Digital & Stempel Sertifikat -->
+      <div id="cert-signers-section" class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200/60">
+          <div>
+            <h2 class="font-display text-2xl font-semibold text-slate-900 flex items-center gap-4 tracking-tighter">
+              <span class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center text-sm shadow-sm">
+                <i class="fas fa-signature"></i>
+              </span>
+              Profil Penandatangan, TTD Digital &amp; Stempel Sertifikat
+            </h2>
+            <p class="text-xs text-slate-500 mt-1">Atur profil resmi, gambar TTD transparan (gambar langsung di kanvas atau unggah foto kertas putih otomatis transparan), stempel PNG, serta PIN pengesahan 6-digit untuk Ketua KKG &amp; Pengawas Pembina.</p>
+          </div>
+          <button type="button" onclick="window.loadCertSignerProfiles && window.loadCertSignerProfiles()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors self-start sm:self-auto flex items-center gap-1.5">
+            <i class="fas fa-rotate text-[11px]"></i><span>Muat Ulang Profil</span>
+          </button>
+        </div>
+
+        <div class="grid lg:grid-cols-2 gap-6">
+          <!-- Kartu 1: Ketua KKG -->
+          <div class="rounded-2xl border border-blue-200/80 bg-blue-50/20 p-5 sm:p-6 space-y-5">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-blue-100">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-sm">
+                  <i class="fas fa-user-graduate"></i>
+                </span>
+                <div>
+                  <h3 class="font-bold text-slate-900 text-sm">Ketua KKG</h3>
+                  <p class="text-[11px] text-slate-500">Pelaksana &amp; Pemilik Stempel KKG</p>
+                </div>
+              </div>
+              <span id="signer-ketua_kkg-pin-status" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">PIN: Belum disetel</span>
+            </div>
+
+            <!-- Preview TTD & Stempel Ketua -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-slate-700">Preview TTD Ketua</span>
+                  <button type="button" id="btn-del-sig-ketua_kkg" onclick="deleteSignerAsset('ketua_kkg', 'signature')" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-0.5 rounded-lg hover:bg-rose-50">
+                    <i class="fas fa-trash-alt mr-1"></i>Hapus
+                  </button>
+                </div>
+                <div id="signer-preview-sig-ketua_kkg" class="h-24 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center p-2 overflow-hidden">
+                  <span class="text-[11px] text-slate-400">Belum ada TTD PNG</span>
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-slate-700">Preview Stempel KKG</span>
+                  <button type="button" id="btn-del-stamp-ketua_kkg" onclick="deleteSignerAsset('ketua_kkg', 'stamp')" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-0.5 rounded-lg hover:bg-rose-50">
+                    <i class="fas fa-trash-alt mr-1"></i>Hapus
+                  </button>
+                </div>
+                <div id="signer-preview-stamp-ketua_kkg" class="h-24 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center p-2 overflow-hidden">
+                  <span class="text-[11px] text-slate-400">Belum ada Stempel PNG</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Data Profil & PIN Ketua -->
+            <div class="space-y-3 bg-white rounded-2xl border border-slate-200/80 p-4">
+              <div class="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-ketua_kkg-nama_gelar">Nama Lengkap &amp; Gelar</label>
+                  <input type="text" id="signer-ketua_kkg-nama_gelar" class="input-field text-xs py-2" placeholder="Contoh: Andri, S.Pd., M.Pd." autocomplete="off" data-lpignore="true">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-ketua_kkg-nip">NIP Ketua KKG</label>
+                  <input type="text" id="signer-ketua_kkg-nip" class="input-field text-xs py-2 font-mono" placeholder="198310122010011001" autocomplete="off" data-lpignore="true">
+                </div>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-ketua_kkg-jabatan">Jabatan pada Sertifikat</label>
+                  <input type="text" id="signer-ketua_kkg-jabatan" class="input-field text-xs py-2" placeholder="Ketua KKG" autocomplete="off" data-lpignore="true">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-ketua_kkg-instansi">Instansi / Gugus</label>
+                  <input type="text" id="signer-ketua_kkg-instansi" class="input-field text-xs py-2" placeholder="KKG Gugus 3 Wanayasa" autocomplete="off" data-lpignore="true">
+                </div>
+              </div>
+              <div class="pt-2 border-t border-slate-100 space-y-2">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div class="flex-1">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-ketua_kkg-pin">PIN Pengesahan 6-Digit (Opsional)</label>
+                    <input type="password" id="signer-ketua_kkg-pin" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" class="input-field text-xs py-2 font-mono tracking-widest" placeholder="•••••• (kosongkan jika tidak ubah)" autocomplete="new-password" data-lpignore="true">
+                  </div>
+                  <label class="inline-flex items-center gap-1.5 text-[11px] text-rose-600 font-semibold sm:mt-5 cursor-pointer select-none">
+                    <input type="checkbox" id="signer-ketua_kkg-clear_pin" class="rounded border-rose-300 text-rose-600">
+                    <span>Hapus PIN</span>
+                  </label>
+                </div>
+                <button type="button" id="btn-save-profile-ketua_kkg" onclick="saveCertSignerProfile('ketua_kkg')" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5">
+                  <i class="fas fa-save"></i><span>Simpan Profil &amp; PIN Ketua KKG</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Signature Pad Canvas Ketua -->
+            <div class="space-y-2.5 bg-white rounded-2xl border border-slate-200/80 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <i class="fas fa-pen-nib text-blue-600"></i>Kanvas Tanda Tangan Langsung
+                </span>
+                <div class="flex items-center gap-1.5 text-[11px]">
+                  <span class="text-slate-500">Tinta:</span>
+                  <select id="sig-ink-ketua_kkg" class="px-2 py-1 rounded-lg border border-slate-200 text-xs bg-slate-50 text-slate-700">
+                    <option value="#0f2964">Biru Tua</option>
+                    <option value="#111827">Hitam Pekat</option>
+                  </select>
+                </div>
+              </div>
+              <div class="rounded-xl border-2 border-dashed border-slate-300 bg-white overflow-hidden">
+                <canvas id="sig-canvas-ketua_kkg" width="460" height="150" class="w-full h-[150px] block cursor-crosshair touch-none"></canvas>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="clearSignaturePad('ketua_kkg')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+                  <i class="fas fa-eraser mr-1"></i>Bersihkan
+                </button>
+                <button type="button" id="btn-save-canvas-ketua_kkg" onclick="saveCanvasSignature('ketua_kkg')" class="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors shadow-sm">
+                  <i class="fas fa-cloud-upload-alt mr-1"></i>Simpan TTD Transparan
+                </button>
+              </div>
+            </div>
+
+            <!-- Upload Foto TTD Auto-Remove BG & Upload Stempel PNG -->
+            <div class="grid sm:grid-cols-2 gap-3">
+              <label class="flex flex-col items-center justify-center text-center p-3.5 rounded-2xl border border-dashed border-blue-300 bg-white hover:bg-blue-50/60 cursor-pointer transition-colors">
+                <i class="fas fa-wand-magic-sparkles text-blue-600 text-base mb-1"></i>
+                <span class="text-xs font-bold text-slate-800">Upload Foto/Scan TTD</span>
+                <span class="text-[10px] text-slate-500 mt-0.5">Auto-hapus kertas putih (PNG/JPG)</span>
+                <input type="file" id="sig-file-ketua_kkg" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadProcessedSignatureFile('ketua_kkg', this)">
+              </label>
+
+              <label class="flex flex-col items-center justify-center text-center p-3.5 rounded-2xl border border-dashed border-indigo-300 bg-white hover:bg-indigo-50/60 cursor-pointer transition-colors">
+                <i class="fas fa-stamp text-indigo-600 text-base mb-1"></i>
+                <span class="text-xs font-bold text-slate-800">Upload Stempel KKG</span>
+                <span class="text-[10px] text-slate-500 mt-0.5">Format PNG Transparan (&le;512KB)</span>
+                <input type="file" id="stamp-file-ketua_kkg" accept="image/png" class="hidden" onchange="uploadStampPng('ketua_kkg', this)">
+              </label>
+            </div>
+          </div>
+
+          <!-- Kartu 2: Pengawas SD Pembina -->
+          <div class="rounded-2xl border border-teal-200/80 bg-teal-50/20 p-5 sm:p-6 space-y-5">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-teal-100">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center text-xs font-bold shadow-sm">
+                  <i class="fas fa-user-tie"></i>
+                </span>
+                <div>
+                  <h3 class="font-bold text-slate-900 text-sm">Pengawas SD Pembina</h3>
+                  <p class="text-[11px] text-slate-500">Pengesahan Kedinasan / Mengetahui</p>
+                </div>
+              </div>
+              <span id="signer-pengawas-pin-status" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">PIN: Belum disetel</span>
+            </div>
+
+            <!-- Preview TTD Pengawas -->
+            <div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-slate-700">Preview TTD Pengawas Pembina</span>
+                <button type="button" id="btn-del-sig-pengawas" onclick="deleteSignerAsset('pengawas', 'signature')" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-0.5 rounded-lg hover:bg-rose-50">
+                  <i class="fas fa-trash-alt mr-1"></i>Hapus TTD
+                </button>
+              </div>
+              <div id="signer-preview-sig-pengawas" class="h-24 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center p-2 overflow-hidden">
+                <span class="text-[11px] text-slate-400">Belum ada TTD PNG</span>
+              </div>
+            </div>
+
+            <!-- Data Profil & PIN Pengawas -->
+            <div class="space-y-3 bg-white rounded-2xl border border-slate-200/80 p-4">
+              <div class="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-pengawas-nama_gelar">Nama Lengkap &amp; Gelar</label>
+                  <input type="text" id="signer-pengawas-nama_gelar" class="input-field text-xs py-2" placeholder="Contoh: Dra. Hj. Siti Rohmah, M.Pd." autocomplete="off" data-lpignore="true">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-pengawas-nip">NIP Pengawas</label>
+                  <input type="text" id="signer-pengawas-nip" class="input-field text-xs py-2 font-mono" placeholder="196805141992032004" autocomplete="off" data-lpignore="true">
+                </div>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-pengawas-jabatan">Jabatan pada Sertifikat</label>
+                  <input type="text" id="signer-pengawas-jabatan" class="input-field text-xs py-2" placeholder="Pengawas SD Pembina" autocomplete="off" data-lpignore="true">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-pengawas-instansi">Instansi / Korwil</label>
+                  <input type="text" id="signer-pengawas-instansi" class="input-field text-xs py-2" placeholder="Korwil Bidang Pendidikan Kec. ..." autocomplete="off" data-lpignore="true">
+                </div>
+              </div>
+              <div class="pt-2 border-t border-slate-100 space-y-2">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div class="flex-1">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-pengawas-pin">PIN Pengesahan 6-Digit (Opsional)</label>
+                    <input type="password" id="signer-pengawas-pin" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" class="input-field text-xs py-2 font-mono tracking-widest" placeholder="•••••• (kosongkan jika tidak ubah)" autocomplete="new-password" data-lpignore="true">
+                  </div>
+                  <label class="inline-flex items-center gap-1.5 text-[11px] text-rose-600 font-semibold sm:mt-5 cursor-pointer select-none">
+                    <input type="checkbox" id="signer-pengawas-clear_pin" class="rounded border-rose-300 text-rose-600">
+                    <span>Hapus PIN</span>
+                  </label>
+                </div>
+                <button type="button" id="btn-save-profile-pengawas" onclick="saveCertSignerProfile('pengawas')" class="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5">
+                  <i class="fas fa-save"></i><span>Simpan Profil &amp; PIN Pengawas</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Signature Pad Canvas Pengawas -->
+            <div class="space-y-2.5 bg-white rounded-2xl border border-slate-200/80 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <i class="fas fa-pen-nib text-teal-600"></i>Kanvas Tanda Tangan Langsung
+                </span>
+                <div class="flex items-center gap-1.5 text-[11px]">
+                  <span class="text-slate-500">Tinta:</span>
+                  <select id="sig-ink-pengawas" class="px-2 py-1 rounded-lg border border-slate-200 text-xs bg-slate-50 text-slate-700">
+                    <option value="#0f2964">Biru Tua</option>
+                    <option value="#111827">Hitam Pekat</option>
+                  </select>
+                </div>
+              </div>
+              <div class="rounded-xl border-2 border-dashed border-slate-300 bg-white overflow-hidden">
+                <canvas id="sig-canvas-pengawas" width="460" height="150" class="w-full h-[150px] block cursor-crosshair touch-none"></canvas>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="clearSignaturePad('pengawas')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+                  <i class="fas fa-eraser mr-1"></i>Bersihkan
+                </button>
+                <button type="button" id="btn-save-canvas-pengawas" onclick="saveCanvasSignature('pengawas')" class="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors shadow-sm">
+                  <i class="fas fa-cloud-upload-alt mr-1"></i>Simpan TTD Transparan
+                </button>
+              </div>
+            </div>
+
+            <!-- Upload Foto TTD Auto-Remove BG Pengawas -->
+            <div>
+              <label class="flex flex-col items-center justify-center text-center p-3.5 rounded-2xl border border-dashed border-teal-300 bg-white hover:bg-teal-50/60 cursor-pointer transition-colors">
+                <i class="fas fa-wand-magic-sparkles text-teal-600 text-base mb-1"></i>
+                <span class="text-xs font-bold text-slate-800">Upload Foto/Scan TTD Pengawas</span>
+                <span class="text-[10px] text-slate-500 mt-0.5">Otomatis ubah kertas putih menjadi transparan &amp; rapikan tinta (PNG/JPG)</span>
+                <input type="file" id="sig-file-pengawas" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadProcessedSignatureFile('pengawas', this)">
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Kustomisasi Landing Page & Beranda -->
       <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
         <div class="flex items-center justify-between mb-8 pb-4 border-b border-slate-200/60">
@@ -1019,6 +1273,8 @@ export async function renderAdmin() {
                     <option value="">Semua Role</option>
                     <option value="admin">Admin</option>
                     <option value="operator">Operator</option>
+                    <option value="ketua_kkg">Ketua KKG</option>
+                    <option value="pengawas">Pengawas Pembina</option>
                     <option value="user">User</option>
                 </select>
             </div>
@@ -1289,7 +1545,7 @@ export async function renderAdmin() {
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                       <label class="label">Role</label>
-                      <select name="role" class="input-field"><option value="user">User</option><option value="operator">Operator</option><option value="admin">Admin</option></select>
+                      <select name="role" class="input-field"><option value="user">User</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
                     </div>
                     <div>
                       <label class="label">Sekolah</label>
@@ -1335,7 +1591,7 @@ export async function renderAdmin() {
             </div>
             <div>
               <label class="label">Role</label>
-              <select name="role" class="input-field"><option value="user">User</option><option value="operator">Operator</option><option value="admin">Admin</option></select>
+              <select name="role" class="input-field"><option value="user">User</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
             </div>
             <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
               <button type="button" onclick="closeAdminModal('edit-user-modal')" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>

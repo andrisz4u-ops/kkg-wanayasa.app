@@ -144,6 +144,31 @@ function renderUsersPagination() {
   `;
 }
 
+const USER_ROLE_META = {
+  super_admin: { label: 'Super Admin', cls: 'bg-amber-50 text-amber-800 border-amber-200', icon: 'fa-crown' },
+  admin: { label: 'Admin', cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: 'fa-crown' },
+  operator: { label: 'Operator', cls: 'bg-blue-50 text-blue-700 border-blue-200', icon: 'fa-user-gear' },
+  ketua_kkg: { label: 'Ketua KKG', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: 'fa-user-graduate' },
+  pengawas: { label: 'Pengawas Pembina', cls: 'bg-teal-50 text-teal-700 border-teal-200', icon: 'fa-stamp' },
+  kepala_sekolah: { label: 'Kepala Sekolah', cls: 'bg-purple-50 text-purple-700 border-purple-200', icon: 'fa-school' },
+  user: { label: 'User / Guru', cls: 'bg-slate-50 text-slate-700 border-slate-200', icon: '' },
+};
+
+function getEffectiveUserRole(u) {
+  return String(u?.role_label || u?.role_extended || u?.role || 'user').toLowerCase();
+}
+
+function renderUserRoleBadge(u) {
+  const roleKey = getEffectiveUserRole(u);
+  const meta = USER_ROLE_META[roleKey] || {
+    label: roleKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    cls: 'bg-slate-50 text-slate-700 border-slate-200',
+    icon: '',
+  };
+  const iconHtml = meta.icon ? `<i class="fas ${meta.icon} text-[10px] mr-1"></i>` : '';
+  return `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${meta.cls}">${iconHtml}${escapeHtml(meta.label)}</span>`;
+}
+
 // Render Users Table
 function renderAdminUsersTable() {
   const container = document.querySelector('#panel-users-tbody');
@@ -188,7 +213,7 @@ function renderAdminUsersTable() {
     `;
 
     const initialChar = escapeHtml((u.nama || '?').trim().charAt(0).toUpperCase() || '?');
-    const safeRole = escapeHtml(String(u.role || 'user').toUpperCase());
+    const effectiveRole = getEffectiveUserRole(u);
     return `
       <tr tabindex="0" class="border-t border-slate-200/70 odd:bg-white even:bg-slate-50/70 hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors group ${spacing.row}">
         <td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleUserRowSelection('${Number(u.id)}', this.checked)"></td>
@@ -211,13 +236,7 @@ function renderAdminUsersTable() {
           ${lastLoginHtml}
         </td>
         <td class="${spacing.td} text-center">
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${u.role === 'admin' || u.role === 'super_admin'
-        ? 'bg-amber-50 text-amber-700 border-amber-200'
-        : u.role === 'operator'
-          ? 'bg-blue-50 text-blue-700 border-blue-200'
-          : 'bg-slate-50 text-slate-700 border-slate-200'}">
-              ${u.role === 'admin' || u.role === 'super_admin' ? '<i class="fas fa-crown text-[10px] mr-1"></i>' : ''}${safeRole}
-            </span>
+            ${renderUserRoleBadge(u)}
         </td>
         <td class="${spacing.td} text-center">
           ${canManageUsers ? `
@@ -228,7 +247,7 @@ function renderAdminUsersTable() {
             <button onclick="resetUserPassword(${Number(u.id)})" class="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors" title="Reset Password">
               <i class="fas fa-key"></i>
             </button>
-            ${(u.role !== 'admin' && u.role !== 'super_admin') || u.id !== state.user?.id ? `
+            ${(effectiveRole !== 'admin' && effectiveRole !== 'super_admin') || u.id !== state.user?.id ? `
             <button onclick="deleteUser(${Number(u.id)})" class="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors" title="Hapus User">
               <i class="fas fa-trash-alt"></i>
             </button>` : ''}
@@ -605,11 +624,11 @@ window.editUser = async function (user) {
     if (form.email) form.email.value = user.email || '';
     if (form.nip) form.nip.value = user.nip || '';
     if (form.role) {
-      const targetRole = user.role || 'user';
+      const targetRole = getEffectiveUserRole(user);
       if (!Array.from(form.role.options).some((opt) => opt.value === targetRole)) {
         const opt = document.createElement('option');
         opt.value = targetRole;
-        opt.textContent = targetRole.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        opt.textContent = USER_ROLE_META[targetRole]?.label || targetRole.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
         opt.dataset.dynamicRole = 'true';
         form.role.appendChild(opt);
       }

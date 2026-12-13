@@ -3,7 +3,7 @@
  * Enterprise Permission Matrix for KKG and School Leaders
  */
 
-export type UserRole = 'super_admin' | 'admin' | 'operator' | 'pengawas' | 'kepala_sekolah' | 'user';
+export type UserRole = 'super_admin' | 'admin' | 'operator' | 'ketua_kkg' | 'pengawas' | 'kepala_sekolah' | 'user';
 
 export const PERMISSIONS = {
   // Generator AI (Always preserved and locked)
@@ -25,6 +25,7 @@ export const PERMISSIONS = {
   // Sertifikat & Pengesahan Digital (Dual Sign-Off)
   SERTIFIKAT_SIGN_KETUA: 'sertifikat:sign_ketua',
   SERTIFIKAT_SIGN_PENGAWAS: 'sertifikat:sign_pengawas',
+  SERTIFIKAT_REVOKE: 'sertifikat:revoke',
   SERTIFIKAT_VIEW_ALL: 'sertifikat:view_all',
 
   // Administrasi Gugus & Sekolah
@@ -58,6 +59,22 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     PERMISSIONS.TEACHER_MANAGE,
     PERMISSIONS.SURAT_MANAGE
   ],
+  ketua_kkg: [
+    PERMISSIONS.RPP_CREATE,
+    PERMISSIONS.KISI_CREATE,
+    PERMISSIONS.SLIDE_CREATE,
+    PERMISSIONS.TTS_CREATE,
+    PERMISSIONS.MATERI_READ,
+    PERMISSIONS.MATERI_UPLOAD,
+    PERMISSIONS.SOAL_SHARE,
+    PERMISSIONS.ABSENSI_CHECKIN,
+    PERMISSIONS.ABSENSI_MANAGE,
+    PERMISSIONS.KEGIATAN_MANAGE,
+    PERMISSIONS.SERTIFIKAT_SIGN_KETUA,
+    PERMISSIONS.SERTIFIKAT_VIEW_ALL,
+    PERMISSIONS.SURAT_MANAGE,
+    PERMISSIONS.AUDIT_VIEW
+  ],
   pengawas: [
     PERMISSIONS.RPP_CREATE,
     PERMISSIONS.KISI_CREATE,
@@ -67,6 +84,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     PERMISSIONS.SOAL_SHARE,
     PERMISSIONS.ABSENSI_CHECKIN,
     PERMISSIONS.SERTIFIKAT_SIGN_PENGAWAS,
+    PERMISSIONS.SERTIFIKAT_REVOKE,
     PERMISSIONS.SERTIFIKAT_VIEW_ALL,
     PERMISSIONS.AUDIT_VIEW
   ],

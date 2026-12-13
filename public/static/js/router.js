@@ -5,6 +5,17 @@ import { closeUiDialog } from './ui-dialog.js';
 let _render;
 let _routerBound = false;
 const adminPanels = new Set(['dashboard', 'users', 'sekolah', 'cp', 'ai-providers', 'logs', 'templates', 'profil']);
+export const publicPages = new Set([
+    'home',
+    'login',
+    'reset-password',
+    'verifikasi',
+    'pengesahan-sertifikat',
+    'privacy-policy',
+    'privacy',
+    'terms',
+    'terms-of-service',
+]);
 
 export function readAdminPanelLocation() {
     const panel = new URLSearchParams(window.location.search).get('panel');
@@ -62,7 +73,13 @@ export function navigate(page, params = {}) {
     }
     state.currentPage = page;
     state.pageParams = params;
-    const url = `/${page === 'home' ? '' : page}${page === 'admin' ? `?panel=${encodeURIComponent(params.panel)}` : ''}`;
+    let query = '';
+    if (page === 'admin') {
+        query = `?panel=${encodeURIComponent(params.panel)}`;
+    } else if ((page === 'pengesahan-sertifikat' || page === 'verifikasi') && params?.token) {
+        query = `?token=${encodeURIComponent(params.token)}`;
+    }
+    const url = `/${page === 'home' ? '' : page}${query}`;
     const currentUrl = `${window.location.pathname}${window.location.search}`;
     if (currentUrl !== url) {
         window.history.pushState({ page, params }, '', url);

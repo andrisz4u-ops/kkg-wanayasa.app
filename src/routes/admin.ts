@@ -14,7 +14,7 @@ import {
   formatAuditAction
 } from '../lib/audit';
 import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
-import { validate, createUserAdminSchema, updateUserAdminSchema, resetPasswordSchema, updateSettingsSchema, listUsersQuerySchema, auditLogsQuerySchema, bulkApproveSchema, cleanupLogsSchema, createAiProviderSchema, updateAiProviderSchema } from '../lib/validation';
+import { validate, createUserAdminSchema, updateUserAdminSchema, updateRoleSchema, resetPasswordSchema, updateSettingsSchema, listUsersQuerySchema, auditLogsQuerySchema, bulkApproveSchema, cleanupLogsSchema, createAiProviderSchema, updateAiProviderSchema } from '../lib/validation';
 import { AIService, parseKeyPool } from '../services/ai';
 import { requireAIAdmission } from '../lib/ai-admission';
 import { validateOutboundAiUrl, isSafeLogoOrKopUrl, fetchNoRedirect } from '../lib/url-safety';
@@ -27,6 +27,18 @@ import type { AppBindings, AppVariables } from '../types/env';
 const admin = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 
 const ADMIN_PANEL_ROLES = ['super_admin', 'admin', 'operator'] as const;
+
+function mapUserRoleColumns(r: string): {
+  dbRole: 'admin' | 'user';
+  roleLabel: 'admin' | 'operator' | 'user';
+  roleExtended: string;
+} {
+  const dbRole = (r === 'admin' || r === 'super_admin') ? 'admin' : 'user';
+  const roleLabel = (['admin', 'operator', 'user'].includes(r)
+    ? r
+    : (r === 'super_admin' ? 'admin' : 'user')) as 'admin' | 'operator' | 'user';
+  return { dbRole, roleLabel, roleExtended: r };
+}
 
 // Middleware: Check admin panel access role
 const requireAdminPanelAccess = async (c: any, next: () => Promise<void>) => {
@@ -368,7 +380,7 @@ admin.get('/settings', requireStrictAdmin, async (c) => {
     const settingsKeys = [
       'mistral_api_key', 'z_ai_api_key', 'gemini_api_key', 'bedrock_api_key', 'vertex_api_key', 'vertex_project_id', 'vultr_api_key', 'nama_ketua', 'tahun_ajaran', 'alamat_sekretariat',
       // New KKG Profile fields
-      'nama_kkg', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
+      'nama_kkg', 'gugus', 'kode_surat_kkg', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
       'email_kkg', 'telepon_kkg', 'website_kkg',
       'logo_url', 'kop_surat_url',
       'nama_ketua', 'nip_ketua', 'nama_sekretaris', 'nama_bendahara',
@@ -444,7 +456,7 @@ admin.put('/settings', requireStrictAdmin, writeRateLimit, async (c) => {
     const allowedKeys = [
       'app_name', 'app_url', 'jenjang', 'region_profile',
       'nama_ketua', 'nip_ketua', 'tahun_ajaran', 'alamat_sekretariat',
-      'nama_kkg', 'nama_organisasi', 'gugus', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
+      'nama_kkg', 'nama_organisasi', 'gugus', 'kode_surat_kkg', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
       'email_kkg', 'telepon_kkg', 'website_kkg',
       'logo_url', 'kop_surat_url',
       'nama_sekretaris', 'nama_bendahara',
@@ -633,7 +645,7 @@ admin.post('/users', requireStrictAdmin, userCreateRateLimit, async (c) => {
     if (role === 'super_admin' && currentUser.role !== 'super_admin') {
       return Errors.forbidden(c, 'Hanya super admin yang dapat membuat akun super admin');
     }
-    const dbRole = ['admin', 'operator', 'super_admin'].includes(role) ? 'admin' : 'user';
+    const { dbRole, roleLabel, roleExtended } = mapUserRoleColumns(role);
 
     // Check if email exists
     const existing = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email.toLowerCase()).first();
@@ -652,14 +664,15 @@ admin.post('/users', requireStrictAdmin, userCreateRateLimit, async (c) => {
     }
 
     const mutation = c.env.DB.prepare(`
-      INSERT INTO users (nama, email, password_hash, role, role_label, sekolah, sekolah_id, nip, is_approved, approved_at, approved_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), ?)
+      INSERT INTO users (nama, email, password_hash, role, role_label, role_extended, sekolah, sekolah_id, nip, is_approved, approved_at, approved_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), ?)
     `).bind(
       nama,
       email.toLowerCase(),
       passwordHash,
       dbRole,
-      role,
+      roleLabel,
+      roleExtended,
       sekolah || null,
       sekolahId,
       nip || null,
@@ -726,14 +739,8 @@ admin.get('/users', async (c) => {
     }
 
     if (role) {
-      if (role === 'operator') {
-        whereClause += ` AND role_label = ?`;
-        params.push('operator');
-      } else if (role === 'admin') {
-        whereClause += ` AND role = 'admin' AND (role_label IS NULL OR role_label = 'admin')`;
-      } else {
-        whereClause += ` AND role = 'user'`;
-      }
+      whereClause += ` AND COALESCE(role_extended, role_label, role) = ?`;
+      params.push(role);
     }
 
     // Get total count for pagination
@@ -745,7 +752,11 @@ admin.get('/users', async (c) => {
     let results: any;
     try {
       const usersQuery = `
-        SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
+        SELECT id, nama, email,
+               COALESCE(role_extended, role_label, role) as role,
+               COALESCE(role_extended, role_label, role) as role_label,
+               role_extended,
+               nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
         FROM users
         WHERE ${whereClause}
         ORDER BY nama ASC
@@ -757,7 +768,11 @@ admin.get('/users', async (c) => {
       try {
         await c.env.DB.prepare("ALTER TABLE users ADD COLUMN last_login_at DATETIME").run();
         const retryQuery = `
-          SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
+          SELECT id, nama, email,
+                 COALESCE(role_extended, role_label, role) as role,
+                 COALESCE(role_extended, role_label, role) as role_label,
+                 role_extended,
+                 nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
           FROM users
           WHERE ${whereClause}
           ORDER BY nama ASC
@@ -767,7 +782,11 @@ admin.get('/users', async (c) => {
       } catch {
         // Fallback without last_login_at
         const fallbackQuery = `
-          SELECT id, nama, email, COALESCE(role_label, role) as role, nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, NULL as last_login_at
+          SELECT id, nama, email,
+                 COALESCE(role_extended, role_label, role) as role,
+                 COALESCE(role_extended, role_label, role) as role_label,
+                 role_extended,
+                 nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, NULL as last_login_at
           FROM users
           WHERE ${whereClause}
           ORDER BY nama ASC
@@ -821,11 +840,10 @@ admin.put('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
     }
 
     const { nama, sekolah, email, role, nip } = validation.data;
-    const dbRole = role && ['admin', 'operator', 'super_admin'].includes(role) ? 'admin' : 'user';
 
     // Check user exists
     const user: any = await c.env.DB.prepare(
-      'SELECT id, role, role_label, email FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
+      'SELECT id, role, role_label, role_extended, email FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
     ).bind(idNum).first();
 
     if (!user) {
@@ -833,14 +851,14 @@ admin.put('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
     }
 
     // Prevent privilege escalation or modifying super_admin by non-super_admin
-    const currentEffectiveRole = user.role_label || user.role;
+    const currentEffectiveRole = user.role_extended || user.role_label || user.role;
     if ((currentEffectiveRole === 'super_admin' || role === 'super_admin') && currentUser.role !== 'super_admin') {
       return Errors.forbidden(c, 'Hanya super admin yang dapat mengelola role super admin');
     }
     // Prevent demoting last active admin/super_admin
     if ((currentEffectiveRole === 'admin' || currentEffectiveRole === 'super_admin') && role && role !== 'admin' && role !== 'super_admin') {
       const adminCount: any = await c.env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label IN ('admin', 'super_admin')) AND (is_active = 1 OR is_active IS NULL)"
+        "SELECT COUNT(*) as cnt FROM users WHERE COALESCE(role_extended, role_label, role) IN ('admin', 'super_admin') AND (is_active = 1 OR is_active IS NULL)"
       ).first();
 
       if (adminCount.cnt <= 1) {
@@ -881,8 +899,9 @@ admin.put('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
 
     if (email !== undefined) { query += ', email = ?'; updates.push(email.toLowerCase()); }
     if (role !== undefined) {
-      query += ', role = ?, role_label = ?';
-      updates.push(dbRole, role);
+      const { dbRole, roleLabel, roleExtended } = mapUserRoleColumns(role);
+      query += ', role = ?, role_label = ?, role_extended = ?';
+      updates.push(dbRole, roleLabel, roleExtended);
     }
 
     query += ' WHERE id = ?';
@@ -905,6 +924,79 @@ admin.put('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
     if (e.message && e.message.includes('UNIQUE constraint failed')) {
       return Errors.conflict(c, 'Email sudah terdaftar');
     }
+    return Errors.internal(c);
+  }
+});
+
+// Update user role only (supports all 7 extended roles safely across 0001/0011/0045 constraints)
+admin.put('/users/:id/role', requireStrictAdmin, writeRateLimit, async (c) => {
+  try {
+    const id = c.req.param('id');
+    const body = await c.req.json();
+    const currentUser: any = c.get('user');
+
+    const idNum = parseInt(id);
+    if (!id || isNaN(idNum) || idNum <= 0) {
+      return Errors.validation(c, 'ID user tidak valid');
+    }
+
+    const validation = validate(updateRoleSchema, body);
+    if (!validation.success) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Role tidak valid',
+          details: validation.errors
+        }
+      }, 400);
+    }
+
+    const { role } = validation.data;
+
+    const user: any = await c.env.DB.prepare(
+      'SELECT id, role, role_label, role_extended, email FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
+    ).bind(idNum).first();
+
+    if (!user) {
+      return Errors.notFound(c, 'User');
+    }
+
+    const currentEffectiveRole = user.role_extended || user.role_label || user.role;
+    if ((currentEffectiveRole === 'super_admin' || role === 'super_admin') && currentUser.role !== 'super_admin') {
+      return Errors.forbidden(c, 'Hanya super admin yang dapat mengelola role super admin');
+    }
+
+    if ((currentEffectiveRole === 'admin' || currentEffectiveRole === 'super_admin') && role !== 'admin' && role !== 'super_admin') {
+      const adminCount: any = await c.env.DB.prepare(
+        "SELECT COUNT(*) as cnt FROM users WHERE COALESCE(role_extended, role_label, role) IN ('admin', 'super_admin') AND (is_active = 1 OR is_active IS NULL)"
+      ).first();
+
+      if (adminCount.cnt <= 1) {
+        return Errors.validation(c, 'Tidak dapat mengubah role admin terakhir');
+      }
+    }
+
+    const { dbRole, roleLabel, roleExtended } = mapUserRoleColumns(role);
+
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE users SET role = ?, role_label = ?, role_extended = ?, updated_at = datetime('now') WHERE id = ?"
+      ).bind(dbRole, roleLabel, roleExtended, idNum),
+      buildAuditStatement(c.env.DB, {
+        user_id: currentUser.id,
+        action: 'USER_ROLE_CHANGE',
+        entity_type: 'user',
+        entity_id: idNum,
+        details: { updated_user_id: idNum, previous_role: currentEffectiveRole, new_role: role },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent')
+      })
+    ]);
+
+    return successResponse(c, { id: idNum, role, role_label: role, role_extended: role }, 'Role user berhasil diperbarui');
+  } catch (e: any) {
+    console.error('Update user role error:', e);
     return Errors.internal(c);
   }
 });
@@ -939,14 +1031,14 @@ admin.post('/users/:id/reset-password', requireStrictAdmin, writeRateLimit, asyn
     // Check user exists
     const currentUser: any = c.get('user');
     const user: any = await c.env.DB.prepare(
-      'SELECT id, role, role_label FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
+      'SELECT id, role, role_label, role_extended FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
     ).bind(idNum).first();
 
     if (!user) {
       return Errors.notFound(c, 'User');
     }
 
-    const targetRole = user.role_label || user.role;
+    const targetRole = user.role_extended || user.role_label || user.role;
     if (targetRole === 'super_admin' && currentUser?.role !== 'super_admin') {
       return Errors.forbidden(c, 'Hanya super admin yang dapat mereset password super admin');
     }
@@ -982,7 +1074,7 @@ admin.delete('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
     }
 
     const user: any = await c.env.DB.prepare(
-      'SELECT id, role, role_label FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
+      'SELECT id, role, role_label, role_extended FROM users WHERE id = ? AND (is_active = 1 OR is_active IS NULL)'
     ).bind(id).first();
 
     if (!user) {
@@ -990,7 +1082,7 @@ admin.delete('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
     }
 
     // Prevent non-super_admin from deleting super_admin
-    const effectiveRole = user.role_label || user.role;
+    const effectiveRole = user.role_extended || user.role_label || user.role;
     if (effectiveRole === 'super_admin' && currentUser.role !== 'super_admin') {
       return Errors.forbidden(c, 'Hanya super admin yang dapat menghapus akun super admin');
     }
@@ -998,7 +1090,7 @@ admin.delete('/users/:id', requireStrictAdmin, writeRateLimit, async (c) => {
     // Prevent deleting last active admin/super_admin
     if (effectiveRole === 'admin' || effectiveRole === 'super_admin') {
       const adminCount: any = await c.env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label IN ('admin', 'super_admin')) AND (is_active = 1 OR is_active IS NULL)"
+        "SELECT COUNT(*) as cnt FROM users WHERE COALESCE(role_extended, role_label, role) IN ('admin', 'super_admin') AND (is_active = 1 OR is_active IS NULL)"
       ).first();
 
       if (adminCount.cnt <= 1) {
@@ -1172,7 +1264,7 @@ admin.post('/logs/cleanup', requireStrictAdmin, bulkRateLimit, async (c) => {
 admin.get('/users/pending', async (c) => {
   try {
     const results = await c.env.DB.prepare(`
-      SELECT id, nama, email, nip, sekolah, COALESCE(role_label, role) as role, created_at
+      SELECT id, nama, email, nip, sekolah, COALESCE(role_extended, role_label, role) as role, COALESCE(role_extended, role_label, role) as role_label, created_at
       FROM users
       WHERE (is_approved = 0 OR is_approved IS NULL)
         AND (is_active = 1 OR is_active IS NULL)
@@ -1253,14 +1345,14 @@ admin.post('/users/:id/reject', writeRateLimit, async (c) => {
 
     // Check if user exists and inspect role + approval state
     const user: any = await c.env.DB.prepare(
-      'SELECT id, nama, email, role, role_label, is_approved FROM users WHERE id = ?'
+      'SELECT id, nama, email, role, role_label, role_extended, is_approved FROM users WHERE id = ?'
     ).bind(idNum).first();
 
     if (!user) {
       return Errors.notFound(c, 'User');
     }
 
-    const targetRole = user.role_label || user.role;
+    const targetRole = user.role_extended || user.role_label || user.role;
     if (['admin', 'super_admin', 'operator'].includes(targetRole)) {
       return Errors.forbidden(c, 'Tidak dapat menolak akun admin atau operator');
     }
@@ -1365,7 +1457,7 @@ admin.post('/users/bulk-reject', bulkRateLimit, async (c) => {
         DELETE FROM users
         WHERE id IN (${placeholders})
           AND (is_approved = 0 OR is_approved IS NULL)
-          AND COALESCE(role_label, role) NOT IN ('admin', 'super_admin', 'operator')
+          AND COALESCE(role_extended, role_label, role) NOT IN ('admin', 'super_admin', 'operator')
       `).bind(...uniqueIds),
       buildAuditStatement(c.env.DB, {
         user_id: currentUser.id,

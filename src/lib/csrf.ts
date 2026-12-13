@@ -34,7 +34,10 @@ export function setCSRFCookie(c: any): string {
  * Check if a path should be ignored for CSRF validation
  */
 function shouldIgnorePath(path: string): boolean {
-    return CSRF_IGNORE_PATHS.has(path);
+    if (CSRF_IGNORE_PATHS.has(path)) return true;
+    // Stateless one-time magic approval tokens carry no session auth (256-bit random token + optional PIN)
+    if (/^\/api\/sertifikat\/approve\/[a-f0-9]{32,128}$/i.test(path)) return true;
+    return false;
 }
 
 /**

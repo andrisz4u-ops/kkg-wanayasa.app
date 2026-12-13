@@ -69,6 +69,18 @@ describe('Sistem Sertifikat Presensi KKG & Dual Sign-Off (Ketua KKG & Pengawas)'
         keterangan TEXT
       );
 
+      CREATE TABLE audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        action TEXT NOT NULL,
+        entity_type TEXT,
+        entity_id INTEGER,
+        details TEXT,
+        ip_address TEXT,
+        user_agent TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+
     `);
     db.sqlite.exec(readFileSync('migrations/0030_sertifikat_presensi_kkg.sql', 'utf8'));
     db.sqlite.exec(readFileSync('migrations/0034_atomic_certificate_issuance.sql', 'utf8'));
@@ -240,13 +252,30 @@ describe('Sistem Sertifikat Presensi KKG & Dual Sign-Off (Ketua KKG & Pengawas)'
     expect(booleanField(recordField(await readApiRecord(response), 'data'), 'is_ready')).toBe(true);
   });
 
-  it('does not report an existing numbered certificate ready after attendance changes between write and issue', async () => {
+  it('locks reflection edits on an already numbered certificate and reports draft not ready if attendance changes between write and issue', async () => {
     db.sqlite.exec(`
       INSERT INTO absensi (kegiatan_id, user_id, status) VALUES (101, 1, 'hadir');
       UPDATE kegiatan SET ttd_ketua_at = '2026-10-15', ttd_pengawas_at = '2026-10-15' WHERE id = 101;
       INSERT INTO sertifikat_presensi (kegiatan_id, user_id, nomor_sertifikat, token_hash,
         refleksi_konsep, refleksi_tantangan, refleksi_rencana_aksi, status)
         VALUES (101, 1, '421.2/007/KKG-G3.WNY/X/2026', 'preserved-token', 'Old concept', 'Old challenge', 'Old action', 'terbit');
+    `);
+
+    const lockedRes = await app.request('/api/sertifikat/refleksi', {
+      method: 'POST',
+      headers: { 'x-session-id': 'sess_guru', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kegiatan_id: 101, refleksi_konsep: 'New concept', refleksi_tantangan: 'New challenge', refleksi_rencana_aksi: 'New action' })
+    }, { DB: db });
+
+    expect(lockedRes.status).toBe(403);
+    const stored: any = db.sqlite.prepare(`SELECT nomor_sertifikat, token_hash, refleksi_konsep FROM sertifikat_presensi WHERE kegiatan_id = 101 AND user_id = 1`).get();
+    expect(stored.nomor_sertifikat).toBe('421.2/007/KKG-G3.WNY/X/2026');
+    expect(stored.token_hash).toBe('preserved-token');
+    expect(stored.refleksi_konsep).toBe('Old concept');
+
+    // Draft whose attendance flips to izin between UPSERT and issuance must report is_ready: false
+    db.sqlite.exec(`
+      DELETE FROM sertifikat_presensi WHERE kegiatan_id = 101 AND user_id = 1;
     `);
     const interleavedDb = {
       prepare(sql: string) {
@@ -270,17 +299,14 @@ describe('Sistem Sertifikat Presensi KKG & Dual Sign-Off (Ketua KKG & Pengawas)'
       batch: db.batch.bind(db)
     };
 
-    const response = await app.request('/api/sertifikat/refleksi', {
+    const draftResponse = await app.request('/api/sertifikat/refleksi', {
       method: 'POST',
       headers: { 'x-session-id': 'sess_guru', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kegiatan_id: 101, refleksi_konsep: 'New concept', refleksi_tantangan: 'New challenge', refleksi_rencana_aksi: 'New action' })
+      body: JSON.stringify({ kegiatan_id: 101, refleksi_konsep: 'Draft concept', refleksi_tantangan: 'Draft challenge', refleksi_rencana_aksi: 'Draft action' })
     }, { DB: interleavedDb });
 
-    expect(response.status).toBe(200);
-    expect(booleanField(recordField(await readApiRecord(response), 'data'), 'is_ready')).toBe(false);
-    const stored: any = db.sqlite.prepare(`SELECT nomor_sertifikat, token_hash FROM sertifikat_presensi WHERE kegiatan_id = 101 AND user_id = 1`).get();
-    expect(stored.nomor_sertifikat).toBe('421.2/007/KKG-G3.WNY/X/2026');
-    expect(stored.token_hash).toBe('preserved-token');
+    expect(draftResponse.status).toBe(200);
+    expect(booleanField(recordField(await readApiRecord(draftResponse), 'data'), 'is_ready')).toBe(false);
   });
 
   it('4. Dual Sign-Off: Ketua KKG kunci presensi dan Pengawas sahkan sertifikat', async () => {
@@ -380,9 +406,15 @@ describe('Sistem Sertifikat Presensi KKG & Dual Sign-Off (Ketua KKG & Pengawas)'
        INSERT INTO absensi (kegiatan_id, user_id, status) VALUES (101, 1, 'hadir');
     `);
 
-    // A. Endpoint Detail Sertifikat (halaman 1 + lampiran halaman 2 materi_list)
-    const detailRes = await app.request('/api/sertifikat/detail/token_verif_999', {
+    // A. Endpoint Detail Sertifikat wajib login (401 jika anonim, 200 untuk pemilik)
+    const unauthDetailRes = await app.request('/api/sertifikat/detail/token_verif_999', {
       method: 'GET'
+    }, { DB: db });
+    expect(unauthDetailRes.status).toBe(401);
+
+    const detailRes = await app.request('/api/sertifikat/detail/token_verif_999', {
+      method: 'GET',
+      headers: { 'x-session-id': 'sess_guru' }
     }, { DB: db });
 
     expect(detailRes.status).toBe(200);

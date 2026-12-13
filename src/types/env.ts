@@ -17,6 +17,7 @@ export type AppBindings = {
     ENCRYPTION_KEY?: string;
     SECRET_KEY?: string;
     QR_SIGNING_SECRET?: string;
+    CERT_SIGNING_SECRET?: string;
 
     // ─── Monitoring & Environment ────────────────
     SENTRY_DSN?: string;

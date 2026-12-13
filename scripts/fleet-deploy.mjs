@@ -42,6 +42,7 @@ for (const p of profiles) {
 }
 
 // Helper to run wrangler
+let hasFailure = false;
 function runWrangler(args, cwd = root) {
   const res = spawnSync(process.execPath, [wranglerBin, ...args], {
     cwd,
@@ -49,6 +50,7 @@ function runWrangler(args, cwd = root) {
     env: process.env,
   });
   if (res.status !== 0) {
+    hasFailure = true;
     console.error(`❌ Command failed: wrangler ${args.join(' ')}`);
   }
   return res.status === 0;
@@ -78,6 +80,11 @@ for (const p of profiles) {
   console.log(`\n--> Deploying Cluster: ${p.projectName} (${p.slug})...`);
   const clusterDir = resolve(root, '.installations', p.slug);
   runWrangler(['pages', 'deploy', resolve(root, 'dist'), '--project-name', p.projectName, '--commit-dirty=true'], clusterDir);
+}
+
+if (hasFailure) {
+  console.error('\n❌ [FLEET DEPLOY FAILED] One or more migrations or deployments failed.');
+  process.exit(1);
 }
 
 console.log('\n✨ [FLEET DEPLOY COMPLETE] All clusters updated successfully!');

@@ -3,7 +3,7 @@ import { DEFAULT_TENANT, DEFAULT_TENANT_ID, isMissingOrganizationTable } from '.
 // One organization per deployment. Settings are the canonical editable profile;
 // the legacy tenant row supplies backward-compatible defaults only.
 export const PUBLIC_ORGANIZATION_KEYS = [
-    'nama_kkg', 'nama_organisasi', 'gugus', 'jenjang', 'alamat_sekretariat',
+    'nama_kkg', 'nama_organisasi', 'gugus', 'kode_surat_kkg', 'jenjang', 'alamat_sekretariat',
     'logo_url', 'kop_surat_url', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
     'tahun_ajaran', 'nama_sekolah_induk', 'npsn_sekolah_induk', 'nama_instansi',
     'nama_ketua', 'nip_ketua', 'nama_sekretaris', 'nama_bendahara',

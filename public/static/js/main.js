@@ -274,6 +274,7 @@ const pages = {
   absensi: async () => (await loadPageModule('absensi')).renderAbsensi(),
   sertifikat: async () => (await loadPageModule('sertifikat')).renderSertifikat(),
   verifikasi: async () => (await loadPageModule('sertifikat')).renderVerifikasi(),
+  'pengesahan-sertifikat': async () => (await loadPageModule('sertifikat')).renderPengesahanSertifikat(),
   materi: async () => (await loadPageModule('materi')).renderMateri(),
   guru: async () => (await loadPageModule('guru')).renderGuru(),
   forum: async () => (await loadPageModule('forum')).renderForum(),
@@ -297,7 +298,10 @@ const pages = {
 };
 
 // Pages that have their own full layout (no main wrapper)
-const customLayoutPages = ['privacy-policy', 'privacy', 'terms', 'terms-of-service', 'verifikasi'];
+const customLayoutPages = ['privacy-policy', 'privacy', 'terms', 'terms-of-service', 'verifikasi', 'pengesahan-sertifikat'];
+
+// Explicitly public standalone routes (no login required)
+const publicPages = ['home', 'login', 'reset-password', 'verifikasi', 'pengesahan-sertifikat', 'privacy-policy', 'privacy', 'terms', 'terms-of-service'];
 
 // Protected pages (require authentication)
 const protectedPages = ['surat', 'proker', 'absensi', 'profile', 'notifications', 'sertifikat'];
@@ -617,6 +621,9 @@ async function render() {
       surat: 'Generator Surat',
       proker: 'Program Kerja',
       absensi: 'Absensi',
+      sertifikat: 'Sertifikat & Portofolio',
+      verifikasi: 'Verifikasi Sertifikat',
+      'pengesahan-sertifikat': 'Pengesahan Sertifikat',
       materi: 'Materi Pembelajaran',
       guru: 'Direktori Guru',
       forum: 'Forum Diskusi',
@@ -727,6 +734,9 @@ async function render() {
     games: { title: 'Pusat Game Edukasi Interaktif IFP', icon: 'fa-gamepad', category: 'Asisten AI' },
     tts: { title: 'Teka-Teki Silang Edukatif', icon: 'fa-puzzle-piece', category: 'Asisten AI' },
     absensi: { title: 'Presensi & Absensi Kegiatan', icon: 'fa-clipboard-check', category: 'Kegiatan' },
+    sertifikat: { title: 'Sertifikat & Portofolio KKG', icon: 'fa-award', category: 'Kegiatan' },
+    verifikasi: { title: 'Verifikasi Keaslian Sertifikat', icon: 'fa-qrcode', category: 'Publik' },
+    'pengesahan-sertifikat': { title: 'Pengesahan Sertifikat Resmi', icon: 'fa-stamp', category: 'Publik' },
     materi: { title: 'Bank Materi & Modul Ajar', icon: 'fa-book-open', category: 'Akademik' },
     guru: { title: 'Direktori Pendidik', icon: 'fa-users', category: 'Komunitas' },
     forum: { title: 'Forum Kolaborasi Guru', icon: 'fa-comments', category: 'Komunitas' },

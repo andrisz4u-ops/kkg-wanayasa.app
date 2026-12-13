@@ -4,7 +4,91 @@ import { successResponse, Errors, validateRequired } from '../lib/response';
 import type { CreateKegiatanRequest, Kegiatan, AbsensiWithUser } from '../types';
 import { requireSession } from '../lib/session-middleware';
 import { attendanceSummary, csvCell } from '../lib/attendance-summary';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
+import { createAuditLog } from '../lib/audit';
 import type { AppBindings } from '../types/env';
+
+const VALID_CERT_THEMES = ['classic_navy', 'merdeka_teal', 'modern_charcoal'] as const;
+const DEFAULT_JENIS_KEGIATAN = 'Workshop Pengembangan Keprofesian Berkelanjutan (PKB)';
+
+function getEffectiveRole(user: any): string {
+  return String(user?.role_extended || user?.role_label || user?.role || '').toLowerCase();
+}
+
+function validateAndNormalizeMateriStruktur(
+  raw: unknown,
+  alokasiJp: number
+): { ok: true; serialized: string | null } | { ok: false; message: string } {
+  if (raw === undefined || raw === null || raw === '') {
+    return { ok: true, serialized: null };
+  }
+
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return { ok: true, serialized: null };
+    try {
+      list = JSON.parse(trimmed);
+    } catch {
+      return { ok: false, message: 'Format materi_struktur harus berupa JSON array yang valid' };
+    }
+  }
+
+  if (!Array.isArray(list)) {
+    return { ok: false, message: 'materi_struktur harus berupa daftar (array) materi' };
+  }
+
+  if (list.length === 0) {
+    return { ok: true, serialized: null };
+  }
+
+  if (list.length > 50) {
+    return { ok: false, message: 'Maksimal 50 baris materi dalam struktur materi' };
+  }
+
+  const normalized: Array<{ materi: string; narasumber?: string; jp: number }> = [];
+  let sumJp = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const item: any = list[i];
+    if (!item || typeof item !== 'object') {
+      return { ok: false, message: `Baris materi ke-${i + 1} tidak valid` };
+    }
+    const materi = typeof item.materi === 'string' ? item.materi.trim() : '';
+    if (!materi) {
+      return { ok: false, message: `Judul materi pada baris ke-${i + 1} wajib diisi` };
+    }
+    if (materi.length > 300) {
+      return { ok: false, message: `Judul materi pada baris ke-${i + 1} maksimal 300 karakter` };
+    }
+    const jpNum = Number(item.jp);
+    if (!Number.isInteger(jpNum) || jpNum < 1 || jpNum > 120) {
+      return { ok: false, message: `Alokasi JP pada materi baris ke-${i + 1} harus bilangan bulat minimal 1` };
+    }
+    const narasumber = typeof item.narasumber === 'string' ? item.narasumber.trim().slice(0, 150) : '';
+    normalized.push(narasumber ? { materi, narasumber, jp: jpNum } : { materi, jp: jpNum });
+    sumJp += jpNum;
+  }
+
+  if (sumJp !== alokasiJp) {
+    return {
+      ok: false,
+      message: `Total JP pada struktur materi (${sumJp} JP) wajib sama dengan alokasi JP kegiatan (${alokasiJp} JP)`
+    };
+  }
+
+  return { ok: true, serialized: JSON.stringify(normalized) };
+}
+
+function canManageKegiatan(user: any): boolean {
+  const role = getEffectiveRole(user);
+  return role === 'admin' || role === 'super_admin' || hasPermission(role, PERMISSIONS.KEGIATAN_MANAGE);
+}
+
+function isStrictAdmin(user: any): boolean {
+  const role = getEffectiveRole(user);
+  return role === 'admin' || role === 'super_admin';
+}
 
 const absensi = new Hono<{ Bindings: AppBindings; Variables: { user: any } }>();
 absensi.use('/kegiatan/:id/absensi', requireSession);
@@ -39,8 +123,8 @@ absensi.post('/kegiatan', async (c) => {
     return Errors.unauthorized(c);
   }
 
-  if (user.role !== 'admin') {
-    return Errors.forbidden(c, 'Hanya admin yang dapat membuat kegiatan');
+  if (!canManageKegiatan(user)) {
+    return Errors.forbidden(c, 'Hanya admin atau operator yang dapat membuat kegiatan');
   }
 
   try {
@@ -51,35 +135,274 @@ absensi.post('/kegiatan', async (c) => {
       return Errors.validation(c, `Field berikut harus diisi: ${validation.missing.join(', ')}`);
     }
 
-    const { nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, alokasi_jp, narasumber } = body as any;
+    const {
+      nama_kegiatan,
+      tanggal,
+      waktu_mulai,
+      waktu_selesai,
+      tempat,
+      deskripsi,
+      alokasi_jp,
+      narasumber,
+      jenis_kegiatan,
+      nomor_surat_prefix,
+      cert_theme,
+      materi_struktur
+    } = body as any;
 
     // Validate date format
     if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
       return Errors.validation(c, 'Format tanggal tidak valid (gunakan YYYY-MM-DD)');
     }
 
-    const result = await c.env.DB.prepare(`
-      INSERT INTO kegiatan (nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, created_by, alokasi_jp, narasumber)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      nama_kegiatan.trim(),
-      tanggal,
-      waktu_mulai?.trim() || null,
-      waktu_selesai?.trim() || null,
-      tempat?.trim() || null,
-      deskripsi?.trim() || null,
-      user.id,
-      alokasi_jp ? parseInt(alokasi_jp, 10) : 4,
-      narasumber?.trim() || null
-    ).run();
+    let parsedJp = 4;
+    if (alokasi_jp !== undefined && alokasi_jp !== null && alokasi_jp !== '') {
+      const n = Number(alokasi_jp);
+      if (!Number.isInteger(n) || n < 1 || n > 120) {
+        return Errors.validation(c, 'Alokasi JP harus berupa bilangan bulat antara 1 hingga 120');
+      }
+      parsedJp = n;
+    }
+
+    const cleanTheme = cert_theme === undefined || cert_theme === null || cert_theme === ''
+      ? 'classic_navy'
+      : String(cert_theme).trim();
+    if (!VALID_CERT_THEMES.includes(cleanTheme as any)) {
+      return Errors.validation(c, `Tema sertifikat tidak valid. Gunakan: ${VALID_CERT_THEMES.join(', ')}`);
+    }
+
+    const cleanJenis = typeof jenis_kegiatan === 'string' && jenis_kegiatan.trim()
+      ? jenis_kegiatan.trim().slice(0, 160)
+      : DEFAULT_JENIS_KEGIATAN;
+    const cleanPrefix = typeof nomor_surat_prefix === 'string' && nomor_surat_prefix.trim()
+      ? nomor_surat_prefix.trim().slice(0, 40)
+      : '421.2';
+
+    const materiCheck = validateAndNormalizeMateriStruktur(materi_struktur, parsedJp);
+    if (!materiCheck.ok) {
+      return Errors.validation(c, materiCheck.message);
+    }
+
+    let result: any;
+    try {
+      result = await c.env.DB.prepare(`
+        INSERT INTO kegiatan (
+          nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, created_by,
+          alokasi_jp, narasumber, materi_struktur, nomor_surat_prefix, jenis_kegiatan, cert_theme, approval_status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+      `).bind(
+        nama_kegiatan.trim(),
+        tanggal,
+        waktu_mulai?.trim() || null,
+        waktu_selesai?.trim() || null,
+        tempat?.trim() || null,
+        deskripsi?.trim() || null,
+        user.id,
+        parsedJp,
+        narasumber?.trim() || null,
+        materiCheck.serialized,
+        cleanPrefix,
+        cleanJenis,
+        cleanTheme
+      ).run();
+    } catch (insertErr: any) {
+      const msg = String(insertErr?.message || insertErr);
+      if (!msg.includes('no such column')) throw insertErr;
+      result = await c.env.DB.prepare(`
+        INSERT INTO kegiatan (nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, created_by, alokasi_jp, narasumber, materi_struktur, nomor_surat_prefix)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        nama_kegiatan.trim(),
+        tanggal,
+        waktu_mulai?.trim() || null,
+        waktu_selesai?.trim() || null,
+        tempat?.trim() || null,
+        deskripsi?.trim() || null,
+        user.id,
+        parsedJp,
+        narasumber?.trim() || null,
+        materiCheck.serialized,
+        cleanPrefix
+      ).run();
+    }
+
+    await createAuditLog(c.env.DB, {
+      user_id: user.id,
+      action: 'KEGIATAN_CREATE',
+      entity_type: 'kegiatan',
+      entity_id: Number(result.meta.last_row_id),
+      details: { nama_kegiatan: nama_kegiatan.trim(), tanggal, alokasi_jp: parsedJp, jenis_kegiatan: cleanJenis, cert_theme: cleanTheme },
+      ip_address: c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || undefined,
+      user_agent: c.req.header('user-agent') || undefined,
+    });
 
     return successResponse(c, {
       id: result.meta.last_row_id,
-      nama_kegiatan,
-      tanggal
+      nama_kegiatan: nama_kegiatan.trim(),
+      tanggal,
+      alokasi_jp: parsedJp,
+      jenis_kegiatan: cleanJenis,
+      nomor_surat_prefix: cleanPrefix,
+      cert_theme: cleanTheme,
+      materi_struktur: materiCheck.serialized
     }, 'Kegiatan berhasil dibuat', 201);
   } catch (e: any) {
     console.error('Create kegiatan error:', e);
+    return Errors.internal(c);
+  }
+});
+
+// Update kegiatan (admin/operator/ketua_kkg via canManageKegiatan; blocked if locked/signed/certified)
+absensi.put('/kegiatan/:id', async (c) => {
+  const sessionId = getCookie(c.req.header('Cookie'), 'session');
+  const user: any = await getCurrentUser(c.env.DB, sessionId);
+
+  if (!user) {
+    return Errors.unauthorized(c);
+  }
+
+  if (!canManageKegiatan(user)) {
+    return Errors.forbidden(c, 'Hanya admin, operator, atau Ketua KKG yang dapat mengubah kegiatan');
+  }
+
+  try {
+    const id = c.req.param('id');
+    const idNum = Number(id);
+    if (!id || !Number.isInteger(idNum) || idNum <= 0) {
+      return Errors.validation(c, 'ID kegiatan tidak valid');
+    }
+
+    const existing: any = await c.env.DB.prepare('SELECT * FROM kegiatan WHERE id = ?').bind(idNum).first();
+    if (!existing) {
+      return Errors.notFound(c, 'Kegiatan');
+    }
+
+    if (existing.is_locked === 1 || existing.ttd_ketua_at || existing.ttd_pengawas_at) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'KEGIATAN_LOCKED',
+          message: 'Kegiatan yang sudah dikunci atau ditandatangani tidak dapat diubah.'
+        }
+      }, 409);
+    }
+
+    const issuedCert: any = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM sertifikat_presensi WHERE kegiatan_id = ? AND status = 'terbit' AND nomor_sertifikat NOT LIKE 'DRAFT-%'`
+    ).bind(idNum).first().catch(() => ({ cnt: 0 }));
+
+    if ((issuedCert?.cnt || 0) > 0) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'HAS_ISSUED_CERTIFICATES',
+          message: `Kegiatan tidak dapat diubah karena memiliki ${issuedCert.cnt} sertifikat resmi yang sudah terbit.`
+        }
+      }, 409);
+    }
+
+    let body: any;
+    try {
+      body = await c.req.json();
+    } catch {
+      return Errors.validation(c, 'Format JSON tidak valid');
+    }
+
+    const namaKegiatan = body.nama_kegiatan !== undefined
+      ? String(body.nama_kegiatan || '').trim()
+      : existing.nama_kegiatan;
+    if (!namaKegiatan) {
+      return Errors.validation(c, 'Nama kegiatan harus diisi');
+    }
+
+    const tanggal = body.tanggal !== undefined
+      ? String(body.tanggal || '').trim()
+      : existing.tanggal;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+      return Errors.validation(c, 'Format tanggal tidak valid (gunakan YYYY-MM-DD)');
+    }
+
+    let parsedJp = Number(existing.alokasi_jp) || 4;
+    if (body.alokasi_jp !== undefined && body.alokasi_jp !== null && body.alokasi_jp !== '') {
+      const n = Number(body.alokasi_jp);
+      if (!Number.isInteger(n) || n < 1 || n > 120) {
+        return Errors.validation(c, 'Alokasi JP harus berupa bilangan bulat antara 1 hingga 120');
+      }
+      parsedJp = n;
+    }
+
+    const cleanTheme = body.cert_theme !== undefined && body.cert_theme !== null && body.cert_theme !== ''
+      ? String(body.cert_theme).trim()
+      : (existing.cert_theme || 'classic_navy');
+    if (!VALID_CERT_THEMES.includes(cleanTheme as any)) {
+      return Errors.validation(c, `Tema sertifikat tidak valid. Gunakan: ${VALID_CERT_THEMES.join(', ')}`);
+    }
+
+    const cleanJenis = body.jenis_kegiatan !== undefined
+      ? (typeof body.jenis_kegiatan === 'string' && body.jenis_kegiatan.trim()
+          ? body.jenis_kegiatan.trim().slice(0, 160)
+          : DEFAULT_JENIS_KEGIATAN)
+      : (existing.jenis_kegiatan || DEFAULT_JENIS_KEGIATAN);
+
+    const cleanPrefix = body.nomor_surat_prefix !== undefined
+      ? (typeof body.nomor_surat_prefix === 'string' && body.nomor_surat_prefix.trim()
+          ? body.nomor_surat_prefix.trim().slice(0, 40)
+          : '421.2')
+      : (existing.nomor_surat_prefix || '421.2');
+
+    const rawMateri = body.materi_struktur !== undefined ? body.materi_struktur : existing.materi_struktur;
+    const materiCheck = validateAndNormalizeMateriStruktur(rawMateri, parsedJp);
+    if (!materiCheck.ok) {
+      return Errors.validation(c, materiCheck.message);
+    }
+
+    const waktuMulai = body.waktu_mulai !== undefined ? (body.waktu_mulai?.trim() || null) : existing.waktu_mulai;
+    const waktuSelesai = body.waktu_selesai !== undefined ? (body.waktu_selesai?.trim() || null) : existing.waktu_selesai;
+    const tempat = body.tempat !== undefined ? (body.tempat?.trim() || null) : existing.tempat;
+    const deskripsi = body.deskripsi !== undefined ? (body.deskripsi?.trim() || null) : existing.deskripsi;
+    const narasumber = body.narasumber !== undefined ? (body.narasumber?.trim() || null) : existing.narasumber;
+
+    try {
+      await c.env.DB.prepare(`
+        UPDATE kegiatan
+        SET nama_kegiatan = ?, tanggal = ?, waktu_mulai = ?, waktu_selesai = ?, tempat = ?, deskripsi = ?,
+            alokasi_jp = ?, narasumber = ?, materi_struktur = ?, nomor_surat_prefix = ?,
+            jenis_kegiatan = ?, cert_theme = ?
+        WHERE id = ?
+      `).bind(
+        namaKegiatan, tanggal, waktuMulai, waktuSelesai, tempat, deskripsi,
+        parsedJp, narasumber, materiCheck.serialized, cleanPrefix,
+        cleanJenis, cleanTheme, idNum
+      ).run();
+    } catch (updErr: any) {
+      const msg = String(updErr?.message || updErr);
+      if (!msg.includes('no such column')) throw updErr;
+      await c.env.DB.prepare(`
+        UPDATE kegiatan
+        SET nama_kegiatan = ?, tanggal = ?, waktu_mulai = ?, waktu_selesai = ?, tempat = ?, deskripsi = ?,
+            alokasi_jp = ?, narasumber = ?, materi_struktur = ?, nomor_surat_prefix = ?
+        WHERE id = ?
+      `).bind(
+        namaKegiatan, tanggal, waktuMulai, waktuSelesai, tempat, deskripsi,
+        parsedJp, narasumber, materiCheck.serialized, cleanPrefix, idNum
+      ).run();
+    }
+
+    await createAuditLog(c.env.DB, {
+      user_id: user.id,
+      action: 'KEGIATAN_UPDATE',
+      entity_type: 'kegiatan',
+      entity_id: idNum,
+      details: { nama_kegiatan: namaKegiatan, tanggal, alokasi_jp: parsedJp, jenis_kegiatan: cleanJenis, cert_theme: cleanTheme },
+      ip_address: c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || undefined,
+      user_agent: c.req.header('user-agent') || undefined,
+    });
+
+    const updated = await c.env.DB.prepare('SELECT * FROM kegiatan WHERE id = ?').bind(idNum).first();
+    return successResponse(c, updated, 'Kegiatan berhasil diperbarui');
+  } catch (e: any) {
+    console.error('Update kegiatan error:', e);
     return Errors.internal(c);
   }
 });
@@ -220,7 +543,7 @@ absensi.get('/rekap/export', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !canManageKegiatan(user)) {
     return Errors.forbidden(c);
   }
 
@@ -269,7 +592,7 @@ absensi.get('/export/detail', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !canManageKegiatan(user)) {
     return Errors.forbidden(c);
   }
 
@@ -297,12 +620,12 @@ absensi.get('/export/detail', async (c) => {
   }
 });
 
-// Delete kegiatan (admin only)
+// Delete kegiatan (strict admin only; blocked if locked or has issued certificates)
 absensi.delete('/kegiatan/:id', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !isStrictAdmin(user)) {
     return Errors.forbidden(c);
   }
 
@@ -313,7 +636,48 @@ absensi.delete('/kegiatan/:id', async (c) => {
       return Errors.validation(c, 'ID kegiatan tidak valid');
     }
 
+    const existing: any = await c.env.DB.prepare(
+      'SELECT id, nama_kegiatan, is_locked, ttd_ketua_at, ttd_pengawas_at FROM kegiatan WHERE id = ?'
+    ).bind(id).first();
+    if (!existing) {
+      return Errors.notFound(c, 'Kegiatan');
+    }
+
+    if (existing.is_locked === 1 || existing.ttd_ketua_at || existing.ttd_pengawas_at) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'KEGIATAN_LOCKED',
+          message: 'Kegiatan yang sudah dikunci atau ditandatangani tidak dapat dihapus demi menjaga arsip resmi.'
+        }
+      }, 409);
+    }
+
+    const issuedCert: any = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM sertifikat_presensi WHERE kegiatan_id = ? AND status = 'terbit' AND nomor_sertifikat NOT LIKE 'DRAFT-%'`
+    ).bind(id).first().catch(() => ({ cnt: 0 }));
+
+    if ((issuedCert?.cnt || 0) > 0) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'HAS_ISSUED_CERTIFICATES',
+          message: `Kegiatan tidak dapat dihapus karena memiliki ${issuedCert.cnt} sertifikat resmi yang sudah terbit.`
+        }
+      }, 409);
+    }
+
     await c.env.DB.prepare('DELETE FROM kegiatan WHERE id = ?').bind(id).run();
+
+    await createAuditLog(c.env.DB, {
+      user_id: user.id,
+      action: 'KEGIATAN_DELETE',
+      entity_type: 'kegiatan',
+      entity_id: Number(id),
+      details: { nama_kegiatan: existing.nama_kegiatan },
+      ip_address: c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || undefined,
+      user_agent: c.req.header('user-agent') || undefined,
+    });
 
     return successResponse(c, null, 'Kegiatan berhasil dihapus');
   } catch (e: any) {
@@ -326,13 +690,13 @@ absensi.delete('/kegiatan/:id', async (c) => {
 // QR Code Endpoints
 // ============================================
 
-// Generate QR code for kegiatan (admin only)
+// Generate QR code for kegiatan (admin/operator)
 absensi.get('/kegiatan/:id/qr', async (c) => {
   const sessionId = getCookie(c.req.header('Cookie'), 'session');
   const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-  if (!user || user.role !== 'admin') {
-    return Errors.forbidden(c, 'Hanya admin yang dapat generate QR code');
+  if (!user || !canManageKegiatan(user)) {
+    return Errors.forbidden(c, 'Hanya admin atau operator yang dapat generate QR code');
   }
 
   try {

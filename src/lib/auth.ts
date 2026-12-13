@@ -160,20 +160,51 @@ export function invalidateSessionUserCache(_sessionId?: string): void {}
 export async function getCurrentUser(db: D1Database, sessionId: string | undefined) {
   if (!sessionId) return null;
 
-  const result = await db.prepare(`
-    SELECT u.id, u.nama, u.email, COALESCE(u.role_label, u.role) as role, u.role_label, u.nip, u.sekolah, u.mata_pelajaran, u.no_hp, u.foto_url, u.sekolah_id, u.tenant_id,
-           s.nama as sekolah_nama, s.kepala_sekolah, s.nip_kepala_sekolah, s.kop_surat_url, s.npsn, s.alamat as sekolah_alamat
-    FROM sessions sess 
-    JOIN users u ON sess.user_id = u.id 
-    LEFT JOIN sekolah s ON u.sekolah_id = s.id
-    WHERE sess.id = ? AND datetime(sess.expires_at) > datetime('now')
-      AND (u.is_active = 1 OR u.is_active IS NULL)
-  `).bind(sessionId).first<SessionUser>();
+  let result: SessionUser | null = null;
+  try {
+    result = await db.prepare(`
+      SELECT u.id, u.nama, u.email,
+             COALESCE(u.role_extended, u.role_label, u.role) as role,
+             COALESCE(u.role_extended, u.role_label, u.role) as role_label,
+             COALESCE(u.role_extended, u.role_label, u.role) as role_extended,
+             u.nip, u.sekolah, u.mata_pelajaran, u.no_hp, u.foto_url, u.sekolah_id, u.tenant_id,
+             s.nama as sekolah_nama, s.kepala_sekolah, s.nip_kepala_sekolah, s.kop_surat_url, s.npsn, s.alamat as sekolah_alamat
+      FROM sessions sess
+      JOIN users u ON sess.user_id = u.id
+      LEFT JOIN sekolah s ON u.sekolah_id = s.id
+      WHERE sess.id = ? AND datetime(sess.expires_at) > datetime('now')
+        AND (u.is_active = 1 OR u.is_active IS NULL)
+    `).bind(sessionId).first<SessionUser>();
+  } catch (err: any) {
+    if (!String(err?.message || err).includes('role_extended')) {
+      throw err;
+    }
+    result = await db.prepare(`
+      SELECT u.id, u.nama, u.email,
+             COALESCE(u.role_label, u.role) as role,
+             COALESCE(u.role_label, u.role) as role_label,
+             COALESCE(u.role_label, u.role) as role_extended,
+             u.nip, u.sekolah, u.mata_pelajaran, u.no_hp, u.foto_url, u.sekolah_id, u.tenant_id,
+             s.nama as sekolah_nama, s.kepala_sekolah, s.nip_kepala_sekolah, s.kop_surat_url, s.npsn, s.alamat as sekolah_alamat
+      FROM sessions sess
+      JOIN users u ON sess.user_id = u.id
+      LEFT JOIN sekolah s ON u.sekolah_id = s.id
+      WHERE sess.id = ? AND datetime(sess.expires_at) > datetime('now')
+        AND (u.is_active = 1 OR u.is_active IS NULL)
+    `).bind(sessionId).first<SessionUser>();
+  }
 
   // Multi-organization data queries are not isolated yet. Reject sessions from
   // other tenants until every route enforces ownership of its records.
   if (result && (result as any).tenant_id && (result as any).tenant_id !== DEFAULT_TENANT_ID) {
     return null;
+  }
+
+  if (result) {
+    const effectiveRole = String((result as any).role_extended || (result as any).role_label || (result as any).role || 'user');
+    (result as any).role = effectiveRole;
+    (result as any).role_label = effectiveRole;
+    (result as any).role_extended = effectiveRole;
   }
 
   return result;

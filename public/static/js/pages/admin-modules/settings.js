@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { api, apiFetch } from '../../api.js';
-import { debounce, escapeHtml, sanitizeSafeUrl } from '../../utils.js';
+import { debounce, escapeHtml, sanitizeSafeUrl, confirm } from '../../utils.js';
 import { THEME_PRESETS, renderThemeCards, applyThemeColor } from '../../theme-color.js';
 const moduleToast = (section, message, type = 'info') => window.showToast?.(message, type);
 
@@ -52,6 +52,7 @@ window.loadAdminSettings = async function loadAdminSettings() {
     setVal('profil-app_name', s.app_name || 'RuangKKG');
     setVal('profil-app_url', s.app_url || '');
     setVal('profil-gugus', s.gugus || '');
+    setVal('profil-kode_surat_kkg', s.kode_surat_kkg || '');
 
     const logoContainer = document.getElementById('logo-preview');
     const safeLogo = sanitizeSafeUrl(s.logo_url);
@@ -73,6 +74,9 @@ window.loadAdminSettings = async function loadAdminSettings() {
 
     bindLiveKopPreview();
     renderLiveKopSuratPreview(safeLogo);
+    if (window.loadCertSignerProfiles) {
+      window.loadCertSignerProfiles();
+    }
 
   } catch (e) { console.error('Failed to load settings:', e); }
 }
@@ -192,6 +196,7 @@ window.saveProfilKKG = async function () {
       app_name: document.getElementById('profil-app_name')?.value || 'RuangKKG',
       app_url: document.getElementById('profil-app_url')?.value || '',
       gugus: document.getElementById('profil-gugus')?.value || '',
+      kode_surat_kkg: (document.getElementById('profil-kode_surat_kkg')?.value || '').trim().toUpperCase(),
       nama_kkg: document.getElementById('profil-nama_kkg')?.value || '',
       tahun_ajaran: document.getElementById('profil-tahun_ajaran')?.value || '',
       npsn_sekolah_induk: document.getElementById('profil-npsn_sekolah_induk')?.value || '',
@@ -344,6 +349,473 @@ window.uploadLogo = async function (input) {
 }
 
 // Note: window.clearAllCaches is provided by main.js; do not shadow it with a self-recursive wrapper.
+
+// ============================================================================
+// Profil Penandatangan Sertifikat, HTML5 Signature Pad & Aset TTD/Stempel PNG
+// ============================================================================
+
+const signaturePadStates = {};
+
+function renderSignerAssetPreview(roleType, kind, hasAsset) {
+  const previewId = kind === 'stamp'
+    ? `signer-preview-stamp-${roleType}`
+    : `signer-preview-sig-${roleType}`;
+  const deleteBtnId = kind === 'stamp'
+    ? `btn-del-stamp-${roleType}`
+    : `btn-del-sig-${roleType}`;
+
+  const previewEl = document.getElementById(previewId);
+  const delBtn = document.getElementById(deleteBtnId);
+
+  if (delBtn) delBtn.classList.toggle('hidden', !hasAsset);
+  if (!previewEl) return;
+
+  if (!hasAsset) {
+    previewEl.innerHTML = `<span class="text-[11px] text-slate-400">${kind === 'stamp' ? 'Belum ada Stempel PNG' : 'Belum ada TTD PNG'}</span>`;
+    return;
+  }
+
+  const cacheBust = Date.now();
+  const safeRole = encodeURIComponent(roleType);
+  const safeKind = encodeURIComponent(kind);
+  const src = `/api/sertifikat/signers/${safeRole}/preview/${safeKind}?t=${cacheBust}`;
+  previewEl.innerHTML = `<img src="${escapeHtml(src)}" alt="${kind === 'stamp' ? 'Stempel' : 'TTD'} ${escapeHtml(roleType)}" class="max-h-20 max-w-full object-contain" onerror="this.parentElement.innerHTML='<span class=&quot;text-[11px] text-rose-500&quot;>Gagal memuat pratinjau</span>'">`;
+}
+
+function updateSignerPinBadge(roleType, hasPin) {
+  const badge = document.getElementById(`signer-${roleType}-pin-status`);
+  if (!badge) return;
+  if (hasPin) {
+    badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200';
+    badge.innerHTML = '<i class="fas fa-shield-alt mr-1"></i>PIN 6-Digit Aktif';
+  } else {
+    badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+    badge.textContent = 'PIN: Belum disetel';
+  }
+}
+
+window.loadCertSignerProfiles = async function () {
+  if (!document.getElementById('cert-signers-section')) return;
+  try {
+    const res = await api('/sertifikat/signers');
+    const data = res?.data || {};
+
+    ['ketua_kkg', 'pengawas'].forEach((roleType) => {
+      const profile = data[roleType] || {};
+      setVal(`signer-${roleType}-nama_gelar`, profile.nama_gelar || '');
+      setVal(`signer-${roleType}-nip`, profile.nip || '');
+      setVal(`signer-${roleType}-jabatan`, profile.jabatan || '');
+      setVal(`signer-${roleType}-instansi`, profile.instansi || '');
+      setVal(`signer-${roleType}-pin`, '');
+      const clearPinCb = document.getElementById(`signer-${roleType}-clear_pin`);
+      if (clearPinCb) clearPinCb.checked = false;
+
+      updateSignerPinBadge(roleType, Boolean(profile.has_pin));
+      renderSignerAssetPreview(roleType, 'signature', Boolean(profile.has_signature));
+      if (roleType === 'ketua_kkg') {
+        renderSignerAssetPreview(roleType, 'stamp', Boolean(profile.has_stamp));
+      }
+
+      window.initSignaturePad(roleType);
+    });
+  } catch (e) {
+    console.error('Failed to load cert signer profiles:', e);
+    ['ketua_kkg', 'pengawas'].forEach((roleType) => window.initSignaturePad(roleType));
+  }
+};
+
+window.saveCertSignerProfile = async function (roleType) {
+  const btn = document.getElementById(`btn-save-profile-${roleType}`);
+  const namaGelar = (document.getElementById(`signer-${roleType}-nama_gelar`)?.value || '').trim();
+  const nip = (document.getElementById(`signer-${roleType}-nip`)?.value || '').trim();
+  const jabatan = (document.getElementById(`signer-${roleType}-jabatan`)?.value || '').trim();
+  const instansi = (document.getElementById(`signer-${roleType}-instansi`)?.value || '').trim();
+  const pin = (document.getElementById(`signer-${roleType}-pin`)?.value || '').trim();
+  const clearPin = Boolean(document.getElementById(`signer-${roleType}-clear_pin`)?.checked);
+
+  if (!namaGelar) {
+    moduleToast('Penandatangan', 'Nama lengkap & gelar wajib diisi', 'warning');
+    return;
+  }
+  if (pin && !/^\d{6}$/.test(pin)) {
+    moduleToast('Penandatangan', 'PIN pengesahan harus terdiri dari tepat 6 digit angka', 'warning');
+    return;
+  }
+
+  const payload = {
+    nama_gelar: namaGelar,
+    nip,
+    jabatan,
+    instansi,
+  };
+  if (clearPin) {
+    payload.clear_pin = true;
+  } else if (pin) {
+    payload.pin = pin;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api(`/sertifikat/signers/${encodeURIComponent(roleType)}`, {
+      method: 'PUT',
+      body: payload,
+    });
+    moduleToast('Penandatangan', res?.message || 'Profil penandatangan berhasil disimpan', 'success');
+    await window.loadCertSignerProfiles();
+  } catch (e) {
+    moduleToast('Penandatangan', e.message || 'Gagal menyimpan profil penandatangan', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.initSignaturePad = function (roleType) {
+  const canvas = document.getElementById(`sig-canvas-${roleType}`);
+  if (!canvas) return;
+  if (canvas.dataset.padBound === 'true') return;
+  canvas.dataset.padBound = 'true';
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const padState = {
+    drawing: false,
+    hasInk: false,
+    lastX: 0,
+    lastY: 0,
+    lastMidX: 0,
+    lastMidY: 0,
+  };
+  signaturePadStates[roleType] = padState;
+
+  const getPoint = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / (rect.width || canvas.width);
+    const scaleY = canvas.height / (rect.height || canvas.height);
+    const clientX = ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX;
+    const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  };
+
+  const getInkColor = () => document.getElementById(`sig-ink-${roleType}`)?.value || '#0f2964';
+
+  const startStroke = (ev) => {
+    if (ev.cancelable) ev.preventDefault();
+    const pt = getPoint(ev);
+    padState.drawing = true;
+    padState.hasInk = true;
+    padState.lastX = pt.x;
+    padState.lastY = pt.y;
+    padState.lastMidX = pt.x;
+    padState.lastMidY = pt.y;
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = getInkColor();
+    ctx.fillStyle = getInkColor();
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  const moveStroke = (ev) => {
+    if (!padState.drawing) return;
+    if (ev.cancelable) ev.preventDefault();
+    const pt = getPoint(ev);
+    const midX = (padState.lastX + pt.x) / 2;
+    const midY = (padState.lastY + pt.y) / 2;
+
+    ctx.strokeStyle = getInkColor();
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(padState.lastMidX, padState.lastMidY);
+    ctx.quadraticCurveTo(padState.lastX, padState.lastY, midX, midY);
+    ctx.stroke();
+
+    padState.lastX = pt.x;
+    padState.lastY = pt.y;
+    padState.lastMidX = midX;
+    padState.lastMidY = midY;
+  };
+
+  const endStroke = () => {
+    padState.drawing = false;
+  };
+
+  canvas.addEventListener('mousedown', startStroke);
+  canvas.addEventListener('mousemove', moveStroke);
+  window.addEventListener('mouseup', endStroke);
+
+  canvas.addEventListener('touchstart', startStroke, { passive: false });
+  canvas.addEventListener('touchmove', moveStroke, { passive: false });
+  canvas.addEventListener('touchend', endStroke);
+  canvas.addEventListener('touchcancel', endStroke);
+};
+
+window.clearSignaturePad = function (roleType) {
+  const canvas = document.getElementById(`sig-canvas-${roleType}`);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (signaturePadStates[roleType]) {
+    signaturePadStates[roleType].hasInk = false;
+    signaturePadStates[roleType].drawing = false;
+  }
+};
+
+function trimTransparentCanvas(srcCanvas, padding = 10) {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const ctx = srcCanvas.getContext('2d');
+  if (!ctx) return srcCanvas;
+  const imgData = ctx.getImageData(0, 0, w, h).data;
+
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const alpha = imgData[(y * w + x) * 4 + 3];
+      if (alpha > 8) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) return null;
+
+  const cropX = Math.max(0, minX - padding);
+  const cropY = Math.max(0, minY - padding);
+  const cropW = Math.min(w - cropX, (maxX - minX + 1) + padding * 2);
+  const cropH = Math.min(h - cropY, (maxY - minY + 1) + padding * 2);
+
+  const out = document.createElement('canvas');
+  out.width = Math.max(24, cropW);
+  out.height = Math.max(24, cropH);
+  const outCtx = out.getContext('2d');
+  outCtx.drawImage(srcCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  return out;
+}
+
+async function uploadSignerAssetBlob(roleType, kind, blob, filename) {
+  if (!blob || blob.size === 0) {
+    throw new Error('Berkas gambar kosong atau tidak valid');
+  }
+  if (blob.size > 512 * 1024) {
+    throw new Error('Ukuran PNG hasil proses melebihi batas 512KB. Gunakan gambar beresolusi lebih kecil.');
+  }
+
+  const formData = new FormData();
+  formData.append('kind', kind);
+  formData.append('file', new File([blob], filename, { type: 'image/png' }));
+
+  const res = await apiFetch(`/api/sertifikat/signers/${encodeURIComponent(roleType)}/asset`, {
+    method: 'POST',
+    body: formData,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) {
+    throw new Error(json?.error?.message || json?.message || 'Gagal mengunggah aset PNG');
+  }
+  return json;
+}
+
+window.saveCanvasSignature = async function (roleType) {
+  const canvas = document.getElementById(`sig-canvas-${roleType}`);
+  const btn = document.getElementById(`btn-save-canvas-${roleType}`);
+  if (!canvas) return;
+
+  const padState = signaturePadStates[roleType];
+  if (!padState?.hasInk) {
+    moduleToast('TTD Digital', 'Silakan gambar tanda tangan di kanvas terlebih dahulu', 'warning');
+    return;
+  }
+
+  const trimmed = trimTransparentCanvas(canvas, 12);
+  if (!trimmed) {
+    moduleToast('TTD Digital', 'Kanvas tanda tangan masih kosong', 'warning');
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    const blob = await new Promise((resolve) => trimmed.toBlob(resolve, 'image/png'));
+    const json = await uploadSignerAssetBlob(roleType, 'signature', blob, `${roleType}-signature.png`);
+    moduleToast('TTD Digital', json?.message || 'TTD transparan berhasil disimpan!', 'success');
+    window.clearSignaturePad(roleType);
+    renderSignerAssetPreview(roleType, 'signature', true);
+  } catch (e) {
+    moduleToast('TTD Digital', e.message || 'Gagal menyimpan TTD dari kanvas', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+function processSignatureImageRemoveWhiteBg(file, maxWidth = 800, maxHeight = 360) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const a = data[i + 3];
+          if (a === 0) continue;
+
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const sat = maxC - minC;
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          // Bright white/gray paper background -> transparent
+          if (lum >= 220 && sat <= 42) {
+            data[i + 3] = 0;
+          } else if (lum > 175 && sat <= 48) {
+            // Smooth edge feathering around pen strokes
+            const factor = (220 - lum) / (220 - 175);
+            data[i + 3] = Math.round(a * Math.max(0, Math.min(1, factor)));
+            data[i] = Math.max(0, Math.round(r * 0.85));
+            data[i + 1] = Math.max(0, Math.round(g * 0.85));
+            data[i + 2] = Math.max(0, Math.round(b * 0.9));
+          } else {
+            // Sharpen ink contrast slightly
+            data[i] = Math.max(0, Math.round(r * 0.82));
+            data[i + 1] = Math.max(0, Math.round(g * 0.82));
+            data[i + 2] = Math.max(0, Math.round(b * 0.88));
+          }
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+        const trimmed = trimTransparentCanvas(canvas, 10) || canvas;
+        trimmed.toBlob((blob) => {
+          if (!blob) return reject(new Error('Gagal mengonversi gambar TTD ke PNG transparan'));
+          resolve(blob);
+        }, 'image/png');
+      };
+      img.onerror = () => reject(new Error('File gambar tidak dapat dibaca'));
+      img.src = ev.target.result;
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+    reader.readAsDataURL(file);
+  });
+}
+
+window.uploadProcessedSignatureFile = async function (roleType, input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  try {
+    if (!file.type.startsWith('image/')) {
+      throw new Error('Pilih file gambar PNG, JPG, atau WebP');
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      throw new Error('Ukuran foto terlalu besar (maksimal 4MB sebelum diproses)');
+    }
+
+    moduleToast('TTD Digital', 'Memproses penghapusan latar putih & merapikan tinta...', 'info');
+    let blob = await processSignatureImageRemoveWhiteBg(file, 760, 320);
+    if (blob.size > 512 * 1024) {
+      blob = await processSignatureImageRemoveWhiteBg(file, 520, 220);
+    }
+
+    const json = await uploadSignerAssetBlob(roleType, 'signature', blob, `${roleType}-signature-clean.png`);
+    moduleToast('TTD Digital', json?.message || 'Foto TTD berhasil dibersihkan & disimpan!', 'success');
+    renderSignerAssetPreview(roleType, 'signature', true);
+  } catch (e) {
+    moduleToast('TTD Digital', e.message || 'Gagal memproses/mengunggah TTD', 'error');
+  } finally {
+    if (input) input.value = '';
+  }
+};
+
+function resizeTransparentPngIfNeeded(file, maxDim = 560) {
+  return new Promise((resolve, reject) => {
+    if (file.type === 'image/png' && file.size <= 480 * 1024) {
+      return resolve(file);
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        const ratio = Math.min(maxDim / width, maxDim / height, 1);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((blob) => {
+          if (!blob) return reject(new Error('Gagal memproses stempel PNG'));
+          resolve(blob);
+        }, 'image/png');
+      };
+      img.onerror = () => reject(new Error('File stempel tidak dapat dibaca'));
+      img.src = ev.target.result;
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file stempel'));
+    reader.readAsDataURL(file);
+  });
+}
+
+window.uploadStampPng = async function (roleType, input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  try {
+    if (file.type !== 'image/png' && !file.name.toLowerCase().endsWith('.png')) {
+      throw new Error('Stempel KKG harus berformat PNG transparan (.png)');
+    }
+    const blob = await resizeTransparentPngIfNeeded(file, 520);
+    const json = await uploadSignerAssetBlob(roleType, 'stamp', blob, `${roleType}-stamp.png`);
+    moduleToast('Stempel KKG', json?.message || 'Stempel PNG transparan berhasil disimpan!', 'success');
+    renderSignerAssetPreview(roleType, 'stamp', true);
+  } catch (e) {
+    moduleToast('Stempel KKG', e.message || 'Gagal mengunggah stempel PNG', 'error');
+  } finally {
+    if (input) input.value = '';
+  }
+};
+
+window.deleteSignerAsset = async function (roleType, kind) {
+  const label = kind === 'stamp' ? 'Stempel KKG' : (roleType === 'pengawas' ? 'TTD Pengawas' : 'TTD Ketua KKG');
+  if (!await confirm(`Hapus aset ${label} dari server?`)) return;
+  try {
+    const res = await api(`/sertifikat/signers/${encodeURIComponent(roleType)}/asset/${encodeURIComponent(kind)}`, {
+      method: 'DELETE',
+    });
+    moduleToast('Aset Sertifikat', res?.message || `${label} berhasil dihapus`, 'success');
+    renderSignerAssetPreview(roleType, kind, false);
+  } catch (e) {
+    moduleToast('Aset Sertifikat', e.message || `Gagal menghapus ${label}`, 'error');
+  }
+};
 
 // [Dashboard Stats] - Consolidated into loadAdminDashboard
 // window.loadAdminStats removed to avoid redundancy

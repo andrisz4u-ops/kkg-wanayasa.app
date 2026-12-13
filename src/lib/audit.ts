@@ -16,6 +16,16 @@ export type AuditAction =
     | 'KEGIATAN_CREATE'
     | 'KEGIATAN_UPDATE'
     | 'KEGIATAN_DELETE'
+    | 'SERTIFIKAT_SIGN_KETUA'
+    | 'SERTIFIKAT_SIGN_PENGAWAS'
+    | 'SERTIFIKAT_SUBMIT_APPROVAL'
+    | 'SERTIFIKAT_REJECT'
+    | 'SERTIFIKAT_REVOKE'
+    | 'SERTIFIKAT_SIGNER_UPDATE'
+    | 'SERTIFIKAT_APPROVAL_LINK'
+    | 'SERTIFIKAT_MANUAL_ISSUE'
+    | 'SERTIFIKAT_PROGRAM_CREATE'
+    | 'SERTIFIKAT_PROGRAM_ISSUE'
     | 'ABSENSI_CHECKIN'
     | 'ABSENSI_QR_GENERATE'
     | 'MATERI_UPLOAD'
@@ -318,6 +328,16 @@ export function formatAuditAction(action: string): string {
         'KEGIATAN_CREATE': 'Buat Kegiatan',
         'KEGIATAN_UPDATE': 'Update Kegiatan',
         'KEGIATAN_DELETE': 'Hapus Kegiatan',
+        'SERTIFIKAT_SIGN_KETUA': 'TTD Sertifikat (Ketua KKG)',
+        'SERTIFIKAT_SIGN_PENGAWAS': 'Pengesahan Sertifikat (Pengawas)',
+        'SERTIFIKAT_SUBMIT_APPROVAL': 'Ajukan Pengesahan Sertifikat',
+        'SERTIFIKAT_REJECT': 'Tolak Pengesahan Sertifikat',
+        'SERTIFIKAT_REVOKE': 'Pencabutan Sertifikat',
+        'SERTIFIKAT_SIGNER_UPDATE': 'Update Profil/Aset Penandatangan',
+        'SERTIFIKAT_APPROVAL_LINK': 'Buat Link Pengesahan WA',
+        'SERTIFIKAT_MANUAL_ISSUE': 'Terbitkan Sertifikat Manual/Bulk',
+        'SERTIFIKAT_PROGRAM_CREATE': 'Buat Program Sertifikat Seri',
+        'SERTIFIKAT_PROGRAM_ISSUE': 'Terbitkan Sertifikat Program Seri',
         'ABSENSI_CHECKIN': 'Check-in Absensi',
         'ABSENSI_QR_GENERATE': 'Generate QR Absensi',
         'MATERI_UPLOAD': 'Upload Materi',

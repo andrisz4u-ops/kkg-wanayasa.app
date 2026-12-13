@@ -412,8 +412,8 @@ export const updateProfileSchema = z.object({
 // ============================================
 
 export const updateRoleSchema = z.object({
-    role: z.enum(['super_admin', 'admin', 'operator', 'kepala_sekolah', 'user'], {
-        message: 'Role harus super_admin, admin, operator, kepala_sekolah, atau user'
+    role: z.enum(['super_admin', 'admin', 'operator', 'ketua_kkg', 'pengawas', 'kepala_sekolah', 'user'], {
+        message: 'Role harus super_admin, admin, operator, ketua_kkg, pengawas, kepala_sekolah, atau user'
     }),
 });
 
@@ -436,6 +436,7 @@ export const updateSettingsSchema = z.object({
     nama_kkg: z.string().trim().min(1).max(200).optional(),
     nama_organisasi: z.string().max(200).optional(),
     gugus: z.string().max(100).optional(),
+    kode_surat_kkg: z.string().max(40).optional(),
     nama_ketua: z.string().max(100).optional(),
     nip_ketua: z.string().max(30).optional(),
     nama_sekretaris: z.string().max(100).optional(),
@@ -473,7 +474,7 @@ export const createUserAdminSchema = z.object({
     nama: namaSchema,
     email: emailSchema,
     password: passwordSchema,
-    role: z.enum(['super_admin', 'admin', 'operator', 'kepala_sekolah', 'user']).default('user'),
+    role: z.enum(['super_admin', 'admin', 'operator', 'ketua_kkg', 'pengawas', 'kepala_sekolah', 'user']).default('user'),
     sekolah: z.string().max(100).optional().nullable(),
     nip: z.string().max(20).optional().nullable(),
 });
@@ -482,13 +483,13 @@ export const updateUserAdminSchema = z.object({
     nama: namaSchema.optional(),
     email: emailSchema.optional(),
     sekolah: z.string().max(100).optional().nullable(),
-    role: z.enum(['super_admin', 'admin', 'operator', 'kepala_sekolah', 'user']).optional(),
+    role: z.enum(['super_admin', 'admin', 'operator', 'ketua_kkg', 'pengawas', 'kepala_sekolah', 'user']).optional(),
     nip: z.string().max(30).optional().nullable(),
 });
 
 export const listUsersQuerySchema = z.object({
     search: z.string().max(100).optional(),
-    role: z.enum(['admin', 'operator', 'user']).optional(),
+    role: z.enum(['super_admin', 'admin', 'operator', 'ketua_kkg', 'pengawas', 'kepala_sekolah', 'user']).optional(),
     page: z.coerce.number().min(1).default(1),
     limit: z.coerce.number().min(1).max(100).default(20),
 });

@@ -738,61 +738,74 @@ admin.get('/users', async (c) => {
       params.push(term, term, term, term);
     }
 
-    if (role) {
-      whereClause += ` AND COALESCE(role_extended, role_label, role) = ?`;
-      params.push(role);
+    const buildRoleWhere = (withExtended: boolean) => {
+      let w = whereClause;
+      const p = [...params];
+      if (role) {
+        w += withExtended
+          ? ` AND COALESCE(role_extended, role_label, role) = ?`
+          : ` AND COALESCE(role_label, role) = ?`;
+        p.push(role);
+      }
+      return { w, p };
+    };
+
+    const isMissingColumnErr = (err: any) => /no such column/i.test(String(err?.message || err || ''));
+
+    // Get total count for pagination (safe fallback if role_extended column is absent)
+    let useExtendedRole = true;
+    let total = 0;
+    try {
+      const { w, p } = buildRoleWhere(true);
+      const countResult = await c.env.DB.prepare(`SELECT COUNT(*) as cnt FROM users WHERE ${w}`).bind(...p).first() as any;
+      total = countResult?.cnt || 0;
+    } catch (countErr: any) {
+      if (!isMissingColumnErr(countErr)) throw countErr;
+      useExtendedRole = false;
+      const { w, p } = buildRoleWhere(false);
+      const countResult = await c.env.DB.prepare(`SELECT COUNT(*) as cnt FROM users WHERE ${w}`).bind(...p).first() as any;
+      total = countResult?.cnt || 0;
     }
 
-    // Get total count for pagination
-    const countQuery = `SELECT COUNT(*) as cnt FROM users WHERE ${whereClause}`;
-    const countResult = await c.env.DB.prepare(countQuery).bind(...params).first() as any;
-    const total = countResult?.cnt || 0;
-
-    // Get users with pagination (with auto-healing fallback if last_login_at column doesn't exist yet)
-    let results: any;
-    try {
-      const usersQuery = `
+    // Get users with pagination (with fallback if role_extended or last_login_at column doesn't exist yet)
+    const selectUsers = async (withExtended: boolean, withLastLogin: boolean) => {
+      const { w, p } = buildRoleWhere(withExtended);
+      const roleExpr = withExtended ? 'COALESCE(role_extended, role_label, role)' : 'COALESCE(role_label, role)';
+      const extCol = withExtended ? 'role_extended' : 'NULL as role_extended';
+      const loginCol = withLastLogin ? 'last_login_at' : 'NULL as last_login_at';
+      return c.env.DB.prepare(`
         SELECT id, nama, email,
-               COALESCE(role_extended, role_label, role) as role,
-               COALESCE(role_extended, role_label, role) as role_label,
-               role_extended,
-               nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
+               ${roleExpr} as role,
+               ${roleExpr} as role_label,
+               ${extCol},
+               nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, ${loginCol}
         FROM users
-        WHERE ${whereClause}
+        WHERE ${w}
         ORDER BY nama ASC
         LIMIT ? OFFSET ?
-      `;
-      results = await c.env.DB.prepare(usersQuery).bind(...params, limit, offset).all();
+      `).bind(...p, limit, offset).all();
+    };
+
+    let results: any;
+    try {
+      results = await selectUsers(useExtendedRole, true);
     } catch (dbErr: any) {
-      console.warn('Querying users with last_login_at failed, attempting auto-heal migration:', dbErr.message);
-      try {
-        await c.env.DB.prepare("ALTER TABLE users ADD COLUMN last_login_at DATETIME").run();
-        const retryQuery = `
-          SELECT id, nama, email,
-                 COALESCE(role_extended, role_label, role) as role,
-                 COALESCE(role_extended, role_label, role) as role_label,
-                 role_extended,
-                 nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, last_login_at
-          FROM users
-          WHERE ${whereClause}
-          ORDER BY nama ASC
-          LIMIT ? OFFSET ?
-        `;
-        results = await c.env.DB.prepare(retryQuery).bind(...params, limit, offset).all();
-      } catch {
-        // Fallback without last_login_at
-        const fallbackQuery = `
-          SELECT id, nama, email,
-                 COALESCE(role_extended, role_label, role) as role,
-                 COALESCE(role_extended, role_label, role) as role_label,
-                 role_extended,
-                 nip, sekolah, sekolah_id, mata_pelajaran, no_hp, is_approved, created_at, NULL as last_login_at
-          FROM users
-          WHERE ${whereClause}
-          ORDER BY nama ASC
-          LIMIT ? OFFSET ?
-        `;
-        results = await c.env.DB.prepare(fallbackQuery).bind(...params, limit, offset).all();
+      const msg = String(dbErr?.message || '');
+      if (msg.includes('role_extended')) {
+        useExtendedRole = false;
+        try {
+          results = await selectUsers(false, true);
+        } catch {
+          results = await selectUsers(false, false);
+        }
+      } else {
+        console.warn('Querying users with last_login_at failed, attempting auto-heal migration:', msg);
+        try {
+          await c.env.DB.prepare("ALTER TABLE users ADD COLUMN last_login_at DATETIME").run();
+          results = await selectUsers(useExtendedRole, true);
+        } catch {
+          results = await selectUsers(useExtendedRole, false);
+        }
       }
     }
 

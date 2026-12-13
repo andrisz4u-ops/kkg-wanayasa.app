@@ -67,11 +67,11 @@ function runWrangler(args, cwd = root) {
 // Track clusters whose remote D1 migration failed so we NEVER deploy new code over an unmigrated schema
 const failedMigrationTargets = new Set();
 
-// Optional DB migration across all
+// Optional DB migration across all (Wrangler auto-skips confirmation prompt in CI/non-interactive TTY)
 if (shouldMigrate) {
-  console.log('\n🗄️ Applying D1 migrations across fleet (non-interactive --yes)...');
+  console.log('\n🗄️ Applying D1 migrations across fleet...');
   console.log('-> Migrating primary: kkg-wanayasa-db');
-  const primaryMigrated = runWrangler(['d1', 'migrations', 'apply', 'kkg-wanayasa-db', '--remote', '--yes']);
+  const primaryMigrated = runWrangler(['d1', 'migrations', 'apply', 'kkg-wanayasa-db', '--remote']);
   if (!primaryMigrated) {
     failedMigrationTargets.add('primary');
     console.error('⚠️ Skipping Pages deploy for primary (kkg-wanayasa) because D1 migration failed.');
@@ -80,7 +80,7 @@ if (shouldMigrate) {
   for (const p of profiles) {
     console.log(`-> Migrating ${p.databaseName} (${p.slug})`);
     const ok = runWrangler([
-      'd1', 'migrations', 'apply', p.databaseName, '--remote', '--yes',
+      'd1', 'migrations', 'apply', p.databaseName, '--remote',
       '--config', resolve(root, '.installations', p.slug, 'wrangler.json'),
     ]);
     if (!ok) {

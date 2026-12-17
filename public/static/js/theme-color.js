@@ -311,18 +311,6 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       background: linear-gradient(158deg, ${t.accent} 0%, ${t.dark} 52%, ${t.deepDark} 100%) !important;
       border-color: ${t.primary}33 !important;
     }
-    .wk-organic-studio .wk-persistent-link > i {
-      background: rgba(255, 255, 255, 0.12) !important;
-      color: ${t.cardLight} !important;
-    }
-    .wk-organic-studio [data-feature="home"],
-    .wk-organic-studio [data-feature="pengawas"],
-    .wk-organic-studio [data-feature="admin"] {
-      --nav-accent: ${t.cardLight} !important;
-      --nav-soft: rgba(255, 255, 255, 0.14) !important;
-      --nav-active: ${t.cardLight} !important;
-      --nav-active-ink: ${t.deepDark} !important;
-    }
     .feature-workspace[data-studio-kind="generator"] .fs-heading,
     .feature-workspace[data-studio-kind="control"] .fs-heading,
     .wk-organic-studio.wk-paper-home .wk-green-dashboard .wk-welcome {

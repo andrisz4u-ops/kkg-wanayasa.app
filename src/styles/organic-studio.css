@@ -96,6 +96,7 @@
   .wk-organic-studio [data-feature="slide"] { --nav-accent: #dbb9fa; --nav-soft: #3b2d55; --nav-active: #e5d0fb; --nav-active-ink: #4b2766; }
   .wk-organic-studio [data-feature="games"] { --nav-accent: #c9c0ff; --nav-soft: #373457; --nav-active: #ddd7ff; --nav-active-ink: #393061; }
   .wk-organic-studio [data-feature="program-sekolah"] { --nav-accent: #f8bc91; --nav-soft: #493021; --nav-active: #f8d2b6; --nav-active-ink: #653716; }
+  .wk-organic-studio [data-feature="pengawas"] { --nav-accent: #7dd3fc; --nav-soft: #163a4f; --nav-active: #bae6fd; --nav-active-ink: #0c4a6e; }
   .wk-organic-studio [data-feature="admin"] { --nav-accent: #b7d5c6; --nav-soft: #2d4037; --nav-active: #d1e3d9; --nav-active-ink: #30493b; }
   .wk-organic-studio :is(.wk-persistent-link, .wk-nav-item)[data-feature] > i { color: var(--nav-accent); background: var(--nav-soft); border-radius: 9px; }
   .wk-organic-studio .wk-nav-item[data-feature] > i { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; }

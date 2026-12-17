@@ -32,6 +32,7 @@ import sertifikatRoutes from './routes/sertifikat';
 import documentDraftsRoutes from './routes/document-drafts';
 import pedagogyQualityRoutes from './routes/pedagogy-quality';
 import assessmentAssetsRoutes from './routes/assessment-assets';
+import pengawasRoutes from './routes/pengawas';
 import { renderHTML } from './templates/layout';
 import { rateLimitMiddleware, RATE_LIMITS } from './lib/ratelimit';
 import { successResponse, Errors } from './lib/response';
@@ -197,6 +198,7 @@ app.route('/api/sertifikat', sertifikatRoutes);
 app.route('/api/document-drafts', documentDraftsRoutes);
 app.route('/api/pedagogy-quality', pedagogyQualityRoutes);
 app.route('/api/assessment-assets', assessmentAssetsRoutes);
+app.route('/api/pengawas', pengawasRoutes);
 
 // Public endpoint for active AI providers (returns non-sensitive metadata for model selectors)
 app.get('/api/ai-providers/active', async (c) => {

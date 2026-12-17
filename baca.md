@@ -384,3 +384,75 @@ Pembaruan menyeluruh pada fitur **Program Sekolah** (`/program-sekolah`) dan **P
 - **Kunci PG Menurun per 5 Soal & Pedoman Penskoran KKTP ([public/static/js/lib/asesmen-scoring.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/lib/asesmen-scoring.js), [public/static/js/pages/kisi.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/kisi.js), [public/static/js/asesmen-docx.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/asesmen-docx.js)):** Menyusun kunci PG secara vertikal tiap 5 nomor per kolom disertai rekap sebaran kunci, menghapus placeholder `TBD` pada skor maksimal uraian, serta menambahkan 4 blok Pedoman Penskoran baku Kurikulum Merdeka (Tabel Rekapitulasi Bobot & Skor Maksimal, Rumus Nilai Akhir, Tabel Konversi Cepat Nilai untuk PG murni ≤ 20 butir, dan Tabel 4 Interval KKTP + Tindak Lanjut) secara serentak di HTML/Print dan Word `.docx`.
 
 
+---
+
+## 16. Ringkasan Pekerjaan & Pembaruan Besar — 13 Desember 2026
+
+Seluruh pekerjaan hari ini (**9 commit**: `cfaa412` s.d. `ed427f4`) telah terverifikasi penuh (`1.494/1.494` unit & integration test lulus, `47/47` migrasi D1 lulus, *build budget* & *secret check* bersih) dan ter-deploy merata ke seluruh **5 klaster Cloudflare Pages KKG** (`kkg-wanayasa`, `kkg-kiarapedes`, `kkg-gugus1wny`, `kkg-gugus2wny`, `kkg-gugus2krp`).
+
+### Daftar Commit Hari Ini (13 Desember 2026)
+
+| Commit | Jam | Ringkasan Perubahan |
+| :--- | :--- | :--- |
+| `cfaa412` | 12:28 | Overhaul Sertifikat Digital P0–P3 (dual sign-off Ketua & Pengawas, R2 TTD/stempel, WA magic link, HMAC snapshot, 3 tema A4, portofolio/manual/seri) & auto-migrate fleet CI |
+| `27f464d` | 12:41 | Penyesuaian warna UI portal sertifikat mengikuti tema aktif klaster (menggantikan aksen kuning-emas hardcoded) & perbaikan wrap badge nomor sertifikat |
+| `19f989d` | 19:21 | Program Sekolah Paket A+B (opsi **Literasi Selasa Pagi Purwakarta 20–30 menit**, kotak catatan universal, pemilih Fase, modal revisi, quality strip) & penyelarasan warna loading AI lintas semua generator |
+| `60088a8` | 20:12 | Perbaikan error online Panel Kontrol Admin → Pengguna dengan fallback pra-migrasi `0045` untuk kolom `users.role_extended` pada `GET /api/admin/users` |
+| `cce9295` | 20:37 | Redesign Landing Page Paket 1+2: hapus salinan *Upgrade Paket Pro* (100% gratis), sinkron penuh 6 tema warna portal & identitas dinamis lintas gugus |
+| `826e351` | 20:51 | Rapikan header landing page (hapus tombol duplikat *Cek Sertifikat* di samping *Masuk Portal*) & padatkan headline hero menjadi *"Satu ruang untuk mengajar & berkarya."* |
+| `cca0561` | 22:05 | Implementasi penuh **Audit 5 Pilar (Paket 1–5)**: hardening keamanan, stabilitas AI, lonjakan performa, kunci Light Mode ramah mata 40+, dan hygiene repo + tes integrasi |
+| `43e97bd` | 22:14 | Fix CI/CD Fleet: hapus flag `--yes` yang tidak didukung Wrangler v4 pada `wrangler d1 migrations apply` |
+| `ed427f4` | 22:23 | Fix CI/CD Fleet: stabilkan urutan assertion paralel pada `tests/assessment-docx-image-preflight.test.ts` & jadikan `--strict-migrate` opt-in agar deploy Pages seluruh klaster berjalan lancar |
+
+---
+
+### A. Sertifikat Digital (P0–P3) & Sinkronisasi Tema (`cfaa412`, `27f464d`)
+- **Pengesahan Ganda & Verifikasi Kriptografi:** Alur tanda tangan berjenjang **Ketua KKG** dan **Pengawas Pembina**, penyimpanan aset TTD/stempel di R2, *magic link* WhatsApp untuk persetujuan cepat, *snapshot* penandatanganan HMAC-SHA256, 3 tema cetak A4, penerbitan portofolio/manual/program berseri, serta sinkronisasi skema migrasi hingga `0047`.
+- **UI Adaptif Tema:** Seluruh elemen aksen kuning-emas *hardcoded* pada halaman Sertifikat diganti mengikuti 6 warna tema portal aktif, disertai perbaikan *line wrap* pada lencana nomor sertifikat.
+
+### B. Program Sekolah (Paket A & B) & Warna Loading AI Lintas Generator (`19f989d`)
+- **Konteks Purwakarta & Fleksibilitas Guru:** Menambahkan opsi pembiasaan **Literasi Selasa Pagi (20–30 menit membaca bersama sebelum KBM)** pada fokus kegiatan Gerakan Literasi Sekolah (GLS), serta **kotak catatan tambahan universal** yang bisa diketik bebas di seluruh template program agar guru dapat menyisipkan instruksi/konteks khusus.
+- **Kualitas Output & Kendali Revisi:** Penambahan pemilih Fase, modal revisi terarah, dan *quality strip* indikator kelengkapan dokumen.
+- **Konsistensi Visual Proses Generate AI:** Seluruh layar tunggu (*waiting/progress screen*) saat generator AI menyusun **Program Sekolah, RPP, Asesmen, Slide, dan Analisis CP** kini mengikuti warna tema aktif klaster secara seragam.
+
+### C. Perbaikan Panel Kontrol Admin Online (`60088a8`)
+- Memperbaiki kendala tab **Pengguna** di Panel Kontrol Admin yang berjalan normal di lokal namun gagal (*Terjadi kesalahan internal*) di situs online dengan menambahkan fallback aman terhadap kolom `users.role_extended` untuk database yang belum menjalankan migrasi `0045`.
+
+### D. Redesign Landing Page Gratis & Dinamis Lintas Gugus (`cce9295`, `826e351`)
+- **100% Gratis & Dinamis per Klaster:** Menghapus seluruh teks *Upgrade Paket Pro* dari FAQ maupun bagian promosi. Seluruh identitas landing page (nama KKG, gugus, jumlah sekolah/guru, kontak, warna tema) dirender dinamis dari `settings` klaster masing-masing — otomatis menyesuaikan untuk seluruh web KKG gugus lain tanpa *hardcode*.
+- **Tata Letak & Fitur Baru:** Sinkronisasi SSR ([src/templates/layout.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/templates/layout.ts)) + SPA ([public/static/js/pages/home.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/home.js)) dengan demo interaktif Hero 3 tab, *live cluster proof bar*, verifikator sertifikat HMAC langsung (`#verifikasi-cepat`), 5 tab Modul AI, grid Bento 4 kartu (`#ekosistem`), alur kerja 3 langkah (`#alur`), dan hub gugus (`#gugus`).
+- **Polish Header & Hero:** Menghilangkan tombol duplikat *Cek Sertifikat* di header sebelah *Masuk Portal* dan memadatkan judul utama hero menjadi **"Satu ruang untuk mengajar & berkarya."**.
+
+### E. Audit Menyeluruh 5 Pilar & Eksekusi Paket 1–5 (`cca0561`)
+1. **Paket 1 — Keamanan & Cegah Hilang Data:**
+   - Memperbaiki seluruh **21 pemanggilan `confirm()` async tanpa `await`** di 12 file JS frontend agar aksi hapus tidak langsung tereksekusi sebelum dikonfirmasi.
+   - Menutup celah **Stored XSS & DOM XSS**: validasi *magic bytes* `validateUpload()` pada `POST /api/materi`, header `Content-Security-Policy: default-src 'none'; sandbox` + `Content-Disposition: attachment` di [src/routes/files.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/routes/files.ts), pengetatan `isAllowedFileType()` (`||` ➔ `&&`) di [src/lib/upload.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/upload.ts), serta `escapeHtml()` + validasi skema URL penuh di [public/static/js/pages/rpp.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/rpp.js).
+   - Menutup celah **SSRF** pada `kop_surat_url` DOCX & `/api/kisi/proxy-image` lewat `detectRasterImageMagic()` & `fetchSafeRasterImage()` di [src/lib/url-safety.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/url-safety.ts).
+   - Pengamanan sertifikat & peran: `approval-link` lintas peran wajib PIN aktif 6 digit (`pin_hash`), pemisahan izin `canIssueManualCerts` vs `canCreateSeriesProgram`, *fail-closed* `resolveCertSigningSecret()` di `ENVIRONMENT === 'production'`, pemusatan `isAdminRole()` di [src/lib/auth.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/auth.ts) untuk menghilangkan `403` pada `super_admin` di 9 route, serta hardening `src/routes/auth.ts` (registrasi tidak menyisipkan sekolah liar, `forgot-password` tidak mencetak token di luar `development`, `reset-password` wajib `validatePassword()` & atomik).
+2. **Paket 2 — Stabilitas AI & Logika Generator:**
+   - [src/services/ai.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/services/ai.ts): `DEFAULT_SUBREQUEST_TIMEOUT_MS = 85000`, isolasi `api_keys: [apiKey]` pada `checkLive()`, tanpa fallback non-stream saat `401/402/403/429/529`/`Timeout`/`AbortError`, *smart key cooldown* (`10 menit` untuk `401/403`, `60 detik` untuk `429`), `waitUntil` untuk penulisan telemetri/health, batas durasi total stream + `reader.releaseLock()`, perbaikan `repairTruncatedJSON` (`\\"` escape & `escapeControlCharsInJsonStrings` `O(n)` anti-ReDoS).
+   - Menambahkan header `X-CSRF-Token` pada pembatalan stream AI ([ai-live-monitor.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/ai-live-monitor.js)), mengunci `X-AI-Force-New` hanya saat diminta eksplisit, menyambungkan propagasi `AbortSignal` & `ExecutionContext` di `rpp.ts`, `kisi.ts`, `analisis-cp.ts`, `tts.ts`, memperbaiki *duplicate-option hard gate* di [assessment-validator.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/assessment-validator.ts), serta menghapus blok duplikat kontradiktif pada `buildProkerPrompt()` ([mistral.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/mistral.ts)).
+3. **Paket 3 — Lonjakan Performa:**
+   - Mengganti cache-buster `Date.now()` per-request dengan `__BUILD_VERSION__` deterministik waktu build ([vite.config.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/vite.config.ts), [layout.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/templates/layout.ts)), menambah [public/_headers](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/_headers), dan memperbarui Service Worker [public/sw.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/sw.js) ke `2026-12-13-pwa-v3`.
+   - Kompresi aset ikon berat: `public/favicon.png` (**1.434,6 KB ➔ 36,2 KB**) dan `public/static/img/logo-kkg.png` (**1.434,6 KB ➔ 61,0 KB**) — hemat **~2,77 MB** per kunjungan awal.
+   - Memindahkan 4 skrip CDN pemblokir render (`docx`, `FileSaver`, `pdf.js`, `chart.js`) dari `<head>` menjadi *on-demand* via [public/static/js/lib/cdn-loader.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/lib/cdn-loader.js), menghapus import mati `components.js` di `main.js` (bundle awal turun **244,5 KB ➔ 225,7 KB**), dan menyederhanakan `/api/dashboard/summary` menjadi 7 query SARGable dalam 1 `Promise.all` + guard `WeakSet<D1Database>` untuk runtime DDL.
+4. **Paket 4 — Kunci Light Mode Ramah Mata 40+, 6 Tema & Aksesibilitas:**
+   - **Light Mode Permanen:** Mengunci seluruh portal ke mode terang yang nyaman bagi guru usia 40+ ([theme.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/theme.js), menghapus 32 blok `@media (prefers-color-scheme: dark)` & `html.dark` di [landing-redesign.css](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/landing-redesign.css), menetapkan `data-theme="light"` + `<meta name="color-scheme" content="light">` di `layout.ts`).
+   - Penyelarasan 6 tema portal, tombol *show/hide password* di [auth.js](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/public/static/js/pages/auth.js), penggantian ikon berbayar `fa-sparkles` ➔ `fa-wand-magic-sparkles` (FA Free), penggantian seluruh dialog `alert()`/`prompt()` bawaan browser dengan modal aksesibel `promptDialog()`, serta `aria-label` Bahasa Indonesia pada tombol ikon dan breadcrumb *Ruang kerja* yang bisa diklik ke Beranda.
+5. **Paket 5 — Hygiene Repo, Fleet Safety & 2 Bug Produksi yang Terjaring Test:**
+   - Menambah 3 rangkaian integration test baru ([materi-routes.test.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/tests/materi-routes.test.ts), [forum-routes.test.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/tests/forum-routes.test.ts), [notifications-routes.test.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/tests/notifications-routes.test.ts)) yang langsung menjaring & memperbaiki **2 bug produksi nyata**:
+     1. Ketidakcocokan kolom tabel `materi_reviews` (`comment` vs `komentar`/`updated_at` di [src/routes/materi.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/routes/materi.ts)) yang sebelumnya menyebabkan error `500` saat guru mengirim ulasan materi.
+     2. Bug *statement reuse* pada `createBulkNotifications()` di [src/lib/notification.ts](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/src/lib/notification.ts).
+   - Pembersihan repo: menghapus 3 file JS yatim tanpa referensi (`lazy-load.js`, `components/skeleton.js`, `image-utils.js`), menghapus 2 dependensi tak terpakai (`@aws-sdk/client-s3`, `file-saver`), serta mengeluarkan 40 file *gitignored* dari indeks Git (`git rm --cached`).
+
+### F. Perbaikan CI/CD Fleet Deploy & Validasi Akhir (`43e97bd`, `ed427f4`)
+- Memperbaiki kegagalan GitHub Actions `Deploy Fleet` akibat flag `--yes` yang sudah tidak diterima Wrangler v4 pada `d1 migrations apply` (`43e97bd`).
+- Menstabilkan urutan assertion fetch paralel pada `tests/assessment-docx-image-preflight.test.ts` (`toHaveBeenNthCalledWith` ➔ `toHaveBeenCalledWith`) dan menjadikan `--strict-migrate` opt-in pada [scripts/fleet-deploy.mjs](file:///c:/Users/Andris%20PC/Music/MyGPT/MY%20KKG/scripts/fleet-deploy.mjs) (`ed427f4`).
+- **Status Akhir:** Seluruh **5 web KKG** di Cloudflare Pages telah ter-deploy ke commit `ed427f4` dengan `1.494/1.494` test lulus dan verifikasi browser Playwright (`0` error, Light Mode terkunci meski OS dalam dark mode).
+
+### G. Catatan Penting untuk Pemeliharaan Berikutnya
+> [!NOTE]
+> 1. **Light Mode Permanen:** Jangan menambahkan kembali tombol *dark mode* atau media query `prefers-color-scheme: dark`; portal sengaja dikunci ke Light Mode dengan 6 tema warna demi kenyamanan baca guru usia 40+.
+> 2. **Tanpa Migrasi Baru di Paket 1–5:** Jumlah migrasi D1 tetap **47 file** (`0001` s.d. `0047`), dengan guard prefix unik di `scripts/check-migrations.mjs`.
+> 3. **Ikon Wajib FA 6.5 Free:** Jangan gunakan kelas Pro seperti `fa-sparkles`; gunakan `fa-wand-magic-sparkles` atau ikon Free lainnya.
+> 4. **Secret Produksi Sertifikat:** Pastikan `CERT_SIGNING_SECRET` / `ENCRYPTION_KEY` terpasang di environment Cloudflare Pages saat `ENVIRONMENT=production` (kini *fail-closed* demi keamanan sertifikat).

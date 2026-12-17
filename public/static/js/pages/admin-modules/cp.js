@@ -79,15 +79,15 @@ function renderCPList() {
 
   if (cpList.length === 0) {
     container.innerHTML = `
-      <div class="col-span-full py-16 text-center text-slate-500 bg-white/60 dark:bg-slate-800/40 rounded-3xl border border-slate-200/70 dark:border-slate-700/60 p-8">
+      <div class="col-span-full py-16 text-center text-slate-500 bg-white/60 rounded-3xl border border-slate-200/70 p-8">
         <i class="fas fa-book-open text-4xl opacity-30 mb-3 block"></i>
-        <h4 class="text-base font-semibold text-slate-700 dark:text-slate-300">Tidak ada Capaian Pembelajaran ditemukan</h4>
+        <h4 class="text-base font-semibold text-slate-700">Tidak ada Capaian Pembelajaran ditemukan</h4>
         <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Sesuaikan kata kunci pencarian atau filter mata pelajaran dan fase di atas.</p>
         <div class="mt-4 flex justify-center gap-2">
-          <button onclick="resetCPFilter()" class="px-4 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 rounded-xl hover:bg-indigo-100">
+          <button onclick="resetCPFilter()" class="px-4 py-2 text-xs font-medium text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100">
             Reset Filter
           </button>
-          <button onclick="confirmResetAllCP()" class="px-4 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 rounded-xl hover:bg-emerald-100">
+          <button onclick="confirmResetAllCP()" class="px-4 py-2 text-xs font-medium text-emerald-600 bg-emerald-50 rounded-xl hover:bg-emerald-100">
             Inisialisasi Standar BSKAP
           </button>
         </div>
@@ -98,10 +98,10 @@ function renderCPList() {
 
   container.innerHTML = cpList.map(item => {
     const faseColor = item.fase === 'Fase A'
-      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
       : item.fase === 'Fase B'
-        ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border-blue-300 dark:border-blue-700'
-        : 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border-purple-300 dark:border-purple-700';
+        ? 'bg-blue-100 text-blue-800 border-blue-300'
+        : 'bg-purple-100 text-purple-800 border-purple-300';
 
     const elementsObj = item.elements || {};
     const elementKeys = Object.keys(elementsObj);
@@ -113,7 +113,7 @@ function renderCPList() {
       : item.teks_cp;
 
     return `
-      <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/80 rounded-3xl p-6 shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-300 flex flex-col justify-between group">
+      <div class="bg-white/80 backdrop-blur-xl border border-slate-200/80 rounded-3xl p-6 shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-300 flex flex-col justify-between group">
         <div>
           <!-- Header card -->
           <div class="flex items-start justify-between gap-3 mb-3">
@@ -121,28 +121,28 @@ function renderCPList() {
               <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${faseColor} mb-2">
                 <i class="fas fa-layer-group mr-1.5 text-[10px]"></i>${escapeHtml(item.fase)}
               </span>
-              <h3 class="text-base font-bold text-slate-800 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+              <h3 class="text-base font-bold text-slate-800 leading-snug group-hover:text-indigo-600 transition-colors">
                 ${escapeHtml(item.mata_pelajaran)}
               </h3>
             </div>
-            <span class="text-[10px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg font-medium whitespace-nowrap border border-slate-200 dark:border-slate-600">
+            <span class="text-[10px] text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg font-medium whitespace-nowrap border border-slate-200">
               ${escapeHtml(item.regulasi || 'BSKAP 046/2025')}
             </span>
           </div>
 
           <!-- Narasi preview -->
-          <div class="mt-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50/70 dark:bg-slate-900/50 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 line-clamp-4">
+          <div class="mt-2 text-xs text-slate-600 leading-relaxed bg-slate-50/70 p-3.5 rounded-2xl border border-slate-100 line-clamp-4">
             ${escapeHtml(previewText)}
           </div>
 
           <!-- Elemen pills -->
-          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-700/60">
-            <div class="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-2">
+          <div class="mt-4 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between text-[11px] font-medium text-slate-600 mb-2">
               <span><i class="fas fa-cubes mr-1.5 text-indigo-500"></i>${elementsCount} Elemen Pembelajaran:</span>
             </div>
             <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
               ${elementKeys.length > 0 ? elementKeys.map(k => `
-                <span class="text-[10px] font-medium px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200/50 dark:border-indigo-800/40 truncate max-w-[200px]" title="${escapeHtml(k)}">
+                <span class="text-[10px] font-medium px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/50 truncate max-w-[200px]" title="${escapeHtml(k)}">
                   ${escapeHtml(k)}
                 </span>
               `).join('') : '<span class="text-[11px] text-slate-600 italic">Belum ada rincian elemen</span>'}
@@ -151,8 +151,8 @@ function renderCPList() {
         </div>
 
         <!-- Footer Actions -->
-        <div class="mt-6 pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-          <span class="text-[10px] text-slate-600 dark:text-slate-300">
+        <div class="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between">
+          <span class="text-[10px] text-slate-600">
             Diperbarui: ${item.updated_at ? new Date(item.updated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
           </span>
           <div class="flex items-center gap-1.5">
@@ -189,7 +189,7 @@ window.onCPFaseFilterChange = function (val) {
     if (btn.getAttribute('data-fase') === val) {
       btn.className = 'cp-fase-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-all';
     } else {
-      btn.className = 'cp-fase-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-all';
+      btn.className = 'cp-fase-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition-all';
     }
   });
   window.loadAdminCPData();
@@ -245,9 +245,9 @@ function renderModalElementsList() {
 
   if (currentEditingElements.length === 0) {
     container.innerHTML = `
-      <div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+      <div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl">
         <p class="text-xs">Belum ada elemen ditambahkan.</p>
-        <button type="button" onclick="addModalElementRow()" class="mt-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+        <button type="button" onclick="addModalElementRow()" class="mt-2 text-xs font-semibold text-indigo-600 hover:underline">
           <i class="fas fa-plus mr-1"></i>Tambah Elemen Pertama
         </button>
       </div>
@@ -256,10 +256,10 @@ function renderModalElementsList() {
   }
 
   container.innerHTML = currentEditingElements.map((el, idx) => `
-    <div class="bg-slate-50 dark:bg-slate-900/60 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-3 relative group">
+    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3 relative group">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2 flex-1">
-          <span class="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold font-mono">
+          <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold font-mono">
             ${idx + 1}
           </span>
           <input
@@ -267,7 +267,7 @@ function renderModalElementsList() {
             value="${escapeHtml(el.nama)}"
             placeholder="Nama Elemen (misal: Membaca dan Memirsa)"
             onchange="updateModalElement(${idx}, 'nama', this.value)"
-            class="flex-1 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500"
+            class="flex-1 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <button type="button" onclick="removeModalElementRow(${idx})" class="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg transition-colors" title="Hapus elemen">
@@ -279,7 +279,7 @@ function renderModalElementsList() {
           rows="2"
           placeholder="Deskripsi Capaian Elemen..."
           onchange="updateModalElement(${idx}, 'deskripsi', this.value)"
-          class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500 leading-relaxed"
+          class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:ring-2 focus:ring-indigo-500 leading-relaxed"
         >${escapeHtml(el.deskripsi)}</textarea>
       </div>
     </div>
@@ -396,9 +396,9 @@ function renderAddModalElementsList() {
 
   if (currentEditingElements.length === 0) {
     container.innerHTML = `
-      <div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+      <div class="py-6 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl">
         <p class="text-xs">Belum ada elemen ditambahkan.</p>
-        <button type="button" onclick="addAddModalElementRow()" class="mt-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+        <button type="button" onclick="addAddModalElementRow()" class="mt-2 text-xs font-semibold text-indigo-600 hover:underline">
           <i class="fas fa-plus mr-1"></i>Tambah Elemen
         </button>
       </div>
@@ -407,10 +407,10 @@ function renderAddModalElementsList() {
   }
 
   container.innerHTML = currentEditingElements.map((el, idx) => `
-    <div class="bg-slate-50 dark:bg-slate-900/60 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-3">
+    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2 flex-1">
-          <span class="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold font-mono">
+          <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold font-mono">
             ${idx + 1}
           </span>
           <input
@@ -418,7 +418,7 @@ function renderAddModalElementsList() {
             value="${escapeHtml(el.nama)}"
             placeholder="Nama Elemen"
             onchange="updateAddModalElement(${idx}, 'nama', this.value)"
-            class="flex-1 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white"
+            class="flex-1 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800"
           />
         </div>
         <button type="button" onclick="removeAddModalElementRow(${idx})" class="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg">
@@ -430,7 +430,7 @@ function renderAddModalElementsList() {
           rows="2"
           placeholder="Deskripsi Capaian Elemen..."
           onchange="updateAddModalElement(${idx}, 'deskripsi', this.value)"
-          class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white leading-relaxed"
+          class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 leading-relaxed"
         >${escapeHtml(el.deskripsi)}</textarea>
       </div>
     </div>

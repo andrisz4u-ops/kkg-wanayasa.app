@@ -62,7 +62,7 @@ window.loadAdminUsers = async function (page = 1) {
   } catch (e) {
     if (seq !== usersLoadSeq) return;
     usersSelectionState.selectedIds.clear();
-    container.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-red-500 bg-red-50 dark:bg-red-900/10 rounded-lg border border-red-100 dark:border-red-900/30">
+    container.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-red-600 bg-red-50 rounded-lg border border-red-200">
       <i class="fas fa-exclamation-circle mr-2"></i>Gagal memuat user: ${escapeHtml(e.message)}
       <button onclick="loadAdminUsers(${page})" class="ml-2 underline hover:text-red-700">Coba lagi</button>
     </td></tr>`;
@@ -200,14 +200,14 @@ function renderAdminUsersTable() {
     const isRecent = parsedLogin && (Date.now() - parsedLogin.getTime() < 48 * 3600 * 1000);
     const lastLoginHtml = u.last_login_at ? `
       <div class="flex items-center gap-2" title="Waktu Login: ${escapeHtml(formatDateTime(u.last_login_at))}">
-        <span class="w-2 h-2 rounded-full shrink-0 ${isRecent ? 'bg-emerald-500 animate-pulse ring-4 ring-emerald-500/20' : 'bg-slate-300 dark:bg-slate-600'}"></span>
+        <span class="w-2 h-2 rounded-full shrink-0 ${isRecent ? 'bg-emerald-500 animate-pulse ring-4 ring-emerald-500/20' : 'bg-slate-300'}"></span>
         <div>
-          <p class="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-tight">${escapeHtml(formatRelativeTime(u.last_login_at))}</p>
+          <p class="text-xs font-semibold text-slate-800 leading-tight">${escapeHtml(formatRelativeTime(u.last_login_at))}</p>
           <p class="text-[10px] text-slate-400 font-mono">${escapeHtml(formatDateTime(u.last_login_at))}</p>
         </div>
       </div>
     ` : `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500 border border-slate-200/60 dark:border-slate-700">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200/80">
         <i class="fas fa-clock-rotate-left text-[10px] opacity-60"></i> Belum login
       </span>
     `;

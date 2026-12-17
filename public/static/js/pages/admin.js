@@ -35,62 +35,79 @@ export async function renderAdmin() {
   const innerContent = `
     <!--Dashboard Tab -->
       <div id="panel-dashboard" class="animate-fade-in space-y-6">
-        <div class="ui-admin-actions rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-white to-slate-50 text-slate-900 px-6 md:px-8 py-5 shadow-sm relative overflow-hidden">
-          <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 relative z-10">
+        <div class="ui-admin-actions rounded-3xl border px-6 md:px-8 py-5 shadow-xs relative overflow-hidden" style="background: linear-gradient(135deg, var(--color-primary-light) 0%, #ffffff 65%); border-color: var(--studio-action-soft);">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 relative z-10">
             <div>
-              <h2 class="text-xl font-display font-semibold tracking-tight text-slate-900">Tindakan cepat</h2>
-              <p class="text-slate-600 mt-1.5 max-w-2xl leading-relaxed text-sm">Kelola anggota, sekolah, dan pengaturan KKG.</p>
-              <span id="dashboard-mode-label" class="inline-flex mt-3 px-2.5 py-1 rounded-full border border-indigo-200 bg-indigo-100/70 text-indigo-800 text-[11px] font-semibold tracking-wide">Mode Admin Utama</span>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="text-xl font-display font-semibold tracking-tight text-slate-900">Tindakan cepat</h2>
+                <span id="dashboard-mode-label" class="inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold tracking-wide" style="background: #ffffff; border-color: var(--studio-action-soft); color: var(--color-primary);">Mode Admin Utama</span>
+              </div>
+              <p class="text-slate-600 mt-1 max-w-2xl leading-relaxed text-xs sm:text-sm">Akses langsung pengelolaan anggota, sekolah, dokumen KKG, dan supervisi gugus.</p>
             </div>
-            <div class="flex flex-wrap gap-2.5 text-xs">
-              <button data-admin-only="true" onclick="showAddUserModal()" class="px-4 py-2.5 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors font-semibold tracking-tight shadow-sm hover:-translate-y-0.5 active:scale-95 duration-200">
-                <i class="fas fa-user-plus mr-2"></i>User Baru
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button type="button" data-admin-only="true" onclick="showAddUserModal()" class="px-3.5 py-2 rounded-xl text-white hover:opacity-90 transition-opacity font-semibold tracking-tight shadow-xs cursor-pointer" style="background: var(--color-primary);">
+                <i class="fas fa-user-plus mr-1.5" aria-hidden="true"></i>User Baru
               </button>
-              <button onclick="showAddSekolahModal()" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-200">
-                <i class="fas fa-school mr-2 text-indigo-600"></i>Data Sekolah
+              <button type="button" onclick="showAddSekolahModal()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-school mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Data Sekolah
               </button>
-              <button data-admin-only="true" onclick="switchAdminTab('profil')" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-200">
-                <i class="fas fa-building mr-2 text-indigo-600"></i>Profil KKG
+              <button type="button" onclick="navigate('surat')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-envelope-open-text mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Buat Surat
               </button>
-              <button data-admin-only="true" onclick="switchAdminTab('logs')" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors font-medium tracking-tight hover:-translate-y-0.5 active:scale-95 duration-200">
-                <i class="fas fa-history mr-2 text-indigo-600"></i>Audit Log
+              <button type="button" onclick="navigate('proker')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-tasks mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Proker
+              </button>
+              <button type="button" onclick="navigate('laporan')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-file-contract mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Laporan
+              </button>
+              <button type="button" data-admin-only="true" onclick="switchAdminTab('profil')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-building mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Profil KKG
+              </button>
+              <button type="button" data-admin-only="true" onclick="switchAdminTab('logs')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-history mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Audit Log
+              </button>
+              <button type="button" data-admin-only="true" onclick="navigate('pengawas')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-user-shield mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Ruang Pengawas
+              </button>
+              <button type="button" onclick="navigate('home')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors font-medium cursor-pointer">
+                <i class="fas fa-arrow-up-right-from-square mr-1.5 text-slate-400" aria-hidden="true"></i>Beranda
               </button>
             </div>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
+          <div class="bg-white/95 rounded-3xl p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-chalkboard-teacher text-lg"></i></span>
-              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Anggota Aktif</span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/70 border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-200"><i class="fas fa-chalkboard-teacher text-lg" aria-hidden="true"></i></span>
+              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/60 text-[10px] uppercase tracking-widest font-semibold text-slate-600">Anggota Aktif</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Guru</p>
             <h3 class="text-4xl font-display font-semibold tracking-tighter text-slate-900" id="total-guru">...</h3>
           </div>
 
-          <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
+          <div class="bg-white/95 rounded-3xl p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-file-signature text-lg"></i></span>
-              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Dokumen</span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/70 border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-200"><i class="fas fa-file-signature text-lg" aria-hidden="true"></i></span>
+              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/60 text-[10px] uppercase tracking-widest font-semibold text-slate-600">Dokumen</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Surat Dibuat</p>
             <h3 class="text-4xl font-display font-semibold tracking-tighter text-slate-900" id="total-surat">...</h3>
           </div>
 
-          <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
+          <div class="bg-white/95 rounded-3xl p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-tasks text-lg"></i></span>
-              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Perencanaan</span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/70 border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-200"><i class="fas fa-tasks text-lg" aria-hidden="true"></i></span>
+              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/60 text-[10px] uppercase tracking-widest font-semibold text-slate-600">Perencanaan</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Program Kerja</p>
             <h3 class="text-4xl font-display font-semibold tracking-tighter text-slate-900" id="total-proker">...</h3>
           </div>
 
-          <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-1 group">
+          <div class="bg-white/95 rounded-3xl p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 group">
             <div class="flex items-center justify-between mb-4">
-              <span class="w-12 h-12 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300"><i class="fas fa-calendar-check text-lg"></i></span>
-              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-[10px] uppercase tracking-widest font-semibold text-slate-600">Agenda</span>
+              <span class="w-12 h-12 rounded-2xl bg-slate-100/70 border border-slate-200/70 text-slate-900 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-200"><i class="fas fa-calendar-check text-lg" aria-hidden="true"></i></span>
+              <span class="px-2.5 py-1 rounded-full border border-slate-200/70 bg-slate-100/60 text-[10px] uppercase tracking-widest font-semibold text-slate-600">Agenda</span>
             </div>
             <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Kegiatan</p>
             <h3 class="text-4xl font-display font-semibold tracking-tighter text-slate-900" id="total-kegiatan">...</h3>
@@ -98,19 +115,19 @@ export async function renderAdmin() {
         </div>
 
         <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div class="rounded-3xl border border-slate-200/70 bg-white/95 backdrop-blur-xl px-5 py-4 shadow-sm shadow-slate-200/50 hover:shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] transition-shadow">
+          <div class="rounded-3xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
             <p class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">User Baru Bulan Ini</p>
             <p class="text-2xl font-display tracking-tight font-semibold text-slate-900" id="metric-new-users">0</p>
           </div>
-          <div class="rounded-3xl border border-slate-200/70 bg-white/95 backdrop-blur-xl px-5 py-4 shadow-sm shadow-slate-200/50 hover:shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] transition-shadow">
+          <div class="rounded-3xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
             <p class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">User Aktif Hari Ini</p>
             <p class="text-2xl font-display tracking-tight font-semibold text-slate-900" id="metric-active-users">0</p>
           </div>
-          <div class="rounded-3xl border border-slate-200/70 bg-amber-50/80 backdrop-blur-md px-5 py-4 shadow-sm shadow-slate-200/50 hover:shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] transition-shadow">
-            <p class="text-[10px] uppercase tracking-widest text-indigo-600 font-semibold mb-1">Menunggu Persetujuan</p>
-            <p class="text-2xl font-display tracking-tight font-semibold text-indigo-600" id="metric-pending-users">0</p>
+          <div class="rounded-3xl border border-amber-200/80 bg-amber-50/80 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
+            <p class="text-[10px] uppercase tracking-widest text-amber-800 font-semibold mb-1">Menunggu Persetujuan</p>
+            <p class="text-2xl font-display tracking-tight font-semibold text-amber-900" id="metric-pending-users">0</p>
           </div>
-          <div class="rounded-3xl border border-slate-200/70 bg-white/95 backdrop-blur-xl px-5 py-4 shadow-sm shadow-slate-200/50 hover:shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] transition-shadow">
+          <div class="rounded-3xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
             <p class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Total Konten</p>
             <p class="text-2xl font-display tracking-tight font-semibold text-slate-900" id="metric-content-total">0</p>
           </div>
@@ -119,24 +136,24 @@ export async function renderAdmin() {
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div class="flex items-center gap-2 text-xs">
             <span class="text-slate-600 font-semibold uppercase tracking-widest text-[10px] mr-2">Periode Dashboard</span>
-            <button id="dash-period-7" onclick="setDashboardPeriod(7)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors font-medium">7 Hari</button>
-            <button id="dash-period-30" onclick="setDashboardPeriod(30)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors font-medium">30 Hari</button>
-            <button id="dash-period-90" onclick="setDashboardPeriod(90)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors font-medium">90 Hari</button>
+            <button type="button" id="dash-period-7" onclick="setDashboardPeriod(7)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium cursor-pointer">7 Hari</button>
+            <button type="button" id="dash-period-30" onclick="setDashboardPeriod(30)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium cursor-pointer">30 Hari</button>
+            <button type="button" id="dash-period-90" onclick="setDashboardPeriod(90)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium cursor-pointer">90 Hari</button>
           </div>
           <div class="flex items-center gap-2 text-xs">
             <span class="text-slate-600 font-semibold uppercase tracking-widest text-[10px] mr-2">Kepadatan Tabel</span>
-            <button id="density-comfort-btn" onclick="setAdminDensity('comfortable')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-indigo-600 hover:text-white transition-colors font-medium">Nyaman</button>
-            <button id="density-compact-btn" onclick="setAdminDensity('compact')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-indigo-600 hover:text-white transition-colors font-medium">Ringkas</button>
+            <button type="button" id="density-comfort-btn" onclick="setAdminDensity('comfortable')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 text-slate-600 hover:bg-indigo-600 hover:text-white transition-colors font-medium cursor-pointer">Nyaman</button>
+            <button type="button" id="density-compact-btn" onclick="setAdminDensity('compact')" class="px-4 py-2 rounded-full border border-slate-200/70 bg-white/95 text-slate-600 hover:bg-indigo-600 hover:text-white transition-colors font-medium cursor-pointer">Ringkas</button>
           </div>
         </div>
 
-        <div data-admin-only="true" class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+        <div data-admin-only="true" class="bg-white/95 rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs">
           <div class="flex items-center justify-between gap-4 flex-wrap">
             <h3 class="font-display font-semibold text-slate-900 tracking-tight">SLA Operasional</h3>
             <div class="flex items-center gap-3">
-              <label class="text-[10px] uppercase font-semibold text-slate-500 tracking-widest">Ambang pending</label>
-              <input id="sla-threshold-input" type="number" min="1" class="w-20 px-3 py-1.5 rounded-xl border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-xs font-medium focus:ring-1 focus:ring-[#111111]" />
-              <button onclick="setSlaPendingThreshold()" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white hover:bg-black transition-colors">Terapkan</button>
+              <label for="sla-threshold-input" class="text-[10px] uppercase font-semibold text-slate-500 tracking-widest">Ambang pending</label>
+              <input id="sla-threshold-input" type="number" min="1" class="w-20 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-xs font-medium" />
+              <button type="button" onclick="setSlaPendingThreshold()" class="px-4 py-1.5 rounded-xl text-xs font-semibold text-white hover:opacity-90 transition-opacity cursor-pointer" style="background: var(--color-primary);">Terapkan</button>
             </div>
             <div id="sla-overview" class="flex flex-wrap gap-2"></div>
           </div>
@@ -144,90 +161,39 @@ export async function renderAdmin() {
 
         <div class="grid xl:grid-cols-3 gap-6">
           <div class="xl:col-span-2 space-y-6">
-            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
-              <div class="flex items-center justify-between mb-8">
-                <div>
-                  <h3 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Aksi Prioritas</h3>
-                  <p class="text-sm text-slate-600 font-light tracking-tight">Tugas harian admin yang paling sering digunakan</p>
-                </div>
-                <button onclick="navigate('home')" class="text-sm text-slate-900 font-semibold flex items-center group">Buka Situs Publik <i class="fas fa-arrow-right ml-2 group-hover:translate-x-1 transition-transform"></i></button>
-              </div>
-              <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <button onclick="navigate('surat')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <i class="fas fa-magic text-sm"></i>
-                  </div>
-                  <p class="font-semibold text-slate-900 tracking-tight mb-1">Buat Surat</p>
-                  <p class="text-xs text-slate-600 font-light leading-relaxed">Generator undangan & dokumen</p>
-                </button>
-                <button onclick="navigate('proker')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <i class="fas fa-project-diagram text-sm"></i>
-                  </div>
-                  <p class="font-semibold text-slate-900 tracking-tight mb-1">Kelola Proker</p>
-                  <p class="text-xs text-slate-600 font-light leading-relaxed">Perbarui status program</p>
-                </button>
-                <button onclick="switchAdminTab('users')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <i class="fas fa-users-cog text-sm"></i>
-                  </div>
-                  <p class="font-semibold text-slate-900 tracking-tight mb-1">Manajemen User</p>
-                  <p class="text-xs text-slate-600 font-light leading-relaxed">Atur role dan hak akses akun</p>
-                </button>
-                <button onclick="switchAdminTab('sekolah')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <i class="fas fa-school text-sm"></i>
-                  </div>
-                  <p class="font-semibold text-slate-900 tracking-tight mb-1">Data Sekolah</p>
-                  <p class="text-xs text-slate-600 font-light leading-relaxed">Master data sekolah anggota</p>
-                </button>
-                <button onclick="navigate('laporan')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <i class="fas fa-file-contract text-sm"></i>
-                  </div>
-                  <p class="font-semibold text-slate-900 tracking-tight mb-1">Laporan KKG</p>
-                  <p class="text-xs text-slate-600 font-light leading-relaxed">Rekap dan hasil dokumentasi</p>
-                </button>
-                <button data-admin-only="true" onclick="switchAdminTab('profil')" class="text-left p-5 rounded-2xl border border-slate-200/70 hover:border-indigo-200 hover:shadow-[0_12px_24px_rgba(99,102,241,0.12)] bg-slate-100/50 backdrop-blur-md hover:bg-indigo-50/70 transition-all duration-300 group hover:-translate-y-1">
-                  <div class="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/70 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                    <i class="fas fa-sliders-h text-sm"></i>
-                  </div>
-                  <p class="font-semibold text-slate-900 tracking-tight mb-1">Profil Organisasi</p>
-                  <p class="text-xs text-slate-600 font-light leading-relaxed">Legalitas dan konfigurasi AI</p>
-                </button>
-              </div>
-            </div>
-
-            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+            <div class="bg-white/95 rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs">
               <div class="flex items-center justify-between mb-6">
                 <h3 class="font-display text-xl font-semibold text-slate-900 tracking-tighter">To-Do Operasional Hari Ini</h3>
-                <span class="px-3 py-1 rounded-full bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-[10px] uppercase font-semibold tracking-widest text-slate-900">Auto-generated</span>
+                <span class="px-3 py-1 rounded-full bg-slate-100/70 border border-slate-200/70 text-[10px] uppercase font-semibold tracking-widest text-slate-700">Auto-generated</span>
               </div>
               <div id="dashboard-task-list" class="space-y-4">
                 <div class="animate-pulse space-y-3">
-                  <div class="h-14 bg-slate-100/50 backdrop-blur-md rounded-2xl w-full"></div>
-                  <div class="h-14 bg-slate-100/50 backdrop-blur-md rounded-2xl w-full"></div>
+                  <div class="h-14 bg-slate-100/60 rounded-2xl w-full"></div>
+                  <div class="h-14 bg-slate-100/60 rounded-2xl w-full"></div>
                 </div>
               </div>
             </div>
 
-            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
-                <h3 class="font-display text-xl font-semibold text-slate-900 tracking-tighter">Tren Aktivitas</h3>
+            <div class="bg-white/95 rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
+                <div>
+                  <h3 class="font-display text-xl font-semibold text-slate-900 tracking-tighter">Tren Aktivitas</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Perbandingan tren Generasi AI, Absensi KKG, dan Surat Dinas</p>
+                </div>
                 <div class="flex items-center gap-3 text-xs">
-                  <select id="dashboard-trend-select" onchange="setDashboardTrendPeriod(this.value)" class="px-4 py-2 rounded-full border border-slate-200/70 bg-slate-100/50 backdrop-blur-md text-slate-900 font-medium focus:ring-1 focus:ring-[#111111] outline-none cursor-pointer">
+                  <select id="dashboard-trend-select" onchange="setDashboardTrendPeriod(this.value)" class="px-4 py-2 rounded-full border border-slate-200/80 bg-slate-50 text-slate-900 font-medium outline-none cursor-pointer">
                     <option value="weekly" selected>Mingguan</option>
                     <option value="monthly">Bulanan</option>
                   </select>
-                  <span class="flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200/70 bg-white/95 backdrop-blur-xl text-[10px] uppercase tracking-widest font-semibold text-slate-500"><i class="fas fa-sync-alt animate-spin-slow"></i> 30s</span>
+                  <span class="flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200/70 bg-white text-[10px] uppercase tracking-widest font-semibold text-slate-500"><i class="fas fa-sync-alt animate-spin-slow" aria-hidden="true"></i> 30s</span>
                 </div>
               </div>
-              <div class="h-[350px]"><canvas id="activity-chart"></canvas></div>
+              <div class="h-[340px]"><canvas id="activity-chart"></canvas></div>
             </div>
           </div>
 
           <div class="space-y-6">
-            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
               <div class="flex items-center justify-between mb-6">
                 <h3 class="font-display text-xl font-semibold text-slate-900 tracking-tighter">Persetujuan User</h3>
                 <button onclick="switchAdminTab('users')" class="text-xs font-semibold text-slate-900 hover:underline">Kelola User</button>
@@ -240,7 +206,7 @@ export async function renderAdmin() {
               </div>
             </div>
 
-            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] flex-1">
+            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md flex-1">
               <div class="flex flex-col xl:flex-row xl:items-center justify-between mb-6 gap-4">
                 <h3 class="font-display text-xl font-semibold text-slate-900 tracking-tighter">Log Aktivitas</h3>
                 <div class="flex items-center gap-3">
@@ -261,7 +227,7 @@ export async function renderAdmin() {
               </div>
             </div>
 
-            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+            <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
               <h3 class="font-display text-xl font-semibold text-slate-900 tracking-tighter mb-6">Distribusi Anggota</h3>
               <div class="h-64 relative"><canvas id="member-chart"></canvas></div>
             </div>
@@ -271,90 +237,143 @@ export async function renderAdmin() {
         <!-- ═══════════════════════════════════════════════════════════════════════════ -->
         <!-- SCHOOL AI USAGE LEADERBOARD & ANALYTICS                                     -->
         <!-- ═══════════════════════════════════════════════════════════════════════════ -->
-        <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+        <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4 border-b border-slate-100 pb-5">
             <div>
               <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center text-base font-bold shadow-sm">
-                  <i class="fas fa-trophy"></i>
+                <span class="w-10 h-10 rounded-2xl flex items-center justify-center text-base font-bold shadow-sm border" style="background: var(--color-primary-light); border-color: var(--studio-action-soft); color: var(--color-primary);">
+                  <i class="fas fa-trophy" aria-hidden="true"></i>
                 </span>
                 <div>
                   <h3 class="font-display text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Peringkat Penggunaan AI per Sekolah</h3>
-                  <p class="text-xs text-slate-500 font-light mt-0.5">Aktivitas AI per sekolah, termasuk CP, RPP, asesmen, slide, TTS, dan program sekolah.</p>
+                  <p class="text-xs text-slate-500 font-normal mt-0.5">Rincian aktivitas AI pada 6 modul utama: Analisis CP, RPP, Asesmen, Program Sekolah, Slide, dan TTS.</p>
                 </div>
               </div>
             </div>
             <div class="flex items-center gap-2 text-xs self-start sm:self-auto flex-wrap">
               <label for="school-analytics-month" class="text-xs font-semibold text-slate-500">Periode</label>
-              <select id="school-analytics-month" onchange="window.loadSchoolAiAnalytics(this.value)" class="px-4 py-2 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-900 font-semibold focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
+              <select id="school-analytics-month" onchange="window.loadSchoolAiAnalytics(this.value)" class="px-4 py-2 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-900 font-semibold focus:outline-none cursor-pointer">
                 <option value="">Memuat bulan...</option>
               </select>
-              <button onclick="window.refreshSchoolAiAnalytics()" title="Segarkan Data" class="p-2.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 transition-colors shadow-sm cursor-pointer">
-                <i class="fas fa-sync-alt"></i>
+              <button type="button" onclick="window.refreshSchoolAiAnalytics()" title="Segarkan Data" aria-label="Segarkan data analitik sekolah" class="p-2.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 transition-colors shadow-sm cursor-pointer">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i>
               </button>
-              <button onclick="window.exportLeaderboardCsv()" title="Ekspor ke Excel / CSV" class="px-3.5 py-2 rounded-xl border border-emerald-500/30 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer">
-                <i class="fas fa-file-excel text-emerald-600"></i> <span class="hidden md:inline">Ekspor Excel</span>
+              <button type="button" onclick="window.exportLeaderboardCsv()" title="Ekspor ke Excel / CSV" class="px-3.5 py-2 rounded-xl border border-emerald-500/30 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <i class="fas fa-file-excel text-emerald-600" aria-hidden="true"></i> <span class="hidden md:inline">Ekspor Excel</span>
               </button>
-              <button onclick="window.printLeaderboardReport()" title="Cetak Laporan Resmi untuk Pengawas" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer">
-                <i class="fas fa-print"></i> <span class="hidden md:inline">Cetak Laporan</span>
+              <button type="button" onclick="window.printLeaderboardReport()" title="Cetak Laporan Resmi untuk Pengawas" class="px-3.5 py-2 rounded-xl text-white font-semibold text-xs transition-opacity hover:opacity-90 flex items-center gap-1.5 shadow-sm cursor-pointer" style="background: var(--color-primary);">
+                <i class="fas fa-print" aria-hidden="true"></i> <span class="hidden md:inline">Cetak Laporan</span>
               </button>
             </div>
           </div>
 
-          <!-- Summary Metric Chips -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-            <div class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100/80 shadow-sm">
-              <p class="text-[10px] uppercase tracking-wider font-semibold text-indigo-600 mb-1">Total Generasi AI</p>
+          <!-- Executive Overview Strip -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+            <div class="p-4 rounded-2xl border shadow-xs" style="background: var(--color-primary-light); border-color: var(--studio-action-soft);">
+              <p class="text-[10px] uppercase tracking-wider font-bold mb-1" style="color: var(--color-primary);">Total Generasi AI</p>
               <h4 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display" id="school-stat-total">0</h4>
-              <p class="text-[10px] text-slate-500 mt-1">Proses AI yang tercatat</p>
+              <p class="text-[11px] text-slate-600 mt-1">Seluruh proses AI yang tercatat</p>
             </div>
-            <div class="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100/80 shadow-sm">
-              <p class="text-[10px] uppercase tracking-wider font-semibold text-emerald-600 mb-1">RPP / Modul Ajar</p>
-              <h4 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display" id="school-stat-rpp">0</h4>
-              <p class="text-[10px] text-slate-500 mt-1">Format Word siap pakai</p>
+            <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 shadow-xs">
+              <p class="text-[10px] uppercase tracking-wider font-bold text-slate-600 mb-1">Sekolah Aktif</p>
+              <h4 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display" id="school-stat-active-schools">0 / 0</h4>
+              <p class="text-[11px] text-slate-500 mt-1">Sekolah binaan aktif pada periode ini</p>
             </div>
-            <div class="p-4 rounded-2xl bg-sky-50/60 border border-sky-100/80 shadow-sm">
-              <p class="text-[10px] uppercase tracking-wider font-semibold text-sky-600 mb-1">Asesmen</p>
-              <h4 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display" id="school-stat-asesmen">0</h4>
-              <p class="text-[10px] text-slate-500 mt-1">Soal HOTS & kisi-kisi</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-amber-50/60 border border-amber-100/80 shadow-sm">
-              <p class="text-[10px] uppercase tracking-wider font-semibold text-amber-600 mb-1">Slide Pembelajaran</p>
-              <h4 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display" id="school-stat-slide">0</h4>
-              <p class="text-[10px] text-slate-500 mt-1">Media ajar presentasi</p>
+            <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 shadow-xs">
+              <p class="text-[10px] uppercase tracking-wider font-bold text-slate-600 mb-1">Guru Aktif</p>
+              <h4 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display" id="school-stat-active-teachers">0</h4>
+              <p class="text-[11px] text-slate-500 mt-1" id="school-stat-teachers-sub">Pendidik unik yang memanfaatkan AI</p>
             </div>
           </div>
 
-          <p id="school-analytics-data-note" role="status" class="hidden text-xs text-slate-600 mb-4"></p>
+          <!-- 6-Module Explicit Breakdown Chips -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-6">
+            <div class="p-3.5 rounded-2xl bg-teal-50/70 border border-teal-200/70">
+              <div class="flex items-center justify-between mb-1">
+                <p class="text-[10px] uppercase tracking-wider font-bold text-teal-800">Analisis CP</p>
+                <i class="fas fa-book-open text-xs text-teal-600" aria-hidden="true"></i>
+              </div>
+              <h4 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-display" id="school-stat-cp">0</h4>
+              <p class="text-[10px] text-slate-500 mt-0.5">TP, ATP, Prota &amp; Promes</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
+              <div class="flex items-center justify-between mb-1">
+                <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-800">RPP / Modul</p>
+                <i class="fas fa-file-lines text-xs text-emerald-600" aria-hidden="true"></i>
+              </div>
+              <h4 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-display" id="school-stat-rpp">0</h4>
+              <p class="text-[10px] text-slate-500 mt-0.5">Modul ajar siap cetak</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200/70">
+              <div class="flex items-center justify-between mb-1">
+                <p class="text-[10px] uppercase tracking-wider font-bold text-sky-800">Asesmen</p>
+                <i class="fas fa-list-check text-xs text-sky-600" aria-hidden="true"></i>
+              </div>
+              <h4 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-display" id="school-stat-asesmen">0</h4>
+              <p class="text-[10px] text-slate-500 mt-0.5">Soal HOTS &amp; kisi-kisi</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200/70">
+              <div class="flex items-center justify-between mb-1">
+                <p class="text-[10px] uppercase tracking-wider font-bold text-purple-800">Program</p>
+                <i class="fas fa-folder-tree text-xs text-purple-600" aria-hidden="true"></i>
+              </div>
+              <h4 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-display" id="school-stat-program">0</h4>
+              <p class="text-[10px] text-slate-500 mt-0.5">GLS, 7 KAIH, HBG, dll.</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70">
+              <div class="flex items-center justify-between mb-1">
+                <p class="text-[10px] uppercase tracking-wider font-bold text-amber-800">Slide</p>
+                <i class="fas fa-file-powerpoint text-xs text-amber-600" aria-hidden="true"></i>
+              </div>
+              <h4 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-display" id="school-stat-slide">0</h4>
+              <p class="text-[10px] text-slate-500 mt-0.5">Media ajar presentasi</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200/70">
+              <div class="flex items-center justify-between mb-1">
+                <p class="text-[10px] uppercase tracking-wider font-bold text-rose-800">TTS / Game</p>
+                <i class="fas fa-puzzle-piece text-xs text-rose-600" aria-hidden="true"></i>
+              </div>
+              <h4 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-display" id="school-stat-tts">0</h4>
+              <p class="text-[10px] text-slate-500 mt-0.5">Teka-teki silang kelas</p>
+            </div>
+          </div>
+
+          <p id="school-analytics-data-note" role="status" class="hidden text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2 mb-4"></p>
 
           <!-- Podium Cards Top 3 -->
           <div id="school-podium-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6"></div>
 
           <!-- Full Table of Schools -->
-          <div class="overflow-x-auto rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="overflow-x-auto rounded-2xl border border-slate-200/80 shadow-xs">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50 border-b border-slate-200/80 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
                 <tr>
-                  <th class="px-4 py-3.5 text-center w-14">Rank</th>
-                  <th class="px-4 py-3.5">Nama Sekolah</th>
-                  <th class="px-3 py-3.5 text-center">RPP 📄</th>
-                  <th class="px-3 py-3.5 text-center">Soal 🧩</th>
-                  <th class="px-3 py-3.5 text-center">Slide 📽️</th>
-                  <th class="px-3 py-3.5 text-center">Fitur lain</th>
-                  <th class="px-4 py-3.5 text-center">Total AI</th>
-                  <th class="px-4 py-3.5">Guru Paling Aktif</th>
-                  <th class="px-4 py-3.5 text-center">Status</th>
+                  <th class="px-3 py-3.5 text-center w-12">Rank</th>
+                  <th class="px-4 py-3.5 min-w-[200px]">Nama Sekolah</th>
+                  <th class="px-2.5 py-3.5 text-center" title="Analisis CP, TP, ATP, Prota, Promes, KKTP"><i class="fas fa-book-open mr-1 text-teal-600" aria-hidden="true"></i>CP</th>
+                  <th class="px-2.5 py-3.5 text-center" title="RPP / Modul Ajar"><i class="fas fa-file-lines mr-1 text-emerald-600" aria-hidden="true"></i>RPP</th>
+                  <th class="px-2.5 py-3.5 text-center" title="Asesmen &amp; Kisi-kisi"><i class="fas fa-list-check mr-1 text-sky-600" aria-hidden="true"></i>Asesmen</th>
+                  <th class="px-2.5 py-3.5 text-center" title="Program Sekolah"><i class="fas fa-folder-tree mr-1 text-purple-600" aria-hidden="true"></i>Program</th>
+                  <th class="px-2.5 py-3.5 text-center" title="Slide Pembelajaran"><i class="fas fa-file-powerpoint mr-1 text-amber-600" aria-hidden="true"></i>Slide</th>
+                  <th class="px-2.5 py-3.5 text-center" title="Teka-Teki Silang / Game"><i class="fas fa-puzzle-piece mr-1 text-rose-600" aria-hidden="true"></i>TTS</th>
+                  <th class="px-3 py-3.5 text-center">Total AI</th>
+                  <th class="px-4 py-3.5 min-w-[155px]">Guru Teraktif</th>
+                  <th class="px-3 py-3.5 text-center">Status</th>
                 </tr>
               </thead>
               <tbody id="school-leaderboard-tbody" class="divide-y divide-slate-100 bg-white">
                 <tr>
-                  <td colspan="9" class="text-center py-8 text-slate-400">
-                    <i class="fas fa-spinner fa-spin mr-2"></i>Memuat data analitik sekolah...
+                  <td colspan="11" class="text-center py-8 text-slate-400">
+                    <i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i>Memuat data analitik sekolah...
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p class="text-[11px] text-slate-500 mt-3 flex items-center gap-1.5">
+            <i class="fas fa-circle-info" style="color: var(--color-primary);" aria-hidden="true"></i>
+            <span>Klik kartu podium atau nama sekolah pada tabel untuk melihat rincian guru dan fitur yang digunakan.</span>
+          </p>
         </div>
       </div>
 
@@ -375,7 +394,7 @@ export async function renderAdmin() {
        </div>
 
       <!-- Logo & Header Section -->
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
         <h2 class="font-display text-2xl font-semibold text-slate-900 mb-8 flex items-center gap-4 tracking-tighter">
           <span class="w-10 h-10 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center text-sm shadow-sm shadow-slate-200/50"><i class="fas fa-image"></i></span>
           Identitas & Logo
@@ -444,7 +463,7 @@ export async function renderAdmin() {
       </div>
 
       <!-- Theme Color Section -->
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <h2 class="font-display text-2xl font-semibold text-slate-900 flex items-center gap-4 tracking-tighter">
@@ -484,7 +503,7 @@ export async function renderAdmin() {
       </div>
 
       <!-- Alamat Section -->
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
         <h2 class="font-display text-2xl font-semibold text-slate-900 mb-8 flex items-center gap-4 tracking-tighter">
           <span class="w-10 h-10 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center text-sm shadow-sm shadow-slate-200/50"><i class="fas fa-map-marker-alt"></i></span>
           Alamat Sekretariat
@@ -515,7 +534,7 @@ export async function renderAdmin() {
 
       <!-- Struktur & Kontak -->
       <div class="grid lg:grid-cols-2 gap-8">
-          <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+          <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
               <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
                 <h2 class="font-display text-xl font-semibold text-slate-900 flex items-center gap-3 tracking-tighter">
                   <span class="w-10 h-10 rounded-2xl bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center text-sm shadow-sm"><i class="fas fa-stamp"></i></span>
@@ -578,7 +597,7 @@ export async function renderAdmin() {
                   </div>
               </div>
           </div>
-           <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+           <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
               <h2 class="font-display text-2xl font-semibold text-slate-900 mb-8 flex items-center gap-4 tracking-tighter">
                 <span class="w-10 h-10 rounded-2xl bg-slate-100/50 backdrop-blur-md border border-slate-200/70 text-slate-900 flex items-center justify-center text-sm shadow-sm shadow-slate-200/50"><i class="fas fa-address-book"></i></span>
                 Kontak Resmi
@@ -601,7 +620,7 @@ export async function renderAdmin() {
       </div>
       
       <!-- Profil Penandatangan, TTD Digital & Stempel Sertifikat -->
-      <div id="cert-signers-section" class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+      <div id="cert-signers-section" class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200/60">
           <div>
             <h2 class="font-display text-2xl font-semibold text-slate-900 flex items-center gap-4 tracking-tighter">
@@ -852,7 +871,7 @@ export async function renderAdmin() {
       </div>
 
       <!-- Kustomisasi Landing Page & Beranda -->
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md">
         <div class="flex items-center justify-between mb-8 pb-4 border-b border-slate-200/60">
           <div>
             <h2 class="font-display text-2xl font-semibold text-slate-900 flex items-center gap-4 tracking-tighter">
@@ -907,7 +926,7 @@ export async function renderAdmin() {
       </div>
 
        <!-- Centralized AI Provider Banner & Storage -->
-       <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] relative overflow-hidden">
+       <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 md:p-10 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md relative overflow-hidden">
           <div class="absolute top-0 right-0 w-64 h-64 bg-slate-100/50 backdrop-blur-md rounded-bl-full pointer-events-none opacity-50"></div>
           <h2 class="font-display text-2xl font-semibold text-slate-900 mb-8 flex items-center gap-4 tracking-tighter relative z-10">
              <span class="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center text-sm shadow-sm shadow-slate-200/50"><i class="fas fa-robot"></i></span>
@@ -977,7 +996,7 @@ export async function renderAdmin() {
     AI PROVIDERS TAB - PENGELOLAAN PROVIDER AI DINAMIS
     ============================================ -->
     <div id="panel-ai-providers" data-admin-only="true" class="hidden animate-fade-in" data-tab-content="ai-providers">
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] min-h-[500px]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md min-h-[500px]">
         <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>
             <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1 flex items-center gap-3">
@@ -1043,7 +1062,7 @@ export async function renderAdmin() {
           TIDAK ADA: Identitas, Alamat, Struktur, Template, Logs
     ============================================ -->
     <div id="panel-sekolah" class="hidden animate-fade-in" data-tab-content="sekolah">
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] min-h-[500px]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md min-h-[500px]">
         <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>
             <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Data Sekolah</h2>
@@ -1200,7 +1219,7 @@ export async function renderAdmin() {
           TIDAK ADA: Identitas, Alamat, Struktur, Template, Logs, AI Config
     ============================================ -->
     <div id="panel-users" class="hidden animate-fade-in" data-tab-content="users">
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] min-h-[500px]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md min-h-[500px]">
         <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>
              <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Manajemen Pengguna</h2>
@@ -1275,7 +1294,8 @@ export async function renderAdmin() {
                     <option value="operator">Operator</option>
                     <option value="ketua_kkg">Ketua KKG</option>
                     <option value="pengawas">Pengawas Pembina</option>
-                    <option value="user">User</option>
+                    <option value="kepala_sekolah">Kepala Sekolah</option>
+                    <option value="user">User / Guru</option>
                 </select>
             </div>
             <div>
@@ -1326,7 +1346,7 @@ export async function renderAdmin() {
           TIDAK ADA: Identitas, Alamat, Struktur, Logs, Users, AI Config
     ============================================ -->
     <div id="panel-templates" data-admin-only="true" class="hidden animate-fade-in" data-tab-content="templates">
-      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-[0_8px_24px_rgba(99,102,241,0.12)] min-h-[500px]">
+      <div class="bg-white/95 backdrop-blur-xl rounded-3xl p-8 border border-slate-200/70 shadow-sm shadow-slate-200/50 hover:shadow-md min-h-[500px]">
          <div class="flex justify-between items-center mb-8">
             <div>
               <h2 class="font-display text-2xl font-semibold text-slate-900 tracking-tighter mb-1">Template Surat</h2>
@@ -1545,7 +1565,7 @@ export async function renderAdmin() {
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                       <label class="label">Role</label>
-                      <select name="role" class="input-field"><option value="user">User</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
+                      <select name="role" class="input-field"><option value="user">User / Guru</option><option value="kepala_sekolah">Kepala Sekolah</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
                     </div>
                     <div>
                       <label class="label">Sekolah</label>
@@ -1591,7 +1611,7 @@ export async function renderAdmin() {
             </div>
             <div>
               <label class="label">Role</label>
-              <select name="role" class="input-field"><option value="user">User</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
+              <select name="role" class="input-field"><option value="user">User / Guru</option><option value="kepala_sekolah">Kepala Sekolah</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
             </div>
             <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
               <button type="button" onclick="closeAdminModal('edit-user-modal')" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>

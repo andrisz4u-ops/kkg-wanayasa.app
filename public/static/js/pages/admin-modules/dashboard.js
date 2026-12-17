@@ -161,15 +161,15 @@ window.loadDashboardActivity = async function loadDashboardActivity() {
     }
 
     container.innerHTML = logs.map(log => `
-       <div class="flex gap-3 items-start p-3 rounded-xl bg-white border border-slate-200/80 hover:border-blue-300 transition-colors shadow-2xs">
-          <div class="flex-shrink-0 w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-500 flex items-center justify-center text-xs">
-             <i class="fas ${getActionIcon(log.action)}"></i>
+       <div class="flex gap-3 items-start p-3 rounded-xl bg-white border border-slate-200/80 hover:border-slate-300 transition-colors shadow-2xs">
+          <div class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs" style="background: var(--color-primary-light); color: var(--color-primary);">
+             <i class="fas ${getActionIcon(log.action)}" aria-hidden="true"></i>
           </div>
           <div class="min-w-0 flex-1">
              <p class="text-sm font-medium text-slate-900 truncate">
                <span class="font-bold">${escapeHtml(log.user_name || 'System')}</span> 
                <span class="text-slate-500 font-normal">melakukan</span> 
-               <span class="text-blue-600 dark:text-blue-400 font-medium">${escapeHtml(log.action)}</span>
+               <span class="font-semibold" style="color: var(--color-primary);">${escapeHtml(log.action)}</span>
              </p>
              <p class="text-xs text-slate-500 mt-0.5">${formatActivityTime(log.created_at)}</p>
           </div>
@@ -312,24 +312,34 @@ window.initDashboardCharts = async function () {
     const trends = trendsRes.data;
     const memberData = memberRes.data;
 
-    // Activity Chart — aligned union X-axis across surat & absensi
+    // Activity Chart — aligned union X-axis across Generasi AI, Absensi & Surat
     const activityCtx = document.getElementById('activity-chart');
     if (activityCtx && window.Chart) {
       if (activityChart) activityChart.destroy();
+      const aiMap = new Map((trends?.ai || []).map(d => [d.period, Number(d.count || 0)]));
       const suratMap = new Map((trends?.surat || []).map(d => [d.period, Number(d.count || 0)]));
       const absensiMap = new Map((trends?.absensi || []).map(d => [d.period, Number(d.count || 0)]));
-      const labels = Array.from(new Set([...suratMap.keys(), ...absensiMap.keys()])).sort();
+      const labels = Array.from(new Set([...aiMap.keys(), ...suratMap.keys(), ...absensiMap.keys()])).sort();
+      const primaryColor = (typeof getComputedStyle === 'function'
+        ? getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim()
+        : '') || '#269494';
 
       activityChart = new Chart(activityCtx, {
         type: 'line',
         data: {
           labels: labels.length > 0 ? labels : ['Belum Ada Data'],
           datasets: [
-            { label: 'Surat', data: labels.length > 0 ? labels.map(p => suratMap.get(p) || 0) : [0], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', tension: 0.4, fill: true },
-            { label: 'Absensi', data: labels.length > 0 ? labels.map(p => absensiMap.get(p) || 0) : [0], borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.4, fill: true }
+            { label: 'Generasi AI', data: labels.length > 0 ? labels.map(p => aiMap.get(p) || 0) : [0], borderColor: primaryColor, backgroundColor: `${primaryColor}1a`, borderWidth: 2.5, tension: 0.35, fill: true },
+            { label: 'Absensi', data: labels.length > 0 ? labels.map(p => absensiMap.get(p) || 0) : [0], borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.08)', borderWidth: 2, tension: 0.35, fill: false },
+            { label: 'Surat', data: labels.length > 0 ? labels.map(p => suratMap.get(p) || 0) : [0], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.08)', borderWidth: 2, tension: 0.35, fill: false }
           ]
         },
-        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
       });
     }
 
@@ -361,6 +371,61 @@ window.initDashboardCharts = async function () {
 // SCHOOL AI ANALYTICS LEADERBOARD
 // ============================================
 
+function formatSchoolParticipation(s) {
+  const active = Number(s?.active_teachers_count) || 0;
+  const registered = Number(s?.registered_teachers_count) || 0;
+  const pct = typeof s?.participation_pct === 'number' ? s.participation_pct : null;
+  if (registered > 0 && pct !== null) {
+    return `${active}/${Math.max(registered, active)} guru aktif (${pct}%)`;
+  }
+  if (active > 0) {
+    return `${active} guru aktif`;
+  }
+  return registered > 0 ? `0/${registered} guru aktif (0%)` : 'Belum ada guru aktif';
+}
+
+function getSchoolStatusMeta(totalAll) {
+  if (totalAll === 0) {
+    return {
+      text: 'Belum Aktif',
+      dot: 'bg-rose-500',
+      cls: 'bg-rose-50 text-rose-700 border-rose-200',
+    };
+  }
+  if (totalAll < 5) {
+    return {
+      text: 'Cukup Aktif',
+      dot: 'bg-amber-500',
+      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  if (totalAll < 15) {
+    return {
+      text: 'Aktif',
+      dot: 'bg-sky-500',
+      cls: 'bg-sky-50 text-sky-700 border-sky-200',
+    };
+  }
+  return {
+    text: 'Sangat Aktif',
+    dot: 'bg-emerald-500',
+    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  };
+}
+
+function renderSchoolRankBadge(idx, totalAll) {
+  if (idx === 0 && totalAll > 0) {
+    return '<span class="w-7 h-7 rounded-full inline-flex items-center justify-center text-xs bg-amber-100 text-amber-700 border border-amber-300" title="Peringkat 1"><i class="fas fa-trophy" aria-hidden="true"></i></span>';
+  }
+  if (idx === 1 && totalAll > 0) {
+    return '<span class="w-7 h-7 rounded-full inline-flex items-center justify-center text-xs bg-slate-200 text-slate-700 border border-slate-300" title="Peringkat 2"><i class="fas fa-medal" aria-hidden="true"></i></span>';
+  }
+  if (idx === 2 && totalAll > 0) {
+    return '<span class="w-7 h-7 rounded-full inline-flex items-center justify-center text-xs bg-orange-100 text-orange-800 border border-orange-300" title="Peringkat 3"><i class="fas fa-award" aria-hidden="true"></i></span>';
+  }
+  return `<span class="w-7 h-7 rounded-full inline-flex items-center justify-center font-bold text-xs bg-slate-100 text-slate-600">${idx + 1}</span>`;
+}
+
 window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') {
   const tbody = document.getElementById('school-leaderboard-tbody');
   const podiumContainer = document.getElementById('school-podium-container');
@@ -386,21 +451,48 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
       }).join('') + `<option value="all" ${currentSelected === 'all' ? 'selected' : ''}>Semua Periode (All-Time)</option>`;
     }
 
-    // Update Summary counters
+    // Update Executive & 6-Module Summary counters
     const summary = data.summary || {};
     setMetricValue('school-stat-total', summary.total_generations || 0);
+    setMetricValue('school-stat-active-schools', `${summary.active_schools_count || 0} / ${summary.total_schools_count || 0}`);
+    setMetricValue('school-stat-active-teachers', `${summary.active_teachers_count || 0} guru`);
+    const teachersSubEl = document.getElementById('school-stat-teachers-sub');
+    if (teachersSubEl) {
+      const regTotal = Number(summary.total_registered_teachers_count) || 0;
+      const actTotal = Number(summary.active_teachers_count) || 0;
+      if (regTotal > 0) {
+        const pct = Math.min(100, Math.round((actTotal / Math.max(regTotal, actTotal)) * 100));
+        teachersSubEl.textContent = `${pct}% dari ${Math.max(regTotal, actTotal)} guru terdaftar di gugus`;
+      } else {
+        teachersSubEl.textContent = 'Pendidik unik yang memanfaatkan AI';
+      }
+    }
+
+    setMetricValue('school-stat-cp', summary.total_cp || 0);
     setMetricValue('school-stat-rpp', summary.total_rpp || 0);
     setMetricValue('school-stat-asesmen', summary.total_asesmen || 0);
+    setMetricValue('school-stat-program', summary.total_program || 0);
     setMetricValue('school-stat-slide', summary.total_slide || 0);
+    setMetricValue('school-stat-tts', summary.total_tts || 0);
+
     const dataNote = document.getElementById('school-analytics-data-note');
     if (dataNote) {
       const otherCount = Number(summary.total_other) || 0;
       const legacyCount = Number(summary.total_legacy_uncertain) || 0;
-      dataNote.textContent = `Fitur lain: ${otherCount} proses AI.${legacyCount ? ` ${legacyCount} catatan lama memiliki kategori atau pemilik yang belum dapat dipastikan.` : ''}`;
-      dataNote.classList.remove('hidden');
+      const notes = [];
+      if (otherCount > 0) notes.push(`Kategori lain/khusus di luar 6 modul utama: ${otherCount} proses AI.`);
+      if (legacyCount > 0) notes.push(`${legacyCount} catatan lama memiliki klasifikasi historis sebelum pembaruan telemetri.`);
+      if (notes.length > 0) {
+        dataNote.textContent = notes.join(' ');
+        dataNote.classList.remove('hidden');
+      } else {
+        dataNote.textContent = '';
+        dataNote.classList.add('hidden');
+      }
     }
 
     const list = data.leaderboard || [];
+    _lastSchoolAnalyticsData = data;
 
     // Render Podium for Top 3 (if any active schools exist)
     const activeSchools = list.filter(s => s.total_all > 0);
@@ -409,7 +501,7 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
         podiumContainer.innerHTML = `
           <div class="col-span-full py-8 text-center bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
             <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-              <i class="fas fa-chart-line text-lg"></i>
+              <i class="fas fa-chart-line text-lg" aria-hidden="true"></i>
             </div>
             <p class="text-sm font-semibold text-slate-700">Belum Ada Aktivitas AI di Periode Ini</p>
             <p class="text-xs text-slate-500 mt-1">Data akan muncul setelah guru memakai fitur AI.</p>
@@ -418,33 +510,55 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
       } else {
         const top3 = activeSchools.slice(0, 3);
         const medals = [
-          { rank: 1, label: 'Juara 1', icon: '🥇', bg: 'from-amber-500/10 via-amber-500/5 to-transparent', border: 'border-amber-300', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
-          { rank: 2, label: 'Juara 2', icon: '🥈', bg: 'from-slate-400/10 via-slate-400/5 to-transparent', border: 'border-slate-300', badge: 'bg-slate-100 text-slate-800 border-slate-200' },
-          { rank: 3, label: 'Juara 3', icon: '🥉', bg: 'from-amber-700/10 via-amber-700/5 to-transparent', border: 'border-amber-600/30', badge: 'bg-amber-50 text-amber-900 border-amber-200' },
+          { rank: 1, label: 'Juara 1', icon: 'fa-trophy', iconCls: 'bg-amber-100 text-amber-700 border-amber-300', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
+          { rank: 2, label: 'Juara 2', icon: 'fa-medal', iconCls: 'bg-slate-200 text-slate-700 border-slate-300', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
+          { rank: 3, label: 'Juara 3', icon: 'fa-award', iconCls: 'bg-orange-100 text-orange-800 border-orange-300', badge: 'bg-orange-50 text-orange-900 border-orange-200' },
         ];
 
         podiumContainer.innerHTML = top3.map((sch, i) => {
           const m = medals[i];
-          const teacherInfo = sch.top_teacher ? `<span class="text-slate-500 font-normal">Guru teraktif:</span> <strong class="text-slate-800">${escapeHtml(sch.top_teacher.nama)}</strong> (${sch.top_teacher.count}x)` : 'Belum ada guru aktif';
+          const schoolIdx = list.indexOf(sch);
+          const teacherInfo = sch.top_teacher
+            ? `<span class="text-slate-500 font-normal">Teraktif:</span> <strong class="text-slate-800">${escapeHtml(sch.top_teacher.nama)}</strong> (${sch.top_teacher.count}x)`
+            : 'Belum ada guru aktif';
+          const modules = [
+            { label: 'CP', val: sch.total_cp || 0 },
+            { label: 'RPP', val: sch.total_rpp || 0 },
+            { label: 'Asesmen', val: sch.total_asesmen || 0 },
+            { label: 'Program', val: sch.total_program || 0 },
+            { label: 'Slide', val: sch.total_slide || 0 },
+            { label: 'TTS', val: sch.total_tts || 0 },
+          ];
+
           return `
-            <div class="p-5 rounded-2xl border ${m.border} bg-gradient-to-b ${m.bg} relative overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
+            <button type="button" onclick="window.openSchoolAiDetailModal(${schoolIdx})" class="text-left p-5 rounded-2xl border relative overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer focus:outline-none focus:ring-2" style="background: linear-gradient(180deg, var(--color-primary-light) 0%, #ffffff 100%); border-color: var(--studio-action-soft);">
               <div class="flex items-center justify-between mb-3">
-                <span class="text-2xl">${m.icon}</span>
+                <span class="w-9 h-9 rounded-xl border inline-flex items-center justify-center text-sm ${m.iconCls}">
+                  <i class="fas ${m.icon}" aria-hidden="true"></i>
+                </span>
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${m.badge}">${m.label}</span>
               </div>
               <h4 class="font-bold text-slate-900 text-base tracking-tight truncate" title="${escapeHtml(sch.nama)}">${escapeHtml(sch.nama)}</h4>
-              <div class="flex items-baseline gap-2 mt-2 mb-3">
-                <span class="text-3xl font-extrabold text-indigo-600 font-display">${sch.total_all}</span>
-                <span class="text-xs text-slate-500 font-medium">proses AI</span>
+              <div class="flex items-baseline justify-between gap-2 mt-1.5 mb-3">
+                <div class="flex items-baseline gap-1.5">
+                  <span class="text-3xl font-extrabold font-display" style="color: var(--color-primary);">${sch.total_all}</span>
+                  <span class="text-xs text-slate-500 font-medium">proses AI</span>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-600">${escapeHtml(formatSchoolParticipation(sch))}</span>
               </div>
-              <div class="grid grid-cols-4 gap-1 py-2 px-3 rounded-xl bg-white/80 border border-slate-200/60 text-center text-[11px] mb-3">
-                <div><span class="text-slate-400 block text-[9px] uppercase">RPP</span><strong class="text-slate-800">${sch.total_rpp}</strong></div>
-                <div><span class="text-slate-400 block text-[9px] uppercase">Asesmen</span><strong class="text-slate-800">${sch.total_asesmen}</strong></div>
-                <div><span class="text-slate-400 block text-[9px] uppercase">Slide</span><strong class="text-slate-800">${sch.total_slide}</strong></div>
-                <div><span class="text-slate-400 block text-[9px] uppercase">Lainnya</span><strong class="text-slate-800">${sch.total_other || 0}</strong></div>
+              <div class="grid grid-cols-3 gap-1.5 py-2.5 px-2.5 rounded-xl bg-white/95 border border-slate-200/70 text-center text-[11px] mb-3">
+                ${modules.map((mod) => `
+                  <div class="py-0.5">
+                    <span class="text-slate-500 block text-[9px] uppercase font-semibold">${mod.label}</span>
+                    <strong class="${mod.val > 0 ? 'text-slate-900 font-bold' : 'text-slate-400 font-medium'}">${mod.val}</strong>
+                  </div>
+                `).join('')}
               </div>
-              <p class="text-[11px] text-slate-600 truncate">${teacherInfo}</p>
-            </div>
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                <p class="truncate">${teacherInfo}</p>
+                <span class="shrink-0 font-semibold" style="color: var(--color-primary);">Rincian <i class="fas fa-chevron-right text-[9px]" aria-hidden="true"></i></span>
+              </div>
+            </button>
           `;
         }).join('');
       }
@@ -452,64 +566,200 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
 
     // Render Full Table
     if (list.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-slate-400">Tidak ada data sekolah terdaftar.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-slate-400">Tidak ada data sekolah terdaftar.</td></tr>`;
       return;
     }
 
     const maxTotal = Math.max(1, ...list.map(s => s.total_all));
 
     tbody.innerHTML = list.map((s, idx) => {
-      let rankBadge = `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center font-bold text-xs bg-slate-100 text-slate-600">${idx + 1}</span>`;
-      if (idx === 0 && s.total_all > 0) rankBadge = `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center font-bold text-xs bg-amber-100 text-amber-700 border border-amber-300">🥇</span>`;
-      else if (idx === 1 && s.total_all > 0) rankBadge = `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center font-bold text-xs bg-slate-200 text-slate-700 border border-slate-300">🥈</span>`;
-      else if (idx === 2 && s.total_all > 0) rankBadge = `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center font-bold text-xs bg-amber-50 text-amber-900 border border-amber-600/40">🥉</span>`;
-
+      const rankBadge = renderSchoolRankBadge(idx, s.total_all);
       const pct = Math.round((s.total_all / maxTotal) * 100);
-      let statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Sangat Aktif</span>';
-      if (s.total_all === 0) {
-        statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">🔴 Belum Aktif</span>';
-      } else if (s.total_all < 5) {
-        statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">🟡 Cukup Aktif</span>';
-      } else if (s.total_all < 15) {
-        statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">🔵 Aktif</span>';
-      }
+      const status = getSchoolStatusMeta(s.total_all);
+      const statusBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border ${status.cls}"><span class="w-1.5 h-1.5 rounded-full ${status.dot}"></span>${status.text}</span>`;
 
-      const teacherText = s.top_teacher 
-        ? `<div class="font-medium text-slate-800">${escapeHtml(s.top_teacher.nama)}</div><div class="text-[10px] text-slate-400">${s.top_teacher.count} proses</div>`
+      const teacherText = s.top_teacher
+        ? `<div class="font-medium text-slate-800">${escapeHtml(s.top_teacher.nama)}</div><div class="text-[10px] text-slate-500">${s.top_teacher.count} proses${(s.active_teachers_count || 0) > 1 ? ` · +${s.active_teachers_count - 1} guru lain` : ''}</div>`
         : `<span class="text-slate-400 italic">-</span>`;
 
+      const numCell = (val, activeCls) => {
+        const n = Number(val) || 0;
+        return `<td class="px-2.5 py-3 text-center font-semibold ${n > 0 ? activeCls : 'text-slate-300 font-normal'}">${n}</td>`;
+      };
+
+      const participationText = formatSchoolParticipation(s);
+
       return `
-        <tr class="hover:bg-slate-50/80 transition-colors">
-          <td class="px-4 py-3 text-center">${rankBadge}</td>
+        <tr class="hover:bg-slate-50/90 transition-colors">
+          <td class="px-3 py-3 text-center">${rankBadge}</td>
           <td class="px-4 py-3">
-            <div class="font-semibold text-slate-900">${escapeHtml(s.nama)}</div>
-            <div class="text-[10px] text-slate-400">NPSN: ${escapeHtml(s.npsn || '-')} ${s.is_sekolah_penggerak ? '• <span class="text-indigo-600 font-medium">Sekolah Penggerak</span>' : ''}</div>
+            <button type="button" onclick="window.openSchoolAiDetailModal(${idx})" class="text-left group cursor-pointer focus:outline-none">
+              <div class="font-semibold text-slate-900 group-hover:underline flex items-center gap-1.5">
+                <span>${escapeHtml(s.nama)}</span>
+                ${s.total_all > 0 ? '<i class="fas fa-arrow-up-right-from-square text-[10px] text-slate-400 group-hover:text-slate-700" aria-hidden="true"></i>' : ''}
+              </div>
+              <div class="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span>NPSN: ${escapeHtml(s.npsn || '-')}</span>
+                <span>•</span>
+                <span class="${(s.active_teachers_count || 0) > 0 ? 'font-medium text-slate-700' : 'text-slate-400'}">${escapeHtml(participationText)}</span>
+                ${s.is_sekolah_penggerak ? '<span>•</span><span class="font-semibold" style="color: var(--color-primary);">Sekolah Penggerak</span>' : ''}
+              </div>
+            </button>
           </td>
-          <td class="px-3 py-3 text-center font-semibold text-emerald-700">${s.total_rpp}</td>
-          <td class="px-3 py-3 text-center font-semibold text-sky-700">${s.total_asesmen}</td>
-          <td class="px-3 py-3 text-center font-semibold text-amber-700">${s.total_slide}</td>
-          <td class="px-3 py-3 text-center font-semibold text-slate-700">${s.total_other || 0}</td>
-          <td class="px-4 py-3 text-center">
+          ${numCell(s.total_cp, 'text-teal-700')}
+          ${numCell(s.total_rpp, 'text-emerald-700')}
+          ${numCell(s.total_asesmen, 'text-sky-700')}
+          ${numCell(s.total_program, 'text-purple-700')}
+          ${numCell(s.total_slide, 'text-amber-700')}
+          ${numCell(s.total_tts, 'text-rose-700')}
+          <td class="px-3 py-3 text-center">
             <div class="font-bold text-slate-900 text-sm">${s.total_all}</div>
-            <div class="w-full bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden">
-              <div class="bg-indigo-600 h-1.5 rounded-full" style="width: ${pct}%"></div>
+            <div class="w-16 mx-auto bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden">
+              <div class="h-1.5 rounded-full" style="width: ${pct}%; background: var(--color-primary);"></div>
             </div>
           </td>
           <td class="px-4 py-3">${teacherText}</td>
-          <td class="px-4 py-3 text-center">${statusBadge}</td>
+          <td class="px-3 py-3 text-center whitespace-nowrap">${statusBadge}</td>
         </tr>
       `;
     }).join('');
 
-    _lastSchoolAnalyticsData = data;
-
   } catch (e) {
     console.error('Failed to load school AI analytics:', e);
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-rose-500">Gagal memuat analitik sekolah.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-rose-500">Gagal memuat analitik sekolah.</td></tr>`;
   }
 };
 
 let _lastSchoolAnalyticsData = null;
+
+window.openSchoolAiDetailModal = function openSchoolAiDetailModal(schoolIndex) {
+  const list = _lastSchoolAnalyticsData?.leaderboard || [];
+  const school = list[Number(schoolIndex)];
+  if (!school) return;
+
+  const existing = document.getElementById('school-ai-detail-modal');
+  if (existing) existing.remove();
+
+  const monthSelect = document.getElementById('school-analytics-month');
+  const monthLabel = monthSelect ? (monthSelect.options[monthSelect.selectedIndex]?.text || _lastSchoolAnalyticsData.selected_month) : (_lastSchoolAnalyticsData.selected_month || 'Periode Berjalan');
+  const teachers = Array.isArray(school.teachers) ? school.teachers : [];
+  const status = getSchoolStatusMeta(school.total_all || 0);
+
+  const moduleCards = [
+    { label: 'Analisis CP', val: school.total_cp || 0, cls: 'bg-teal-50 border-teal-200 text-teal-800' },
+    { label: 'RPP / Modul', val: school.total_rpp || 0, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
+    { label: 'Asesmen', val: school.total_asesmen || 0, cls: 'bg-sky-50 border-sky-200 text-sky-800' },
+    { label: 'Program', val: school.total_program || 0, cls: 'bg-purple-50 border-purple-200 text-purple-800' },
+    { label: 'Slide', val: school.total_slide || 0, cls: 'bg-amber-50 border-amber-200 text-amber-800' },
+    { label: 'TTS / Game', val: school.total_tts || 0, cls: 'bg-rose-50 border-rose-200 text-rose-800' },
+  ];
+  if ((school.total_other || 0) > 0) {
+    moduleCards.push({ label: 'Lainnya', val: school.total_other, cls: 'bg-slate-100 border-slate-200 text-slate-700' });
+  }
+
+  const modal = document.createElement('div');
+  modal.id = 'school-ai-detail-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'school-ai-detail-title');
+  modal.className = 'fixed inset-0 z-[10000] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in';
+
+  modal.innerHTML = `
+    <div class="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 pb-4 mb-5 border-b border-slate-100">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border" style="background: var(--color-primary-light); border-color: var(--studio-action-soft); color: var(--color-primary);">Peringkat #${school.rank || (Number(schoolIndex) + 1)}</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${status.cls}"><span class="w-1.5 h-1.5 rounded-full ${status.dot}"></span>${status.text}</span>
+            <span class="text-xs text-slate-500">${escapeHtml(monthLabel)}</span>
+          </div>
+          <h3 id="school-ai-detail-title" class="font-display text-xl sm:text-2xl font-bold text-slate-900 truncate">${escapeHtml(school.nama)}</h3>
+          <p class="text-xs text-slate-500 mt-0.5">NPSN: ${escapeHtml(school.npsn || '-')} · ${escapeHtml(formatSchoolParticipation(school))} · Total <strong>${school.total_all || 0} proses AI</strong></p>
+        </div>
+        <button type="button" id="btn-close-school-detail" aria-label="Tutup rincian sekolah" class="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer">
+          <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-6">
+        ${moduleCards.map((m) => `
+          <div class="p-3 rounded-2xl border ${m.cls} text-center">
+            <span class="block text-[10px] font-bold uppercase tracking-wider opacity-85">${m.label}</span>
+            <strong class="text-xl font-extrabold font-display block mt-0.5">${m.val}</strong>
+          </div>
+        `).join('')}
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h4 class="font-display font-bold text-sm text-slate-900">Rincian Aktivitas per Guru (${teachers.length} guru aktif)</h4>
+          ${teachers.length > 0 ? '<span class="text-[11px] text-slate-500">Diurutkan berdasarkan jumlah proses tertinggi</span>' : ''}
+        </div>
+        ${teachers.length === 0 ? `
+          <div class="py-10 text-center rounded-2xl bg-slate-50 border border-dashed border-slate-200">
+            <i class="fas fa-user-clock text-2xl text-slate-300 mb-2" aria-hidden="true"></i>
+            <p class="text-sm font-semibold text-slate-700">Belum ada guru yang menggunakan AI pada periode ini</p>
+            <p class="text-xs text-slate-500 mt-1">Sekolah ini dapat diprioritaskan untuk pendampingan penggunaan RuangKKG.</p>
+          </div>
+        ` : `
+          <div class="overflow-x-auto rounded-2xl border border-slate-200">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
+                <tr>
+                  <th class="px-3 py-3 text-center w-10">No</th>
+                  <th class="px-3.5 py-3">Nama Guru</th>
+                  <th class="px-2.5 py-3 text-center">CP</th>
+                  <th class="px-2.5 py-3 text-center">RPP</th>
+                  <th class="px-2.5 py-3 text-center">Asesmen</th>
+                  <th class="px-2.5 py-3 text-center">Program</th>
+                  <th class="px-2.5 py-3 text-center">Slide</th>
+                  <th class="px-2.5 py-3 text-center">TTS</th>
+                  <th class="px-3 py-3 text-center">Total</th>
+                  <th class="px-3 py-3 text-right">Porsi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                ${teachers.map((t, idx) => {
+                  const share = school.total_all > 0 ? Math.round((t.total_all / school.total_all) * 100) : 0;
+                  const cell = (v, cls) => `<td class="px-2.5 py-2.5 text-center font-semibold ${v > 0 ? cls : 'text-slate-300 font-normal'}">${v || 0}</td>`;
+                  return `
+                    <tr class="hover:bg-slate-50">
+                      <td class="px-3 py-2.5 text-center text-slate-500 font-semibold">${idx + 1}</td>
+                      <td class="px-3.5 py-2.5">
+                        <div class="font-semibold text-slate-900">${escapeHtml(t.nama)}</div>
+                        ${t.last_used_at ? `<div class="text-[10px] text-slate-400">Terakhir aktif: ${escapeHtml(formatRelativeTime(t.last_used_at))}</div>` : ''}
+                      </td>
+                      ${cell(t.total_cp, 'text-teal-700')}
+                      ${cell(t.total_rpp, 'text-emerald-700')}
+                      ${cell(t.total_asesmen, 'text-sky-700')}
+                      ${cell(t.total_program, 'text-purple-700')}
+                      ${cell(t.total_slide, 'text-amber-700')}
+                      ${cell(t.total_tts, 'text-rose-700')}
+                      <td class="px-3 py-2.5 text-center font-extrabold text-slate-900">${t.total_all}</td>
+                      <td class="px-3 py-2.5 text-right font-semibold text-slate-600">${share}%</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  const closeModal = () => {
+    document.removeEventListener('keydown', onEsc);
+    modal.remove();
+  };
+  const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEsc);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+  document.getElementById('btn-close-school-detail')?.addEventListener('click', closeModal);
+  document.getElementById('btn-close-school-detail')?.focus();
+};
 
 window.refreshSchoolAiAnalytics = function() {
   const monthSelect = document.getElementById('school-analytics-month');
@@ -525,53 +775,69 @@ window.exportLeaderboardCsv = function() {
 
   const data = _lastSchoolAnalyticsData;
   const list = data.leaderboard || [];
+  const summary = data.summary || {};
+  const includeOtherCol = (Number(summary.total_other) || 0) > 0;
   const monthLabel = data.selected_month === 'all' ? 'Semua Periode' : data.selected_month;
 
   const settings = window.state?.settings || {};
   const namaKkg = settings.nama_kkg || 'KKG';
-  const kec = settings.kecamatan || '';
-  const kab = settings.kabupaten || '';
-  const namaKetua = settings.nama_ketua || 'Ketua KKG';
-  const nipKetua = settings.nip_ketua || '-';
-  const pengawasNama = settings.pengawas_nama || '.....................................................';
-  const pengawasNip = settings.pengawas_nip || '.............................................';
-  const pengawasInstansi = settings.pengawas_instansi || `Pengawas Pembina SD`;
 
   let csv = '\uFEFF'; // UTF-8 BOM for Excel
   csv += `${sanitizeCsvCell(`LAPORAN REKAPITULASI PEMANFAATAN AI SEKOLAH - ${namaKkg.toUpperCase()}`)}\n`;
   csv += `${sanitizeCsvCell(`Periode: ${monthLabel}`)}\n`;
   csv += `${sanitizeCsvCell(`Dicetak Pada: ${new Date().toLocaleString('id-ID')}`)}\n\n`;
 
-  csv += `"Peringkat","Nama Sekolah","NPSN","Status Penggerak","Total RPP","Total Asesmen","Total Slide","Fitur Lain","Total Proses AI","Guru Paling Aktif","Jumlah Proses Guru","Tingkat Keaktifan"\n`;
+  const headers = [
+    'Peringkat', 'Nama Sekolah', 'NPSN', 'Status Penggerak',
+    'Analisis CP', 'RPP / Modul', 'Asesmen', 'Program Sekolah', 'Slide', 'TTS / Game',
+    ...(includeOtherCol ? ['Lainnya'] : []),
+    'Total Proses AI', 'Guru Aktif', 'Partisipasi Guru (%)', 'Guru Paling Aktif', 'Jumlah Proses Guru', 'Tingkat Keaktifan'
+  ];
+  csv += headers.map((h) => sanitizeCsvCell(h)).join(',') + '\n';
 
   list.forEach((s, i) => {
-    let statusText = 'Sangat Aktif';
-    if (s.total_all === 0) statusText = 'Belum Aktif';
-    else if (s.total_all < 5) statusText = 'Cukup Aktif';
-    else if (s.total_all < 15) statusText = 'Aktif';
-
-    const teacherName = s.top_teacher?.nama ? sanitizeCsvCell(s.top_teacher.nama) : '"-"';
+    const statusText = getSchoolStatusMeta(s.total_all || 0).text;
+    const teacherName = s.top_teacher?.nama ? sanitizeCsvCell(s.top_teacher.nama) : sanitizeCsvCell('-');
     const teacherCount = s.top_teacher?.count || 0;
+    const partPct = typeof s.participation_pct === 'number' ? `${s.participation_pct}%` : '-';
 
-    csv += [
+    const row = [
       sanitizeCsvCell(i + 1),
       sanitizeCsvCell(s.nama),
       sanitizeCsvCell(s.npsn || '-'),
       sanitizeCsvCell(s.is_sekolah_penggerak ? 'Ya' : 'Bukan'),
-      sanitizeCsvCell(s.total_rpp),
-      sanitizeCsvCell(s.total_asesmen),
-      sanitizeCsvCell(s.total_slide),
-      sanitizeCsvCell(s.total_other || 0),
-      sanitizeCsvCell(s.total_all),
+      sanitizeCsvCell(s.total_cp || 0),
+      sanitizeCsvCell(s.total_rpp || 0),
+      sanitizeCsvCell(s.total_asesmen || 0),
+      sanitizeCsvCell(s.total_program || 0),
+      sanitizeCsvCell(s.total_slide || 0),
+      sanitizeCsvCell(s.total_tts || 0),
+      ...(includeOtherCol ? [sanitizeCsvCell(s.total_other || 0)] : []),
+      sanitizeCsvCell(s.total_all || 0),
+      sanitizeCsvCell(s.active_teachers_count || 0),
+      sanitizeCsvCell(partPct),
       teacherName,
       sanitizeCsvCell(teacherCount),
       sanitizeCsvCell(statusText)
-    ].join(',') + '\n';
+    ];
+    csv += row.join(',') + '\n';
   });
 
-  const summary = data.summary || {};
-  csv += `\n"TOTAL KESELURUHAN GUGUS","","","","${summary.total_rpp || 0}","${summary.total_asesmen || 0}","${summary.total_slide || 0}","${summary.total_other || 0}","${summary.total_generations || 0}","","",""\n`;
-  if (summary.total_legacy_uncertain) csv += `"Catatan: ${summary.total_legacy_uncertain} proses lama memiliki kategori atau pemilik yang belum dapat dipastikan."\n`;
+  const totalRow = [
+    sanitizeCsvCell('TOTAL KESELURUHAN GUGUS'), '', '', '',
+    sanitizeCsvCell(summary.total_cp || 0),
+    sanitizeCsvCell(summary.total_rpp || 0),
+    sanitizeCsvCell(summary.total_asesmen || 0),
+    sanitizeCsvCell(summary.total_program || 0),
+    sanitizeCsvCell(summary.total_slide || 0),
+    sanitizeCsvCell(summary.total_tts || 0),
+    ...(includeOtherCol ? [sanitizeCsvCell(summary.total_other || 0)] : []),
+    sanitizeCsvCell(summary.total_generations || 0),
+    sanitizeCsvCell(summary.active_teachers_count || 0),
+    '', '', '', ''
+  ];
+  csv += '\n' + totalRow.join(',') + '\n';
+  if (summary.total_legacy_uncertain) csv += `${sanitizeCsvCell(`Catatan: ${summary.total_legacy_uncertain} proses lama memiliki klasifikasi historis sebelum pembaruan telemetri.`)}\n`;
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -582,7 +848,7 @@ window.exportLeaderboardCsv = function() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast('📊 Laporan Excel/CSV berhasil diunduh!', 'success');
+  showToast('Laporan Excel/CSV berhasil diunduh!', 'success');
 };
 
 window.printLeaderboardReport = function() {
@@ -596,6 +862,7 @@ window.printLeaderboardReport = function() {
   const monthSelect = document.getElementById('school-analytics-month');
   const monthText = monthSelect ? monthSelect.options[monthSelect.selectedIndex]?.text : (data.selected_month || 'Periode Berjalan');
   const summary = data.summary || {};
+  const includeOtherCol = (Number(summary.total_other) || 0) > 0;
 
   const settings = window.state?.settings || {};
   const namaKkg = settings.nama_kkg || 'Kelompok Kerja Guru';
@@ -613,28 +880,30 @@ window.printLeaderboardReport = function() {
 
   const modal = document.createElement('div');
   modal.id = 'print-leaderboard-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
   modal.className = 'fixed inset-0 z-[10000] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in';
 
   modal.innerHTML = `
-    <div class="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-8 shadow-2xl relative max-h-[90vh] overflow-y-auto print:max-h-none print:shadow-none print:p-0 print:border-none">
+    <div class="bg-white text-slate-900 rounded-3xl max-w-5xl w-full p-8 shadow-2xl relative max-h-[90vh] overflow-y-auto print:max-h-none print:shadow-none print:p-0 print:border-none">
       
       <!-- Modal Action Bar (Hidden on print) -->
       <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 print:hidden">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-            <i class="fas fa-file-invoice"></i>
+          <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-bold border" style="background: var(--color-primary-light); border-color: var(--studio-action-soft); color: var(--color-primary);">
+            <i class="fas fa-file-invoice" aria-hidden="true"></i>
           </div>
           <div>
             <h3 class="font-bold text-base text-slate-900 font-display">Pratinjau Cetak Laporan Resmi</h3>
-            <p class="text-xs text-slate-500">Format resmi untuk Pengawas Pembina & Disdik</p>
+            <p class="text-xs text-slate-500">Format resmi rincian 6 modul AI untuk Pengawas Pembina &amp; Disdik</p>
           </div>
         </div>
         <div class="flex items-center gap-3">
-          <button id="btn-do-print-report" class="px-5 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow flex items-center gap-2 cursor-pointer">
-            <i class="fas fa-print"></i> Cetak / Simpan PDF
+          <button type="button" id="btn-do-print-report" class="px-5 py-2 rounded-full text-white text-xs font-bold transition-opacity hover:opacity-90 shadow flex items-center gap-2 cursor-pointer" style="background: var(--color-primary);">
+            <i class="fas fa-print" aria-hidden="true"></i> Cetak / Simpan PDF
           </button>
-          <button id="btn-close-print-report" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm cursor-pointer">
-            <i class="fas fa-times"></i>
+          <button type="button" id="btn-close-print-report" aria-label="Tutup pratinjau cetak" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm cursor-pointer">
+            <i class="fas fa-times" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -650,45 +919,56 @@ window.printLeaderboardReport = function() {
         </div>
 
         <!-- Title -->
-        <div class="text-center mb-6">
+        <div class="text-center mb-5">
           <h4 class="text-sm sm:text-base font-bold uppercase underline mb-1">LAPORAN REKAPITULASI PEMANFAATAN TEKNOLOGI AI PEMBELAJARAN</h4>
-          <p class="text-xs font-sans text-slate-600">Periode Evaluasi: <strong>${escapeHtml(monthText)}</strong></p>
+          <p class="text-xs font-sans text-slate-600">Periode Evaluasi: <strong>${escapeHtml(monthText)}</strong> · Sekolah Aktif: <strong>${summary.active_schools_count || 0}/${summary.total_schools_count || 0}</strong> · Guru Aktif: <strong>${summary.active_teachers_count || 0} pendidik</strong></p>
         </div>
 
-        <!-- Ringkasan Gugus -->
-        <div class="grid grid-cols-4 gap-2 mb-6 text-center font-sans text-xs border border-slate-300 rounded-xl p-3 bg-slate-50/50">
-          <div><span class="text-slate-500 block text-[10px] uppercase font-bold">Total RPP</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_rpp || 0}</strong></div>
-          <div><span class="text-slate-500 block text-[10px] uppercase font-bold">Total Asesmen</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_asesmen || 0}</strong></div>
-          <div><span class="text-slate-500 block text-[10px] uppercase font-bold">Total Slide</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_slide || 0}</strong></div>
-          <div><span class="text-slate-500 block text-[10px] uppercase font-bold">Total Proses AI</span><strong class="text-sm font-extrabold text-indigo-700">${summary.total_generations || 0}</strong></div>
+        <!-- Ringkasan Gugus 6 Modul + Total -->
+        <div class="grid grid-cols-4 sm:grid-cols-7 gap-2 mb-5 text-center font-sans text-xs border border-slate-300 rounded-xl p-3 bg-slate-50/50">
+          <div><span class="text-slate-500 block text-[9px] uppercase font-bold">Analisis CP</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_cp || 0}</strong></div>
+          <div><span class="text-slate-500 block text-[9px] uppercase font-bold">RPP</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_rpp || 0}</strong></div>
+          <div><span class="text-slate-500 block text-[9px] uppercase font-bold">Asesmen</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_asesmen || 0}</strong></div>
+          <div><span class="text-slate-500 block text-[9px] uppercase font-bold">Program</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_program || 0}</strong></div>
+          <div><span class="text-slate-500 block text-[9px] uppercase font-bold">Slide</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_slide || 0}</strong></div>
+          <div><span class="text-slate-500 block text-[9px] uppercase font-bold">TTS</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_tts || 0}</strong></div>
+          <div class="border-l border-slate-300"><span class="text-slate-500 block text-[9px] uppercase font-bold">Total AI</span><strong class="text-sm font-extrabold text-slate-900">${summary.total_generations || 0}</strong></div>
         </div>
-        <p class="text-xs font-sans text-slate-600 mb-4">Fitur lain: ${summary.total_other || 0} proses.${summary.total_legacy_uncertain ? ` ${summary.total_legacy_uncertain} catatan lama belum dapat dipastikan kategori atau pemiliknya.` : ''}</p>
+        ${(includeOtherCol || summary.total_legacy_uncertain) ? `<p class="text-xs font-sans text-slate-600 mb-4">${includeOtherCol ? `Kategori khusus lainnya: ${summary.total_other} proses. ` : ''}${summary.total_legacy_uncertain ? `${summary.total_legacy_uncertain} catatan lama berasal dari data historis sebelum pembaruan telemetri.` : ''}</p>` : ''}
 
         <!-- Table -->
-        <table class="w-full text-left text-xs border-collapse border border-slate-900 font-sans mb-8">
+        <table class="w-full text-left text-[11px] border-collapse border border-slate-900 font-sans mb-8">
           <thead>
             <tr class="bg-slate-100 text-slate-900 font-bold border-b border-slate-900 text-center">
-              <th class="border border-slate-900 p-2 w-10">No</th>
-              <th class="border border-slate-900 p-2 text-left">Nama Satuan Pendidikan</th>
-              <th class="border border-slate-900 p-2 w-16">RPP</th>
-              <th class="border border-slate-900 p-2 w-16">Asesmen</th>
-              <th class="border border-slate-900 p-2 w-16">Slide</th>
-              <th class="border border-slate-900 p-2 w-16">Lainnya</th>
-              <th class="border border-slate-900 p-2 w-16 font-extrabold">Total</th>
-              <th class="border border-slate-900 p-2 text-left">Pendidik Paling Aktif</th>
+              <th class="border border-slate-900 p-1.5 w-8">No</th>
+              <th class="border border-slate-900 p-1.5 text-left">Nama Satuan Pendidikan</th>
+              <th class="border border-slate-900 p-1.5 w-11">CP</th>
+              <th class="border border-slate-900 p-1.5 w-11">RPP</th>
+              <th class="border border-slate-900 p-1.5 w-14">Asesmen</th>
+              <th class="border border-slate-900 p-1.5 w-14">Program</th>
+              <th class="border border-slate-900 p-1.5 w-11">Slide</th>
+              <th class="border border-slate-900 p-1.5 w-11">TTS</th>
+              ${includeOtherCol ? '<th class="border border-slate-900 p-1.5 w-12">Lain</th>' : ''}
+              <th class="border border-slate-900 p-1.5 w-12 font-extrabold">Total</th>
+              <th class="border border-slate-900 p-1.5 w-16">Guru Aktif</th>
+              <th class="border border-slate-900 p-1.5 text-left">Pendidik Paling Aktif</th>
             </tr>
           </thead>
           <tbody>
             ${list.map((s, i) => `
               <tr class="border-b border-slate-400">
-                <td class="border border-slate-900 p-2 text-center">${i + 1}</td>
-                <td class="border border-slate-900 p-2 font-semibold">${escapeHtml(s.nama)}</td>
-                <td class="border border-slate-900 p-2 text-center">${s.total_rpp}</td>
-                <td class="border border-slate-900 p-2 text-center">${s.total_asesmen}</td>
-                <td class="border border-slate-900 p-2 text-center">${s.total_slide}</td>
-                <td class="border border-slate-900 p-2 text-center">${s.total_other || 0}</td>
-                <td class="border border-slate-900 p-2 text-center font-bold text-slate-900">${s.total_all}</td>
-                <td class="border border-slate-900 p-2 text-xs">${s.top_teacher?.nama ? `${escapeHtml(s.top_teacher.nama)} (${s.top_teacher.count}x)` : '-'}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${i + 1}</td>
+                <td class="border border-slate-900 p-1.5 font-semibold">${escapeHtml(s.nama)}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.total_cp || 0}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.total_rpp || 0}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.total_asesmen || 0}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.total_program || 0}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.total_slide || 0}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.total_tts || 0}</td>
+                ${includeOtherCol ? `<td class="border border-slate-900 p-1.5 text-center">${s.total_other || 0}</td>` : ''}
+                <td class="border border-slate-900 p-1.5 text-center font-bold text-slate-900">${s.total_all || 0}</td>
+                <td class="border border-slate-900 p-1.5 text-center">${s.active_teachers_count || 0}${typeof s.participation_pct === 'number' ? ` (${s.participation_pct}%)` : ''}</td>
+                <td class="border border-slate-900 p-1.5">${s.top_teacher?.nama ? `${escapeHtml(s.top_teacher.nama)} (${s.top_teacher.count}x)` : '-'}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -760,7 +1040,7 @@ window.printLeaderboardReport = function() {
 
     iframe.onload = triggerPrint;
     doc.open();
-    doc.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Resmi AI KKG</title><link rel="stylesheet" href="/static/style.css"><style>@page{size:A4 portrait;margin:14mm;}body{background:#fff;color:#0f172a;margin:0;padding:0;}</style></head><body>${canvasEl.outerHTML}</body></html>`);
+    doc.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Resmi AI KKG</title><link rel="stylesheet" href="/static/style.css"><style>@page{size:A4 landscape;margin:12mm;}body{background:#fff;color:#0f172a;margin:0;padding:0;}</style></head><body>${canvasEl.outerHTML}</body></html>`);
     doc.close();
     if (doc.readyState === 'complete') {
       setTimeout(triggerPrint, 120);

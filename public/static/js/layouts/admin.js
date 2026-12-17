@@ -37,6 +37,7 @@ export function renderAdminLayout(content, activePage = 'dashboard') {
       ${user.role !== 'operator' ? `<div class="control-mode" role="group" aria-label="Mode panel">
         <button type="button" onclick="setAdminPanelMode('admin')" aria-pressed="${mode === 'admin'}">Admin</button>
         <button type="button" onclick="setAdminPanelMode('operator')" aria-pressed="${mode === 'operator'}">Operator</button>
+        <button type="button" onclick="navigate('pengawas')" aria-pressed="false" title="Buka Ruang Pengawas & Supervisi">Pengawas</button>
       </div>` : '<span class="control-mode-label">Mode operator</span>'}
     </div>
     <nav class="control-context-nav" aria-label="Bagian panel kontrol">

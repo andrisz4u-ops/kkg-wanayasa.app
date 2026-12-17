@@ -7,10 +7,28 @@ export function mountWorkspaceLayout(app, options) {
   app.querySelector('#page-content-wrapper').innerHTML = content;
 }
 
+function getEffectiveRole(user) {
+  return String(user?.role_extended || user?.role_label || user?.role || '').trim().toLowerCase();
+}
+
 function visibleSections(sections) {
-  const canManage = ['super_admin', 'admin', 'operator'].includes(state.user?.role);
-  return sections.filter(section => !section.admin || canManage)
-    .map(section => ({ ...section, items: section.items.filter(item => item.public || (item.auth && state.user) || (item.admin && canManage)) }))
+  const role = getEffectiveRole(state.user);
+  const canManage = ['super_admin', 'admin', 'operator'].includes(role);
+  const canSupervise = ['super_admin', 'admin', 'pengawas', 'ketua_kkg'].includes(role);
+  return sections.filter(section => {
+    if (section.admin && !canManage) return false;
+    if (section.supervision && !canSupervise) return false;
+    return true;
+  })
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item =>
+        item.public
+        || (item.auth && state.user)
+        || (item.admin && canManage)
+        || (item.supervision && canSupervise)
+      )
+    }))
     .filter(section => section.items.length);
 }
 
@@ -74,7 +92,11 @@ export function renderWorkspaceSidebarNavigation(sections, page) {
     ['games', 'Game Edukasi'],
     ['program-sekolah', 'Program'],
   ];
-  if (['super_admin', 'admin', 'operator'].includes(state.user?.role)) {
+  const effectiveRole = getEffectiveRole(state.user);
+  if (['super_admin', 'admin', 'pengawas', 'ketua_kkg'].includes(effectiveRole)) {
+    featured.push(['pengawas', 'Ruang Pengawas']);
+  }
+  if (['super_admin', 'admin', 'operator'].includes(effectiveRole)) {
     featured.push(['admin', 'Panel Kontrol']);
   }
   const items = featured.filter(([destination]) => permitted.has(destination))
@@ -104,12 +126,21 @@ export function renderWorkspaceBottomNav(page) {
 
 export function renderWorkspaceLayout({ content, page, meta, name, topNav, sidebarNav = '', mobileNav, bottomNav, aiSheet, notificationBell }) {
   const user = state.user;
-  const role = ({ admin: 'Administrator', super_admin: 'Super admin', operator: 'Operator' })[user?.role] || 'Pendidik';
-  const canManage = ['admin', 'super_admin', 'operator'].includes(user?.role);
+  const effectiveRole = getEffectiveRole(user);
+  const role = ({
+    admin: 'Administrator',
+    super_admin: 'Super Admin',
+    operator: 'Operator',
+    pengawas: 'Pengawas Pembina',
+    ketua_kkg: 'Ketua KKG',
+    kepala_sekolah: 'Kepala Sekolah',
+  })[effectiveRole] || 'Pendidik';
+  const canManage = ['admin', 'super_admin', 'operator'].includes(effectiveRole);
+  const canSupervise = ['admin', 'super_admin', 'pengawas', 'ketua_kkg'].includes(effectiveRole);
   const logo = escapeHtml(state.settings?.logo_url || '/static/img/logo-kkg.png');
   const sidebarCompact = getWorkspaceSidebarCompact();
   const brand = `<span class="wk-brand-medallion"><img src="${logo}" alt="Logo KKG" onerror="this.onerror=null; this.src='/static/img/logo-kkg.png'"></span><span class="wk-brand-copy"><strong>${escapeHtml(name)}</strong><small>Guru SD dan KKG</small></span>`;
-  const accountActions = `<button type="button" onclick="window.closeUserDropdown(); navigate('profile')"><i class="fas fa-user" aria-hidden="true"></i>Profil saya</button>${canManage ? `<button type="button" onclick="window.closeUserDropdown(); navigate('admin')"><i class="fas fa-sliders" aria-hidden="true"></i>Panel kontrol</button>` : ''}<button type="button" onclick="window.closeUserDropdown(); window.promptPwaInstall(document.getElementById('user-profile-btn'))"><i class="fas fa-mobile-screen-button" aria-hidden="true"></i>Pasang aplikasi</button><button type="button" class="wk-signout" onclick="window.closeUserDropdown(); logout()"><i class="fas fa-arrow-right-from-bracket" aria-hidden="true"></i>Keluar akun</button>`;
+  const accountActions = `<button type="button" onclick="window.closeUserDropdown(); navigate('profile')"><i class="fas fa-user" aria-hidden="true"></i>Profil saya</button>${canSupervise ? `<button type="button" onclick="window.closeUserDropdown(); navigate('pengawas')"><i class="fas fa-user-shield" aria-hidden="true"></i>Ruang Pengawas</button>` : ''}${canManage ? `<button type="button" onclick="window.closeUserDropdown(); navigate('admin')"><i class="fas fa-sliders" aria-hidden="true"></i>Panel kontrol</button>` : ''}<button type="button" onclick="window.closeUserDropdown(); window.promptPwaInstall(document.getElementById('user-profile-btn'))"><i class="fas fa-mobile-screen-button" aria-hidden="true"></i>Pasang aplikasi</button><button type="button" class="wk-signout" onclick="window.closeUserDropdown(); logout()"><i class="fas fa-arrow-right-from-bracket" aria-hidden="true"></i>Keluar akun</button>`;
   return `<div class="workspace-shell wk-monochrome wk-paper-studio wk-organic-studio ${page === 'home' ? 'wk-paper-home' : ''} ${sidebarCompact ? 'wk-sidebar-compact' : ''}">
     <a href="#main-content" class="wk-skip-link" onclick="event.preventDefault(); document.getElementById('main-content')?.focus()">Lewati menu, ke konten utama</a>
     <div class="wk-content">

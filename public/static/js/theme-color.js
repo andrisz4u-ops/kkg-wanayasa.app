@@ -257,11 +257,71 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --tw-shadow-color: ${t.glow} !important;
     }
 
+    /* Control Workspace (Admin Mode) — remap legacy indigo utility classes to active theme */
+    .control-workspace .bg-indigo-600,
+    .control-workspace .bg-indigo-700,
+    .control-workspace .group:hover .group-hover\\:bg-indigo-600 {
+      background-color: ${t.primary} !important;
+      border-color: ${t.primary} !important;
+    }
+    .control-workspace .hover\\:bg-indigo-700:hover,
+    .control-workspace .hover\\:bg-indigo-600:hover {
+      background-color: ${t.dark} !important;
+      border-color: ${t.dark} !important;
+    }
+    .control-workspace .text-indigo-600,
+    .control-workspace .text-indigo-700,
+    .control-workspace .text-indigo-800 {
+      color: ${t.primary} !important;
+    }
+    .control-workspace .bg-indigo-50,
+    .control-workspace .bg-indigo-50\\/60,
+    .control-workspace .bg-indigo-50\\/70,
+    .control-workspace .hover\\:bg-indigo-50\\/70:hover,
+    .control-workspace .from-indigo-50 {
+      background-color: ${t.light} !important;
+      --tw-gradient-from: ${t.light} var(--tw-gradient-from-position) !important;
+    }
+    .control-workspace .bg-indigo-100,
+    .control-workspace .bg-indigo-100\\/70 {
+      background-color: ${t.cardLight} !important;
+    }
+    .control-workspace .border-indigo-100,
+    .control-workspace .border-indigo-200,
+    .control-workspace .border-indigo-200\\/80,
+    .control-workspace .hover\\:border-indigo-200:hover,
+    .control-workspace .hover\\:border-indigo-400:hover {
+      border-color: ${t.cardLight} !important;
+    }
+    .control-workspace .border-indigo-600,
+    .control-workspace .focus\\:border-indigo-500:focus {
+      border-color: ${t.primary} !important;
+    }
+
     /* Persistent Sidebar & Navigation */
+    .workspace-shell.wk-organic-studio {
+      --os-forest: ${t.deepDark} !important;
+      --os-leaf: ${t.primary} !important;
+      --os-mint: ${t.cardLight} !important;
+      --os-nav-ink: #ffffff !important;
+      --os-nav-muted: rgba(255, 255, 255, 0.74) !important;
+    }
     .workspace-shell.wk-organic-studio .wk-persistent-sidebar,
     .workspace-shell.wk-organic-studio .wk-drawer {
       background: linear-gradient(158deg, ${t.accent} 0%, ${t.dark} 52%, ${t.deepDark} 100%) !important;
       border-color: ${t.primary}33 !important;
+    }
+    .wk-organic-studio .wk-persistent-link > i {
+      background: rgba(255, 255, 255, 0.12) !important;
+      color: ${t.cardLight} !important;
+    }
+    .wk-organic-studio [data-feature="home"],
+    .wk-organic-studio [data-feature="pengawas"],
+    .wk-organic-studio [data-feature="admin"] {
+      --nav-accent: ${t.cardLight} !important;
+      --nav-soft: rgba(255, 255, 255, 0.14) !important;
+      --nav-active: ${t.cardLight} !important;
+      --nav-active-ink: ${t.deepDark} !important;
     }
     .feature-workspace[data-studio-kind="generator"] .fs-heading,
     .feature-workspace[data-studio-kind="control"] .fs-heading,
@@ -269,14 +329,57 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       background: linear-gradient(118deg, ${t.accent}, ${t.dark}) !important;
       border-color: ${t.primary} !important;
       color: #ffffff !important;
+      box-shadow: 0 14px 28px ${t.glow} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome::before {
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 0 0 46px rgba(255, 255, 255, 0.04), 0 0 0 92px rgba(255, 255, 255, 0.025) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-kicker,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome h1 span,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda h2 > i,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda .wk-text-link {
+      color: ${t.cardLight} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome-description,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome-context,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-today,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-today strong,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda .wk-empty > span,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda .wk-agenda-list p {
+      color: rgba(255, 255, 255, 0.85) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-primary {
+      background: ${t.cardLight} !important;
+      color: ${t.deepDark} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-primary:hover {
+      background: #ffffff !important;
+      color: ${t.deepDark} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-secondary {
+      color: #ffffff !important;
+      background: rgba(255, 255, 255, 0.1) !important;
+      border-color: rgba(255, 255, 255, 0.34) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-secondary:hover {
+      background: rgba(255, 255, 255, 0.18) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda {
+      background: rgba(255, 255, 255, 0.1) !important;
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      color: #ffffff !important;
     }
     .wk-organic-studio .wk-persistent-link.wk-persistent-active,
-    .wk-organic-studio .wk-drawer .wk-nav-item.wk-nav-active {
-      color: ${t.dark} !important;
+    .wk-organic-studio .wk-persistent-link[data-feature].wk-persistent-active,
+    .wk-organic-studio .wk-drawer .wk-nav-item.wk-nav-active,
+    .wk-organic-studio .wk-drawer .wk-nav-item[data-feature].wk-nav-active {
+      color: ${t.deepDark} !important;
       background: ${t.cardLight} !important;
       border-color: ${t.cardLight} !important;
     }
-    .wk-organic-studio :is(.wk-persistent-active, .wk-nav-active) > i {
+    .wk-organic-studio :is(.wk-persistent-active, .wk-nav-active) > i,
+    .wk-organic-studio :is(.wk-persistent-active, .wk-nav-active)[data-feature] > i {
       color: ${t.primary} !important;
       background: #ffffff !important;
     }
@@ -375,14 +478,22 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
     .wk-paper-studio.wk-paper-home .wk-studio-launch-primary:hover {
       background: linear-gradient(130deg, ${t.dark}, ${t.deepDark}) !important;
+      box-shadow: 0 10px 22px ${t.glow} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-dashboard .wk-studio-launch-primary .wk-studio-launch-icon {
+      background: rgba(255, 255, 255, 0.18) !important;
+      color: #ffffff !important;
     }
     .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}33 !important;
       color: ${t.deepDark} !important;
     }
+    .wk-paper-studio.wk-paper-home .wk-dashboard .wk-studio-launch-cp .wk-studio-launch-icon,
     .wk-paper-studio.wk-paper-home .wk-studio-launch-cp .wk-studio-launch-icon {
+      background: #ffffff !important;
       color: ${t.primary} !important;
+      border: 1px solid ${t.primary}28 !important;
     }
     .wk-paper-studio.wk-paper-home .wk-studio-launch-cp small {
       color: ${t.accent}dd !important;
@@ -390,6 +501,9 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool-icon,
     .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool:hover {
       color: ${t.primary} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard button:focus-visible {
+      outline-color: ${t.primary} !important;
     }
     .wk-paper-studio .wk-paper-dashboard .wk-open-document,
     .wk-open-document {
@@ -414,19 +528,35 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       border-color: ${t.primary}44 !important;
       color: #ffffff !important;
     }
+    #panel-dashboard > :first-child h2,
+    .ui-admin-actions h2 {
+      color: #ffffff !important;
+    }
     #panel-dashboard > :first-child p,
     .ui-admin-actions p {
       color: ${t.cardLight} !important;
     }
     #panel-dashboard > :first-child #dashboard-mode-label {
-      background: rgba(255, 255, 255, 0.12) !important;
-      border-color: rgba(255, 255, 255, 0.25) !important;
+      background: rgba(255, 255, 255, 0.14) !important;
+      border-color: rgba(255, 255, 255, 0.28) !important;
       color: #ffffff !important;
+    }
+    #panel-dashboard > :first-child .flex-wrap > button:first-child {
+      background: ${t.cardLight} !important;
+      border-color: transparent !important;
+      color: ${t.deepDark} !important;
+    }
+    #panel-dashboard > :first-child .flex-wrap > button:first-child:hover {
+      background: #ffffff !important;
+      color: ${t.deepDark} !important;
     }
     #panel-dashboard > :first-child .flex-wrap > button:not(:first-child) {
       background: rgba(255, 255, 255, 0.12) !important;
       border-color: rgba(255, 255, 255, 0.25) !important;
       color: #ffffff !important;
+    }
+    #panel-dashboard > :first-child .flex-wrap > button:not(:first-child) i {
+      color: ${t.cardLight} !important;
     }
     #panel-dashboard > :first-child .flex-wrap > button:not(:first-child):hover {
       background: rgba(255, 255, 255, 0.22) !important;

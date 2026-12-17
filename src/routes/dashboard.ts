@@ -508,7 +508,8 @@ dashboard.get('/trends', async (c) => {
             absensiTrend,
             suratTrend,
             materiTrend,
-            forumTrend
+            forumTrend,
+            aiTrend
         ] = await Promise.all([
             // User registrations
             db.prepare(`
@@ -563,6 +564,16 @@ dashboard.get('/trends', async (c) => {
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
+
+            // AI generations (deduplicating multi-chapter program sections)
+            db.prepare(`
+                SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
+                FROM ai_generation_logs
+                WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
+                  AND NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')
+                GROUP BY period
+                ORDER BY period ASC
+            `).all().catch(() => ({ results: [] })),
         ]);
 
         const formatTrend = (results: any) => {
@@ -580,6 +591,7 @@ dashboard.get('/trends', async (c) => {
             surat: formatTrend(suratTrend),
             materi: formatTrend(materiTrend),
             forum: formatTrend(forumTrend),
+            ai: formatTrend(aiTrend),
         };
 
         logger.info('Dashboard trends fetched', { userId: user.id, period });

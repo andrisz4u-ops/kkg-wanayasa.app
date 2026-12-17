@@ -11105,6 +11105,11 @@ h1,
   margin-bottom: auto;
 }
 
+.my-12 {
+  margin-top: 3rem;
+  margin-bottom: 3rem;
+}
+
 .-mt-14 {
   margin-top: -3.5rem;
 }
@@ -11518,6 +11523,10 @@ h1,
   height: 1px;
 }
 
+.h-\[340px\] {
+  height: 340px;
+}
+
 .max-h-14 {
   max-height: 3.5rem;
 }
@@ -11710,6 +11719,10 @@ h1,
   min-height: 100vh;
 }
 
+.min-h-\[170px\] {
+  min-height: 170px;
+}
+
 .w-0 {
   width: 0px;
 }
@@ -11804,10 +11817,6 @@ h1,
 
 .w-4 {
   width: 1rem;
-}
-
-.w-4\/6 {
-  width: 66.666667%;
 }
 
 .w-40 {
@@ -12038,6 +12047,14 @@ h1,
 .min-w-fit {
   min-width: -moz-fit-content;
   min-width: fit-content;
+}
+
+.min-w-\[155px\] {
+  min-width: 155px;
+}
+
+.min-w-\[150px\] {
+  min-width: 150px;
 }
 
 .max-w-2xl {
@@ -12585,6 +12602,15 @@ h1,
   row-gap: 1rem;
 }
 
+.gap-y-0\.5 {
+  row-gap: 0.125rem;
+}
+
+.gap-x-4 {
+  -moz-column-gap: 1rem;
+       column-gap: 1rem;
+}
+
 .-space-x-1 > :not([hidden]) ~ :not([hidden]) {
   --tw-space-x-reverse: 0;
   margin-right: calc(-0.25rem * var(--tw-space-x-reverse));
@@ -12880,16 +12906,16 @@ h1,
   border-width: 1px;
 }
 
+.border-0 {
+  border-width: 0px;
+}
+
 .border-2 {
   border-width: 2px;
 }
 
 .border-4 {
   border-width: 4px;
-}
-
-.border-0 {
-  border-width: 0px;
 }
 
 .border-b {
@@ -13819,6 +13845,20 @@ h1,
   border-color: rgb(253 224 71 / 0.6);
 }
 
+.border-teal-200\/70 {
+  border-color: rgb(153 246 228 / 0.7);
+}
+
+.border-orange-200 {
+  --tw-border-opacity: 1;
+  border-color: rgb(254 215 170 / var(--tw-border-opacity, 1));
+}
+
+.border-orange-300 {
+  --tw-border-opacity: 1;
+  border-color: rgb(253 186 116 / var(--tw-border-opacity, 1));
+}
+
 .border-b-teal-500 {
   --tw-border-opacity: 1;
   border-bottom-color: rgb(38 148 148 / var(--tw-border-opacity, 1));
@@ -13908,6 +13948,10 @@ h1,
 
 .bg-\[var\(--color-border-subtle\)\] {
   background-color: var(--color-border-subtle);
+}
+
+.bg-\[var\(--color-primary\)\] {
+  background-color: var(--color-primary);
 }
 
 .bg-amber-100 {
@@ -14946,8 +14990,20 @@ h1,
   background-color: rgb(234 179 8 / var(--tw-bg-opacity, 1));
 }
 
-.bg-\[var\(--color-primary\)\] {
-  background-color: var(--color-primary);
+.bg-purple-50\/70 {
+  background-color: rgb(250 245 255 / 0.7);
+}
+
+.bg-amber-50\/25 {
+  background-color: rgb(255 251 235 / 0.25);
+}
+
+.bg-amber-50\/75 {
+  background-color: rgb(255 251 235 / 0.75);
+}
+
+.bg-slate-100\/60 {
+  background-color: rgb(241 245 249 / 0.6);
 }
 
 .bg-\[radial-gradient\(circle_at_1px_1px\2c rgba\(255\2c 255\2c 255\2c 0\.2\)_1px\2c transparent_0\)\] {
@@ -15722,6 +15778,10 @@ h1,
   padding: 4568;
 }
 
+.p-10 {
+  padding: 2.5rem;
+}
+
 .px-0\.5 {
   padding-left: 0.125rem;
   padding-right: 0.125rem;
@@ -15966,6 +16026,10 @@ h1,
   padding-right: 2.5rem;
 }
 
+.pr-11 {
+  padding-right: 2.75rem;
+}
+
 .pr-12 {
   padding-right: 3rem;
 }
@@ -16034,8 +16098,8 @@ h1,
   padding-top: 2rem;
 }
 
-.pr-11 {
-  padding-right: 2.75rem;
+.pb-12 {
+  padding-bottom: 3rem;
 }
 
 .text-left {
@@ -16651,6 +16715,10 @@ h1,
   color: rgb(30 27 75 / var(--tw-text-opacity, 1));
 }
 
+.text-inherit {
+  color: inherit;
+}
+
 .text-lime-800 {
   --tw-text-opacity: 1;
   color: rgb(63 98 18 / var(--tw-text-opacity, 1));
@@ -17097,10 +17165,6 @@ h1,
   color: rgb(66 32 6 / var(--tw-text-opacity, 1));
 }
 
-.text-inherit {
-  color: inherit;
-}
-
 .underline {
   text-decoration-line: underline;
 }
@@ -17456,11 +17520,6 @@ h1,
 
 .shadow-teal-600\/20 {
   --tw-shadow-color: rgb(26 116 116 / 0.2);
-  --tw-shadow: var(--tw-shadow-colored);
-}
-
-.shadow-terracotta-500\/20 {
-  --tw-shadow-color: rgb(38 148 148 / 0.2);
   --tw-shadow: var(--tw-shadow-colored);
 }
 
@@ -19701,6 +19760,47 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   color: rgb(255 255 255 / var(--tw-text-opacity, 1));
 }
 
+.file\:mr-3::file-selector-button {
+  margin-right: 0.75rem;
+}
+
+.file\:rounded-xl::file-selector-button {
+  border-radius: 0.75rem;
+}
+
+.file\:border-0::file-selector-button {
+  border-width: 0px;
+}
+
+.file\:bg-slate-100::file-selector-button {
+  --tw-bg-opacity: 1;
+  background-color: rgb(241 245 249 / var(--tw-bg-opacity, 1));
+}
+
+.file\:px-4::file-selector-button {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.file\:py-2\.5::file-selector-button {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+.file\:text-xs::file-selector-button {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.file\:font-semibold::file-selector-button {
+  font-weight: 600;
+}
+
+.file\:text-slate-800::file-selector-button {
+  --tw-text-opacity: 1;
+  color: rgb(30 41 59 / var(--tw-text-opacity, 1));
+}
+
 .placeholder\:text-slate-400::-moz-placeholder {
   --tw-text-opacity: 1;
   color: rgb(148 163 184 / var(--tw-text-opacity, 1));
@@ -19756,13 +19856,8 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
 
-.hover\:border-\[\#111111\]:hover {
-  --tw-border-opacity: 1;
-  border-color: rgb(17 17 17 / var(--tw-border-opacity, 1));
-}
-
-.hover\:border-\[var\(--color-border-subtle\)\]:hover {
-  border-color: var(--color-border-subtle);
+.hover\:border-\[var\(--color-primary\)\]:hover {
+  border-color: var(--color-primary);
 }
 
 .hover\:border-blue-300:hover {
@@ -19909,10 +20004,6 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   border-color: rgb(196 181 253 / var(--tw-border-opacity, 1));
 }
 
-.hover\:border-\[var\(--color-primary\)\]:hover {
-  border-color: var(--color-primary);
-}
-
 .hover\:bg-\[\#10b981\]:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(16 185 129 / var(--tw-bg-opacity, 1));
@@ -19925,6 +20016,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 
 .hover\:bg-\[var\(--color-bg-tertiary\)\]:hover {
   background-color: var(--color-bg-tertiary);
+}
+
+.hover\:bg-\[var\(--color-primary-dark\)\]:hover {
+  background-color: var(--color-primary-dark);
 }
 
 .hover\:bg-amber-100:hover {
@@ -20450,10 +20545,6 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   background-color: rgb(202 138 4 / var(--tw-bg-opacity, 1));
 }
 
-.hover\:bg-\[var\(--color-primary-dark\)\]:hover {
-  background-color: var(--color-primary-dark);
-}
-
 .hover\:from-amber-300:hover {
   --tw-gradient-from: #fcd34d var(--tw-gradient-from-position);
   --tw-gradient-to: rgb(252 211 77 / 0) var(--tw-gradient-to-position);
@@ -20625,6 +20716,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   color: rgb(17 17 17 / var(--tw-text-opacity, 1));
 }
 
+.hover\:text-\[var\(--color-primary\)\]:hover {
+  color: var(--color-primary);
+}
+
 .hover\:text-\[var\(--color-text-primary\)\]:hover {
   color: var(--color-text-primary);
 }
@@ -20793,10 +20888,6 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   color: rgb(113 63 18 / var(--tw-text-opacity, 1));
 }
 
-.hover\:text-\[var\(--color-primary\)\]:hover {
-  color: var(--color-primary);
-}
-
 .hover\:underline:hover {
   text-decoration-line: underline;
 }
@@ -20811,6 +20902,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 
 .hover\:opacity-95:hover {
   opacity: 0.95;
+}
+
+.hover\:opacity-90:hover {
+  opacity: 0.9;
 }
 
 .hover\:shadow-2xl:hover {
@@ -20900,9 +20995,18 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   --tw-shadow: var(--tw-shadow-colored);
 }
 
+.hover\:file\:bg-slate-200::file-selector-button:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(226 232 240 / var(--tw-bg-opacity, 1));
+}
+
 .focus\:border-\[\#111111\]:focus {
   --tw-border-opacity: 1;
   border-color: rgb(17 17 17 / var(--tw-border-opacity, 1));
+}
+
+.focus\:border-\[var\(--color-primary\)\]:focus {
+  border-color: var(--color-primary);
 }
 
 .focus\:border-amber-600:focus {
@@ -20947,10 +21051,6 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 .focus\:border-violet-500:focus {
   --tw-border-opacity: 1;
   border-color: rgb(139 92 246 / var(--tw-border-opacity, 1));
-}
-
-.focus\:border-\[var\(--color-primary\)\]:focus {
-  border-color: var(--color-primary);
 }
 
 .focus\:bg-amber-50\/70:focus {
@@ -21006,6 +21106,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 .focus\:ring-\[\#111111\]:focus {
   --tw-ring-opacity: 1;
   --tw-ring-color: rgb(17 17 17 / var(--tw-ring-opacity, 1));
+}
+
+.focus\:ring-\[var\(--color-primary\)\]:focus {
+  --tw-ring-color: var(--color-primary);
 }
 
 .focus\:ring-amber-500:focus {
@@ -21096,10 +21200,6 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 
 .focus\:ring-violet-500\/20:focus {
   --tw-ring-color: rgb(139 92 246 / 0.2);
-}
-
-.focus\:ring-\[var\(--color-primary\)\]:focus {
-  --tw-ring-color: var(--color-primary);
 }
 
 .focus-visible\:outline:focus-visible {
@@ -21195,13 +21295,13 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   color: rgb(17 17 17 / var(--tw-text-opacity, 1));
 }
 
+.group\/input:focus-within .group-focus-within\/input\:text-\[var\(--color-primary\)\] {
+  color: var(--color-primary);
+}
+
 .group:focus-within .group-focus-within\:text-primary-500 {
   --tw-text-opacity: 1;
   color: rgb(38 148 148 / var(--tw-text-opacity, 1));
-}
-
-.group\/input:focus-within .group-focus-within\/input\:text-\[var\(--color-primary\)\] {
-  color: var(--color-primary);
 }
 
 .group:hover .group-hover\:visible {
@@ -21220,6 +21320,11 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
   display: none;
 }
 
+.group:hover .group-hover\:-translate-x-1 {
+  --tw-translate-x: -0.25rem;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
 .group:hover .group-hover\:-translate-x-2 {
   --tw-translate-x: -0.5rem;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
@@ -21227,11 +21332,6 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 
 .group:hover .group-hover\:translate-x-1 {
   --tw-translate-x: 0.25rem;
-  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
-}
-
-.group:hover .group-hover\:-translate-x-1 {
-  --tw-translate-x: -0.25rem;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
 
@@ -21323,6 +21423,11 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 .group:hover .group-hover\:text-white {
   --tw-text-opacity: 1;
   color: rgb(255 255 255 / var(--tw-text-opacity, 1));
+}
+
+.group:hover .group-hover\:text-slate-700 {
+  --tw-text-opacity: 1;
+  color: rgb(51 65 85 / var(--tw-text-opacity, 1));
 }
 
 .group:hover .group-hover\:underline {
@@ -22896,6 +23001,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
     width: 100%;
   }
 
+  .sm\:w-64 {
+    width: 16rem;
+  }
+
   .sm\:max-w-2xl {
     max-width: 42rem;
   }
@@ -22926,6 +23035,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 
   .sm\:grid-cols-5 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .sm\:grid-cols-7 {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   .sm\:flex-row {

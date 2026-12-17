@@ -20,6 +20,7 @@ import { requireAIAdmission } from '../lib/ai-admission';
 import { validateOutboundAiUrl, isSafeLogoOrKopUrl, fetchNoRedirect } from '../lib/url-safety';
 import { validateUpload } from '../lib/file-ownership';
 import { cpData, cpElementsData, seedDefaultCPToDatabase, CP_DUPLICATE_ALIAS_KEYS } from '../lib/cp-data';
+import { querySchoolAiAnalytics } from '../lib/school-analytics';
 
 import type { DashboardStats } from '../types';
 import type { AppBindings, AppVariables } from '../types/env';
@@ -185,188 +186,15 @@ admin.get('/dashboard', async (c) => {
   }
 });
 
-function formatSqliteUtc(ms: number): string {
-  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
-}
-
-function getWibMonthUtcBounds(monthStr: string): [string, string] | null {
-  const m = /^(\d{4})-(\d{2})$/.exec(monthStr);
-  if (!m) return null;
-  const year = Number(m[1]);
-  const monthIdx = Number(m[2]) - 1;
-  if (monthIdx < 0 || monthIdx > 11) return null;
-  const wibOffsetMs = 7 * 3600 * 1000;
-  const startUtc = Date.UTC(year, monthIdx, 1, 0, 0, 0) - wibOffsetMs;
-  const endUtc = Date.UTC(year, monthIdx + 1, 1, 0, 0, 0) - wibOffsetMs;
-  return [formatSqliteUtc(startUtc), formatSqliteUtc(endUtc)];
-}
-
-// GET /api/admin/analytics/schools — Leaderboard & monthly analytics per school (SARGable WIB range + parallel D1 queries)
+// GET /api/admin/analytics/schools — Leaderboard & monthly analytics per school (shared 6-module engine)
 admin.get('/analytics/schools', async (c) => {
   try {
-    const currentMonthStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().substring(0, 7);
-    const requestedMonth = c.req.query('month') || currentMonthStr;
-    const monthBounds = requestedMonth === 'all' ? null : getWibMonthUtcBounds(requestedMonth);
-    if (requestedMonth !== 'all' && !monthBounds) {
+    const requestedMonth = c.req.query('month');
+    const result = await querySchoolAiAnalytics(c.env.DB, requestedMonth);
+    if (result.invalidMonth) {
       return Errors.validation(c, 'Format bulan tidak valid (gunakan YYYY-MM atau all)');
     }
-
-    const sectionDedupePredicate = `NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')`;
-    const rangePredicate = monthBounds ? 'created_at >= ? AND created_at < ? AND ' : '';
-    const rangeBind = monthBounds ? [monthBounds[0], monthBounds[1]] : [];
-
-    const buildStatsSql = (withQuality: boolean) => `
-      SELECT
-        TRIM(sekolah) as sekolah,
-        COUNT(*) as total_all,
-        SUM(CASE WHEN feature_type = 'RPP' THEN 1 ELSE 0 END) as total_rpp,
-        SUM(CASE WHEN feature_type = 'ASESMEN' THEN 1 ELSE 0 END) as total_asesmen,
-        SUM(CASE WHEN feature_type = 'SLIDE' THEN 1 ELSE 0 END) as total_slide,
-        SUM(CASE WHEN feature_type NOT IN ('RPP', 'ASESMEN', 'SLIDE') THEN 1 ELSE 0 END) as total_other,
-        ${withQuality ? "SUM(CASE WHEN classification_quality = 'legacy_uncertain' THEN 1 ELSE 0 END)" : '0'} as total_legacy_uncertain
-      FROM ai_generation_logs
-      WHERE ${rangePredicate}${sectionDedupePredicate}
-      GROUP BY LOWER(TRIM(sekolah))
-    `;
-
-    const topTeacherSql = `
-      SELECT
-        TRIM(sekolah) as sekolah,
-        MAX(user_nama) as user_nama,
-        COUNT(*) as gen_count
-      FROM ai_generation_logs
-      WHERE ${rangePredicate}${sectionDedupePredicate}
-      GROUP BY LOWER(TRIM(sekolah)), COALESCE(CAST(user_id AS TEXT), LOWER(TRIM(user_nama)))
-      ORDER BY LOWER(TRIM(sekolah)), gen_count DESC
-    `;
-
-    const runStats = async () => {
-      try {
-        const stmt = c.env.DB.prepare(buildStatsSql(true));
-        return rangeBind.length ? await stmt.bind(...rangeBind).all() : await stmt.all();
-      } catch (err: any) {
-        if (String(err?.message || err).includes('classification_quality')) {
-          const stmt = c.env.DB.prepare(buildStatsSql(false));
-          return rangeBind.length ? await stmt.bind(...rangeBind).all() : await stmt.all();
-        }
-        throw err;
-      }
-    };
-
-    const [schoolsRes, monthsRes, statsRes, teachersRes] = await Promise.all([
-      c.env.DB.prepare('SELECT id, nama, npsn, tipe, is_sekretariat, is_sekolah_penggerak FROM sekolah ORDER BY nama ASC').all(),
-      c.env.DB.prepare("SELECT DISTINCT strftime('%Y-%m', created_at, '+7 hours') as month FROM ai_generation_logs ORDER BY month DESC").all(),
-      runStats(),
-      (rangeBind.length ? c.env.DB.prepare(topTeacherSql).bind(...rangeBind).all() : c.env.DB.prepare(topTeacherSql).all()),
-    ]);
-
-    const allSchools = schoolsRes.results || [];
-    const availableMonths: string[] = (monthsRes.results || []).map((r: any) => r.month).filter(Boolean);
-    if (!availableMonths.includes(currentMonthStr)) {
-      availableMonths.unshift(currentMonthStr);
-    }
-
-    const normKey = (name: any) => String(name || '').trim().toLowerCase();
-
-    const statsMap = new Map<string, any>();
-    (statsRes.results || []).forEach((row: any) => {
-      const k = normKey(row.sekolah);
-      if (k) statsMap.set(k, row);
-    });
-
-    const topTeacherMap = new Map<string, { nama: string; count: number }>();
-    (teachersRes.results || []).forEach((row: any) => {
-      const k = normKey(row.sekolah);
-      if (k && !topTeacherMap.has(k)) {
-        topTeacherMap.set(k, { nama: row.user_nama, count: Number(row.gen_count) || 0 });
-      }
-    });
-
-    const matchedKeys = new Set<string>();
-    const schoolLeaderboard = allSchools.map((sch: any) => {
-      const k = normKey(sch.nama);
-      matchedKeys.add(k);
-      const stats = statsMap.get(k) || {
-        total_all: 0, total_rpp: 0, total_asesmen: 0, total_slide: 0, total_other: 0, total_legacy_uncertain: 0
-      };
-      const topTeacher = topTeacherMap.get(k) || null;
-
-      return {
-        id: sch.id,
-        nama: sch.nama,
-        npsn: sch.npsn,
-        tipe: sch.tipe,
-        is_sekretariat: sch.is_sekretariat === 1,
-        is_sekolah_penggerak: sch.is_sekolah_penggerak === 1,
-        total_all: Number(stats.total_all) || 0,
-        total_rpp: Number(stats.total_rpp) || 0,
-        total_asesmen: Number(stats.total_asesmen) || 0,
-        total_slide: Number(stats.total_slide) || 0,
-        total_other: Number(stats.total_other) || 0,
-        total_legacy_uncertain: Number(stats.total_legacy_uncertain) || 0,
-        top_teacher: topTeacher,
-      };
-    });
-
-    (statsRes.results || []).forEach((row: any) => {
-      const k = normKey(row.sekolah);
-      if (k && !matchedKeys.has(k)) {
-        matchedKeys.add(k);
-        const topTeacher = topTeacherMap.get(k) || null;
-        schoolLeaderboard.push({
-          id: 0,
-          nama: row.sekolah,
-          npsn: '-',
-          tipe: 'negeri',
-          is_sekretariat: false,
-          is_sekolah_penggerak: false,
-          total_all: Number(row.total_all) || 0,
-          total_rpp: Number(row.total_rpp) || 0,
-          total_asesmen: Number(row.total_asesmen) || 0,
-          total_slide: Number(row.total_slide) || 0,
-          total_other: Number(row.total_other) || 0,
-          total_legacy_uncertain: Number(row.total_legacy_uncertain) || 0,
-          top_teacher: topTeacher,
-        });
-      }
-    });
-
-    // Sort by total_all DESC, then name ASC
-    schoolLeaderboard.sort((a, b) => {
-      if (b.total_all !== a.total_all) return b.total_all - a.total_all;
-      return a.nama.localeCompare(b.nama);
-    });
-
-    // Assign ranks
-    schoolLeaderboard.forEach((s, idx) => {
-      (s as any).rank = idx + 1;
-    });
-
-    // 6. Calculate Gugus-wide totals
-    const totalGenerations = schoolLeaderboard.reduce((sum, s) => sum + s.total_all, 0);
-    const totalRpp = schoolLeaderboard.reduce((sum, s) => sum + s.total_rpp, 0);
-    const totalAsesmen = schoolLeaderboard.reduce((sum, s) => sum + s.total_asesmen, 0);
-    const totalSlide = schoolLeaderboard.reduce((sum, s) => sum + s.total_slide, 0);
-    const totalOther = schoolLeaderboard.reduce((sum, s) => sum + s.total_other, 0);
-    const totalLegacyUncertain = schoolLeaderboard.reduce((sum, s) => sum + s.total_legacy_uncertain, 0);
-    const activeSchoolsCount = schoolLeaderboard.filter(s => s.total_all > 0).length;
-
-    return successResponse(c, {
-      selected_month: requestedMonth,
-      available_months: availableMonths,
-      summary: {
-        total_generations: totalGenerations,
-        total_rpp: totalRpp,
-        total_asesmen: totalAsesmen,
-        total_slide: totalSlide,
-        total_other: totalOther,
-        total_legacy_uncertain: totalLegacyUncertain,
-        active_schools_count: activeSchoolsCount,
-        total_schools_count: schoolLeaderboard.length,
-        top_school: schoolLeaderboard[0] || null
-      },
-      leaderboard: schoolLeaderboard
-    });
+    return successResponse(c, result.data);
   } catch (e: any) {
     console.error('Get school analytics error:', e);
     return Errors.internal(c);

@@ -197,6 +197,66 @@ describe('P1 D1 Analytics & CP Batching Integrity', () => {
     expect(sdn1Rows[0].total_asesmen).toBe(1);
   });
 
+  it('breaks out all 6 real AI modules (CP, RPP, Asesmen, Program, Slide, TTS), teacher participation, and drill-down teachers on /analytics/schools', async () => {
+    db.sqlite.exec(`
+      INSERT INTO sekolah(id, nama, npsn, tipe) VALUES (810, 'SDN Taringgul Uji', '20217469', 'negeri');
+      INSERT INTO users(id, nama, email, password_hash, role, role_label, sekolah, is_approved, is_active) VALUES
+        (811, 'Ibu Husni', 'husni@test.id', 'hash', 'user', 'user', 'SDN Taringgul Uji', 1, 1),
+        (812, 'Pak Budi', 'budi@test.id', 'hash', 'user', 'user', 'SDN Taringgul Uji', 1, 1),
+        (813, 'Ibu Sari', 'sari@test.id', 'hash', 'user', 'user', 'SDN Taringgul Uji', 1, 1),
+        (814, 'Pak Dedi', 'dedi@test.id', 'hash', 'user', 'user', 'SDN Taringgul Uji', 1, 1);
+      INSERT INTO ai_generation_logs(user_id, user_nama, sekolah, feature_type, mata_pelajaran, created_at) VALUES
+        (811, 'Ibu Husni', 'SDN Taringgul Uji', 'ANALISIS_CP', 'Matematika', datetime('now')),
+        (811, 'Ibu Husni', 'SDN Taringgul Uji', 'ANALISIS_CP', 'IPAS', datetime('now')),
+        (811, 'Ibu Husni', 'SDN Taringgul Uji', 'PROGRAM_SEKOLAH', 'literasi', datetime('now')),
+        (811, 'Ibu Husni', 'SDN Taringgul Uji', 'PROGRAM_SEKOLAH_SECTION', '7kaih_bab1', datetime('now')),
+        (811, 'Ibu Husni', 'SDN Taringgul Uji', 'PROGRAM_SEKOLAH_SECTION', '7kaih_bab2', datetime('now')),
+        (811, 'Ibu Husni', 'SDN Taringgul Uji', 'TTS', 'IPA', datetime('now')),
+        (812, 'Pak Budi', 'SDN Taringgul Uji', 'RPP', 'Bahasa Indonesia', datetime('now')),
+        (812, 'Pak Budi', 'SDN Taringgul Uji', 'ASESMEN', 'Matematika', datetime('now')),
+        (812, 'Pak Budi', 'SDN Taringgul Uji', 'SLIDE', 'IPAS', datetime('now'));
+    `);
+
+    const res = await req('/api/admin/analytics/schools?month=all');
+    expect(res.status).toBe(200);
+    const payload: any = (await res.json()).data;
+    const row = payload.leaderboard.find((s: any) => s.nama === 'SDN Taringgul Uji');
+    expect(row).toBeDefined();
+    // 7kaih_bab2 is deduplicated -> total 8 processes, 0 in total_other
+    expect(row.total_all).toBe(8);
+    expect(row.total_cp).toBe(2);
+    expect(row.total_rpp).toBe(1);
+    expect(row.total_asesmen).toBe(1);
+    expect(row.total_program).toBe(2);
+    expect(row.total_slide).toBe(1);
+    expect(row.total_tts).toBe(1);
+    expect(row.total_other).toBe(0);
+    expect(row.active_teachers_count).toBe(2);
+    expect(row.registered_teachers_count).toBe(4);
+    expect(row.participation_pct).toBe(50);
+    expect(row.top_teacher).toEqual({ nama: 'Ibu Husni', count: 5 });
+    expect(row.teachers).toHaveLength(2);
+    expect(row.teachers[0]).toMatchObject({
+      nama: 'Ibu Husni',
+      total_all: 5,
+      total_cp: 2,
+      total_program: 2,
+      total_tts: 1,
+    });
+    expect(row.teachers[1]).toMatchObject({
+      nama: 'Pak Budi',
+      total_all: 3,
+      total_rpp: 1,
+      total_asesmen: 1,
+      total_slide: 1,
+    });
+    expect(payload.summary.total_cp).toBeGreaterThanOrEqual(2);
+    expect(payload.summary.total_program).toBeGreaterThanOrEqual(2);
+    expect(payload.summary.total_tts).toBeGreaterThanOrEqual(1);
+    expect(payload.summary.total_other).toBe(0);
+    expect(payload.summary.active_teachers_count).toBeGreaterThanOrEqual(2);
+  });
+
   it('returns 409 on duplicate POST /admin/cp, batches canonical reset_all, and returns 404 for unknown custom subject reset', async () => {
     const first = await req('/api/admin/cp', {
       method: 'POST',

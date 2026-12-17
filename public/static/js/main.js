@@ -264,6 +264,7 @@ const pages = {
   guru: async () => (await loadPageModule('guru')).renderGuru(),
   forum: async () => (await loadPageModule('forum')).renderForum(),
   pengumuman: async () => (await loadPageModule('pengumuman')).renderPengumuman(),
+  pengawas: async () => (await loadPageModule('pengawas')).renderPengawas(),
   admin: async () => (await loadPageModule('admin')).renderAdmin(),
   kalender: async () => (await loadPageModule('kalender')).renderKalender(),
   'reset-password': async () => (await loadPageModule('reset-password')).renderResetPassword(),
@@ -289,8 +290,9 @@ const customLayoutPages = ['privacy-policy', 'privacy', 'terms', 'terms-of-servi
 const publicPages = ['home', 'login', 'reset-password', 'verifikasi', 'pengesahan-sertifikat', 'privacy-policy', 'privacy', 'terms', 'terms-of-service'];
 
 // Protected pages (require authentication)
-const protectedPages = ['surat', 'proker', 'absensi', 'profile', 'notifications', 'sertifikat'];
+const protectedPages = ['surat', 'proker', 'absensi', 'profile', 'notifications', 'sertifikat', 'pengawas'];
 const adminPages = ['admin'];
+const pengawasPages = ['pengawas'];
 
 // Accordion state tracking for sidebar categories — persisted to localStorage
 (function() {
@@ -387,6 +389,16 @@ const navSections = [
       { page: 'sertifikat', label: 'Sertifikat KKG', icon: 'fa-certificate', auth: true },
       { page: 'forum', label: 'Forum Diskusi', icon: 'fa-comments', public: true },
       { page: 'guru', label: 'Direktori Guru', icon: 'fa-users', public: true },
+    ]
+  },
+  {
+    id: 'supervisi',
+    title: 'Supervisi',
+    icon: 'fa-user-shield',
+    supervision: true,
+    defaultOpen: true,
+    items: [
+      { page: 'pengawas', label: 'Ruang Pengawas', icon: 'fa-user-shield', supervision: true },
     ]
   },
   {
@@ -577,9 +589,16 @@ async function render() {
     }
 
     // Check admin panel role for admin pages
-    if (adminPages.includes(page) && !['super_admin', 'admin', 'operator'].includes(state.user?.role || '')) {
+    const effectiveRole = String(state.user?.role_extended || state.user?.role_label || state.user?.role || '').toLowerCase();
+    if (adminPages.includes(page) && !['super_admin', 'admin', 'operator'].includes(effectiveRole)) {
       showToast('Halaman ini hanya untuk admin atau operator', 'error');
       // announce disabled
+      navigate('home');
+      return;
+    }
+
+    if (pengawasPages.includes(page) && !['super_admin', 'admin', 'pengawas', 'ketua_kkg'].includes(effectiveRole)) {
+      showToast('Halaman Ruang Pengawas hanya untuk Pengawas Pembina, Ketua KKG, atau Administrator', 'error');
       navigate('home');
       return;
     }
@@ -619,6 +638,7 @@ async function render() {
       guru: 'Direktori Guru',
       forum: 'Forum Diskusi',
       pengumuman: 'Pengumuman',
+      pengawas: 'Ruang Pengawas & Supervisi',
       admin: 'Panel Admin',
       'reset-password': 'Reset Password',
       laporan: 'Laporan Kegiatan',
@@ -668,6 +688,10 @@ async function render() {
     if (page === 'notifications') {
       const { initNotifications } = await loadPageModule('notifications');
       setTimeout(() => initNotifications(), 100);
+    }
+    if (page === 'pengawas') {
+      const { initPengawas } = await loadPageModule('pengawas');
+      if (initPengawas) setTimeout(() => initPengawas(), 80);
     }
 
   } catch (e) {
@@ -735,6 +759,7 @@ async function render() {
     kalender: { title: 'Kalender Kegiatan KKG', icon: 'fa-calendar-alt', category: 'Agenda' },
     profile: { title: 'Profil & Data Pendidik', icon: 'fa-user-cog', category: 'Akun' },
     notifications: { title: 'Pusat Notifikasi', icon: 'fa-bell', category: 'Akun' },
+    pengawas: { title: 'Ruang Pengawas & Supervisi', icon: 'fa-user-shield', category: 'Supervisi' },
     admin: { title: 'Panel kontrol', icon: 'fa-cog', category: 'Administrasi' },
     surat: { title: 'Generator Surat Dinas KKG', icon: 'fa-envelope-open-text', category: 'Administrasi' },
     proker: { title: 'Program Kerja KKG', icon: 'fa-tasks', category: 'Administrasi' },

@@ -35,42 +35,42 @@ export async function renderAdmin() {
   const innerContent = `
     <!--Dashboard Tab -->
       <div id="panel-dashboard" class="animate-fade-in space-y-6">
-        <div class="ui-admin-actions rounded-3xl border px-6 md:px-8 py-5 shadow-xs relative overflow-hidden" style="background: linear-gradient(135deg, var(--color-primary-light) 0%, #ffffff 65%); border-color: var(--studio-action-soft);">
+        <div class="ui-admin-actions rounded-3xl border px-6 md:px-8 py-5 shadow-xs relative overflow-hidden">
           <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 relative z-10">
             <div>
               <div class="flex flex-wrap items-center gap-2.5">
-                <h2 class="text-xl font-display font-semibold tracking-tight text-slate-900">Tindakan cepat</h2>
-                <span id="dashboard-mode-label" class="inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold tracking-wide" style="background: #ffffff; border-color: var(--studio-action-soft); color: var(--color-primary);">Mode Admin Utama</span>
+                <h2 class="text-xl font-display font-semibold tracking-tight text-white">Tindakan cepat</h2>
+                <span id="dashboard-mode-label" class="inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold tracking-wide">Mode Admin Utama</span>
               </div>
-              <p class="text-slate-600 mt-1 max-w-2xl leading-relaxed text-xs sm:text-sm">Akses langsung pengelolaan anggota, sekolah, dokumen KKG, dan supervisi gugus.</p>
+              <p class="mt-1 max-w-2xl leading-relaxed text-xs sm:text-sm">Akses langsung pengelolaan anggota, sekolah, dokumen KKG, dan supervisi gugus.</p>
             </div>
             <div class="flex flex-wrap gap-2 text-xs">
-              <button type="button" data-admin-only="true" onclick="showAddUserModal()" class="px-3.5 py-2 rounded-xl text-white hover:opacity-90 transition-opacity font-semibold tracking-tight shadow-xs cursor-pointer" style="background: var(--color-primary);">
+              <button type="button" data-admin-only="true" onclick="showAddUserModal()" class="px-3.5 py-2 rounded-xl transition-colors font-semibold tracking-tight shadow-xs cursor-pointer">
                 <i class="fas fa-user-plus mr-1.5" aria-hidden="true"></i>User Baru
               </button>
-              <button type="button" onclick="showAddSekolahModal()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-school mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Data Sekolah
+              <button type="button" onclick="showAddSekolahModal()" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-school mr-1.5" aria-hidden="true"></i>Data Sekolah
               </button>
-              <button type="button" onclick="navigate('surat')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-envelope-open-text mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Buat Surat
+              <button type="button" onclick="navigate('surat')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-envelope-open-text mr-1.5" aria-hidden="true"></i>Buat Surat
               </button>
-              <button type="button" onclick="navigate('proker')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-tasks mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Proker
+              <button type="button" onclick="navigate('proker')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-tasks mr-1.5" aria-hidden="true"></i>Proker
               </button>
-              <button type="button" onclick="navigate('laporan')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-file-contract mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Laporan
+              <button type="button" onclick="navigate('laporan')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-file-contract mr-1.5" aria-hidden="true"></i>Laporan
               </button>
-              <button type="button" data-admin-only="true" onclick="switchAdminTab('profil')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-building mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Profil KKG
+              <button type="button" data-admin-only="true" onclick="switchAdminTab('profil')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-building mr-1.5" aria-hidden="true"></i>Profil KKG
               </button>
-              <button type="button" data-admin-only="true" onclick="switchAdminTab('logs')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-history mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Audit Log
+              <button type="button" data-admin-only="true" onclick="switchAdminTab('logs')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-history mr-1.5" aria-hidden="true"></i>Audit Log
               </button>
-              <button type="button" data-admin-only="true" onclick="navigate('pengawas')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-user-shield mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Ruang Pengawas
+              <button type="button" data-admin-only="true" onclick="navigate('pengawas')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-user-shield mr-1.5" aria-hidden="true"></i>Ruang Pengawas
               </button>
-              <button type="button" onclick="navigate('home')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors font-medium cursor-pointer">
-                <i class="fas fa-arrow-up-right-from-square mr-1.5 text-slate-400" aria-hidden="true"></i>Beranda
+              <button type="button" onclick="navigate('home')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
+                <i class="fas fa-arrow-up-right-from-square mr-1.5" aria-hidden="true"></i>Beranda
               </button>
             </div>
           </div>

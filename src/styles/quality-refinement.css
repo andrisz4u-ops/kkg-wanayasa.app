@@ -85,11 +85,23 @@
     background: rgba(255, 255, 255, .06);
     border-color: rgba(220, 255, 227, .25);
   }
+  #panel-dashboard > :first-child .flex-wrap > button:first-child {
+    color: #0b3529;
+    background: #d8f5e3;
+    border-color: transparent;
+  }
+  #panel-dashboard > :first-child .flex-wrap > button:first-child:hover {
+    background: #ffffff;
+    color: #0b3529;
+  }
   #panel-dashboard > :first-child .flex-wrap > button:not(:first-child) {
     color: #f0fff3;
     background: rgba(255, 255, 255, .09);
     border-color: rgba(214, 255, 225, .35);
     box-shadow: none;
+  }
+  #panel-dashboard > :first-child .flex-wrap > button:not(:first-child) i {
+    color: #b8eac8;
   }
   #panel-dashboard > :first-child .flex-wrap > button:not(:first-child):hover {
     background: rgba(255, 255, 255, .16);

@@ -11,7 +11,7 @@
 
 // Cache version - UPDATE THIS when deploying new versions
 // Using timestamp ensures cache is always fresh after redeploy
-const CACHE_VERSION = '2026-12-13-pwa-v3';
+const CACHE_VERSION = '2026-12-18-pwa-v4';
 const CACHE_NAME = `kkg-portal-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline.html';
 

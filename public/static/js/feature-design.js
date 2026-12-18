@@ -1,6 +1,6 @@
-import { arrangeFeatureForms } from './feature-forms.js';
-import { enhanceFeatureControls } from './feature-controls.js';
-import { enhanceFeatureStudio } from './feature-studio.js';
+import { arrangeFeatureForms } from './feature-forms.js?v=20261218';
+import { enhanceFeatureControls } from './feature-controls.js?v=20261218';
+import { enhanceFeatureStudio } from './feature-studio.js?v=20261218';
 
 const FEATURE_PAGES = new Set([
   'rpp', 'kisi', 'slide', 'analisis-cp', 'program-sekolah', 'surat', 'proker',

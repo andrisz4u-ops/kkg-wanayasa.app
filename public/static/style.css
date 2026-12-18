@@ -10990,6 +10990,22 @@ h1,
   top: 100%;
 }
 
+.left-1\.5 {
+  left: 0.375rem;
+}
+
+.left-2 {
+  left: 0.5rem;
+}
+
+.bottom-1\.5 {
+  bottom: 0.375rem;
+}
+
+.bottom-2 {
+  bottom: 0.5rem;
+}
+
 .isolate {
   isolation: isolate;
 }
@@ -13852,6 +13868,10 @@ h1,
   border-color: rgb(253 224 71 / 0.6);
 }
 
+.border-slate-500\/60 {
+  border-color: rgb(100 116 139 / 0.6);
+}
+
 .border-b-teal-500 {
   --tw-border-opacity: 1;
   border-bottom-color: rgb(38 148 148 / var(--tw-border-opacity, 1));
@@ -14989,6 +15009,18 @@ h1,
 .bg-yellow-500 {
   --tw-bg-opacity: 1;
   background-color: rgb(234 179 8 / var(--tw-bg-opacity, 1));
+}
+
+.bg-indigo-600\/90 {
+  background-color: rgb(79 70 229 / 0.9);
+}
+
+.bg-slate-800\/85 {
+  background-color: rgb(30 41 59 / 0.85);
+}
+
+.bg-teal-600\/90 {
+  background-color: rgb(26 116 116 / 0.9);
 }
 
 .bg-\[radial-gradient\(circle_at_1px_1px\2c rgba\(255\2c 255\2c 255\2c 0\.2\)_1px\2c transparent_0\)\] {

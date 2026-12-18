@@ -9,7 +9,7 @@ export const ASSESSMENT_PACKAGE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 export type AssessmentImageWarning = { questionNo: number | string; reason: string };
 
-const IMAGE_METADATA_FIELDS = ['alt', 'credit', 'title', 'description', 'caption'] as const;
+const IMAGE_METADATA_FIELDS = ['alt', 'credit', 'provider', 'title', 'description', 'caption'] as const;
 const KNOWN_IMAGE_FAILURES = new Set([
   'invalid_url', 'untrusted_host', 'fetch_failed', 'fetch_timeout', 'fetch_redirect', 'fetch_status', 'body_read_failed', 'persistence_failed', 'storage_hash_failed', 'storage_read_failed', 'storage_write_failed', 'expired_or_missing', 'invalid_image', 'too_large',
   'identity_conflict', 'quota_count', 'quota_bytes', 'invalid_storage', 'asset_not_owned_or_missing',

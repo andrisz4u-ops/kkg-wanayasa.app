@@ -16,6 +16,7 @@ import {
 import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { validate, createUserAdminSchema, updateUserAdminSchema, updateRoleSchema, resetPasswordSchema, updateSettingsSchema, listUsersQuerySchema, auditLogsQuerySchema, bulkApproveSchema, cleanupLogsSchema, createAiProviderSchema, updateAiProviderSchema } from '../lib/validation';
 import { AIService, parseKeyPool } from '../services/ai';
+import { generateModelScopeImageFromEndpoint, isModelScopeImageProvider } from '../services/unsplash';
 import { requireAIAdmission } from '../lib/ai-admission';
 import { validateOutboundAiUrl, isSafeLogoOrKopUrl, fetchNoRedirect } from '../lib/url-safety';
 import { validateUpload } from '../lib/file-ownership';
@@ -1673,6 +1674,31 @@ admin.post('/ai-providers/:id/test-image', requireStrictAdmin, requireAIAdmissio
     if (!imgUrlCheck.ok) {
       return c.json({ success: false, error: { code: 'INVALID_URL', message: imgUrlCheck.reason } }, 400);
     }
+
+    const isModelScope = isModelScopeImageProvider(cleanBaseUrl, row.slug, row.name);
+    if (isModelScope) {
+      try {
+        const result = await generateModelScopeImageFromEndpoint({
+          apiKey,
+          baseUrl: cleanBaseUrl,
+          model: row.model || 'Tongyi-MAI/Z-Image-Turbo',
+          prompt,
+          env: c.env,
+          size: '512x512',
+          timeoutMs: 32000
+        });
+        return successResponse(c, {
+          url: result.url,
+          model: result.model,
+          providerTag: 'scope',
+          latency_ms: result.latencyMs,
+          prompt
+        }, `Berhasil generate gambar ModelScope (${result.latencyMs}ms)`);
+      } catch (msErr: any) {
+        return c.json({ success: false, error: { code: 'MODELSCOPE_API_ERROR', message: String(msErr?.message || 'Gagal menguji ModelScope').substring(0, 300) } }, 400);
+      }
+    }
+
     const endpoint = cleanBaseUrl.endsWith('/images/generations') ? cleanBaseUrl : `${cleanBaseUrl}/images/generations`;
 
     const start = Date.now();
@@ -1713,6 +1739,7 @@ admin.post('/ai-providers/:id/test-image', requireStrictAdmin, requireAIAdmissio
     return successResponse(c, {
       url,
       model: row.model || 'z-image-turbo',
+      providerTag: 'vultr',
       latency_ms,
       prompt
     }, `Berhasil generate stimulus gambar (${latency_ms}ms)`);
@@ -1955,7 +1982,8 @@ admin.get('/ai-providers/presets', requireStrictAdmin, async (c) => {
     { name: 'Together AI', slug: 'together-ai', api_type: 'openai_compat', base_url: 'https://api.together.xyz/v1', model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo', max_tokens: 8192 },
     { name: 'DeepSeek V3', slug: 'deepseek-v3', api_type: 'openai_compat', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', max_tokens: 8192 },
     { name: 'GLM-4 Flash (Zhipu)', slug: 'glm4-flash', api_type: 'openai_compat', base_url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', max_tokens: 8192 },
-    { name: 'Vultr Serverless (Z-Image Turbo)', slug: 'vultr-inference', api_type: 'openai_compat', base_url: 'https://api.vultrinference.com/v1', model: 'z-image-turbo', max_tokens: 4096 },
+    { name: 'ModelScope (Z-Image-Turbo Gratis)', slug: 'modelscope-image', api_type: 'openai_compat', base_url: 'https://api-inference.modelscope.ai/v1', model: 'Tongyi-MAI/Z-Image-Turbo', max_tokens: 4096, capability: 'image' },
+    { name: 'Vultr Serverless (Z-Image Turbo)', slug: 'vultr-inference', api_type: 'openai_compat', base_url: 'https://api.vultrinference.com/v1', model: 'z-image-turbo', max_tokens: 4096, capability: 'image' },
     { name: 'Ollama (Local)', slug: 'ollama-local', api_type: 'openai_compat', base_url: 'http://localhost:11434/v1', model: 'llama3', max_tokens: 4096 },
   ];
 

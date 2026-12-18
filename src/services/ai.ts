@@ -2116,7 +2116,7 @@ CRITICAL JSON RULES:
         const testExtraBody = { ...(provider.extra_body || {}) };
         delete testExtraBody.thinking;
 
-        const isImageModel = row.capability === 'image' || /z-image|image|flux|diffusion/i.test(provider.model || '') || /vultr/i.test(provider.slug || '');
+        const isImageModel = row.capability === 'image' || /z-image|image|flux|diffusion/i.test(provider.model || '') || /vultr|modelscope/i.test(`${provider.slug || ''} ${provider.base_url || ''}`);
 
         const pingKey = async (apiKey: string) => {
             if (isImageModel) {

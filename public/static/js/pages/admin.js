@@ -1042,6 +1042,9 @@ export async function renderAdmin() {
             <button type="button" onclick="showAddAiProviderModal('ollama_local')" class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-medium rounded-lg border border-slate-200/70 shadow-2xs transition-all">
               + Ollama (Lokal)
             </button>
+            <button type="button" onclick="showAddAiProviderModal('modelscope_image')" class="px-3 py-1.5 bg-white hover:bg-teal-50 text-teal-700 font-semibold rounded-lg border border-teal-200/80 shadow-2xs transition-all">
+              + ModelScope (Z-Image-Turbo Gratis)
+            </button>
             <button type="button" onclick="showAddAiProviderModal('vultr_inference')" class="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 font-medium rounded-lg border border-rose-200/70 shadow-2xs transition-all">
               + Vultr (Z-Image Turbo)
             </button>
@@ -1960,7 +1963,10 @@ export async function renderAdmin() {
             <span id="ai-img-test-latency">Latency: -</span>
           </div>
           <div class="border border-slate-200/80 rounded-2xl p-2 bg-slate-50 flex items-center justify-center min-h-[240px]">
-            <img id="ai-img-test-result" src="" alt="Hasil Uji Coba Z-Image Turbo" class="max-h-64 object-contain rounded-xl shadow-sm border border-slate-200 bg-white">
+            <div class="relative inline-block">
+              <img id="ai-img-test-result" src="" alt="Hasil Uji Coba Generator Gambar" class="max-h-64 object-contain rounded-xl shadow-sm border border-slate-200 bg-white">
+              <span id="ai-img-test-provider-badge" class="hidden pointer-events-none select-none absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide shadow-sm"></span>
+            </div>
           </div>
           <div class="bg-indigo-50/70 border border-indigo-200/60 rounded-xl p-3 text-xs text-indigo-900">
             <p class="font-semibold mb-1">Prompt Uji Coba:</p>

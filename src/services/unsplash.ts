@@ -1,23 +1,188 @@
 import { decrypt, isEncrypted } from '../lib/crypto';
 import { ASSESSMENT_ASSET_MAX_BYTES } from '../lib/assessment-assets';
+import { validateOutboundAiUrl, fetchNoRedirect, fetchSafeRasterImage } from '../lib/url-safety';
 import { parseKeyPool } from './ai';
 
 type UnsplashEnv = {
     VULTR_API_KEY?: string;
     VULTR_BASE_URL?: string;
     VULTR_IMAGE_MODEL?: string;
+    MODELSCOPE_API_KEY?: string;
+    MODELSCOPE_BASE_URL?: string;
+    MODELSCOPE_IMAGE_MODEL?: string;
     DB?: any;
     [key: string]: any;
 };
 
+export type ImageProviderTag = 'scope' | 'vultr' | 'wiki';
+
+export interface ImageProviderConfig {
+    kind: 'modelscope' | 'vultr';
+    keys: string[];
+    baseUrl: string;
+    model: string;
+    slug?: string;
+    name?: string;
+}
+
 export interface UnsplashImagePayload {
-    source: 'unsplash' | 'vultr-ai';
+    source: 'unsplash' | 'wikimedia' | 'vultr-ai' | 'modelscope-ai';
+    provider?: ImageProviderTag;
     url: string;
     alt: string;
     query: string;
     creditName: string;
     creditUrl: string;
     unsplashId: string;
+}
+
+export function isModelScopeImageProvider(baseUrl?: string, slug?: string, name?: string): boolean {
+    const combined = `${baseUrl || ''} ${slug || ''} ${name || ''}`;
+    return /modelscope/i.test(combined);
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+    const chunkSize = 0x2000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        const chunk = bytes.subarray(i, i + chunkSize);
+        binary += String.fromCharCode(...chunk);
+    }
+    return btoa(binary);
+}
+
+async function resolveRemoteImageToDataUrl(rawUrl: string): Promise<string | null> {
+    const fetched = await fetchSafeRasterImage(rawUrl, {
+        maxBytes: ASSESSMENT_ASSET_MAX_BYTES,
+        timeoutMs: 15000,
+        allowedTypes: ['png', 'jpg', 'webp']
+    });
+    if (!fetched) return null;
+    return `data:${fetched.contentType};base64,${uint8ArrayToBase64(fetched.bytes)}`;
+}
+
+async function extractSafeImageResultUrl(rawCandidate: any, allowRemoteFetch: boolean): Promise<string | null> {
+    if (typeof rawCandidate === 'string' && rawCandidate.trim()) {
+        const trimmed = rawCandidate.trim();
+        if (trimmed.startsWith('data:image/')) return trimmed;
+        if (/^https:\/\//i.test(trimmed)) {
+            if (!allowRemoteFetch) return trimmed;
+            return await resolveRemoteImageToDataUrl(trimmed);
+        }
+    }
+    return base64ImageDataUrl(rawCandidate);
+}
+
+const MODELSCOPE_DEFAULT_BASE_URL = 'https://api-inference.modelscope.ai/v1';
+const MODELSCOPE_DEFAULT_MODEL = 'Tongyi-MAI/Z-Image-Turbo';
+
+/**
+ * Generates an image via ModelScope Async Image Generation API (or OpenAI-compat sync fallback)
+ * and materializes it into a verified data URL so downstream DOCX/Slide/D1 durability never expires.
+ */
+export async function generateModelScopeImageFromEndpoint(options: {
+    apiKey: string;
+    baseUrl?: string;
+    model?: string;
+    prompt: string;
+    env?: any;
+    size?: string;
+    timeoutMs?: number;
+}): Promise<{ url: string; latencyMs: number; model: string }> {
+    const model = (options.model || MODELSCOPE_DEFAULT_MODEL).trim();
+    const cleanBaseUrl = (options.baseUrl || MODELSCOPE_DEFAULT_BASE_URL).replace(/\/+$/, '');
+    const check = validateOutboundAiUrl(cleanBaseUrl, options.env);
+    if (!check.ok) {
+        throw new Error(check.reason || 'Base URL ModelScope tidak valid');
+    }
+
+    const submitEndpoint = cleanBaseUrl.endsWith('/images/generations')
+        ? cleanBaseUrl
+        : `${cleanBaseUrl}/images/generations`;
+    const baseRoot = cleanBaseUrl.endsWith('/images/generations')
+        ? cleanBaseUrl.replace(/\/images\/generations$/, '')
+        : cleanBaseUrl;
+
+    const start = Date.now();
+    const maxTotalMs = options.timeoutMs ?? 32000;
+
+    const submitRes = await fetchNoRedirect(submitEndpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${options.apiKey}`,
+            'X-ModelScope-Async-Mode': 'true'
+        },
+        body: JSON.stringify({
+            model,
+            prompt: options.prompt.slice(0, 1500),
+            size: options.size || '512x512'
+        }),
+        signal: AbortSignal.timeout(Math.min(20000, maxTotalMs))
+    });
+
+    if (!submitRes.ok) {
+        const errText = await submitRes.text().catch(() => '');
+        throw new Error(`HTTP ${submitRes.status}: ${errText.substring(0, 220)}`);
+    }
+
+    const submitData: any = await submitRes.json();
+
+    // Support immediate synchronous payload if returned directly
+    const directUrl = submitData?.output_images?.[0] || submitData?.images?.[0]?.url || submitData?.data?.[0]?.url || submitData?.data?.[0]?.b64_json;
+    if (directUrl) {
+        const finalUrl = await extractSafeImageResultUrl(directUrl, true);
+        if (!finalUrl) throw new Error('Gambar ModelScope tidak valid atau melebihi batas ukuran');
+        return { url: finalUrl, latencyMs: Date.now() - start, model };
+    }
+
+    const taskId = typeof submitData?.task_id === 'string' ? submitData.task_id.trim() : '';
+    if (!taskId) {
+        throw new Error('ModelScope tidak mengembalikan task_id maupun gambar');
+    }
+
+    const taskEndpoint = `${baseRoot}/tasks/${encodeURIComponent(taskId)}`;
+    const taskCheck = validateOutboundAiUrl(taskEndpoint, options.env);
+    if (!taskCheck.ok) {
+        throw new Error(taskCheck.reason || 'Endpoint task ModelScope tidak valid');
+    }
+
+    while (Date.now() - start < maxTotalMs) {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        const remaining = Math.max(3000, maxTotalMs - (Date.now() - start));
+        const pollRes = await fetchNoRedirect(taskEndpoint, {
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${options.apiKey}`,
+                'X-ModelScope-Task-Type': 'image_generation'
+            },
+            signal: AbortSignal.timeout(Math.min(10000, remaining))
+        });
+
+        if (!pollRes.ok) {
+            const errText = await pollRes.text().catch(() => '');
+            throw new Error(`Task poll HTTP ${pollRes.status}: ${errText.substring(0, 200)}`);
+        }
+
+        const pollData: any = await pollRes.json();
+        const status = String(pollData?.task_status || '').toUpperCase();
+
+        if (status === 'SUCCEED') {
+            const candidate = pollData?.output_images?.[0] || pollData?.data?.[0]?.url || pollData?.data?.[0]?.b64_json;
+            const finalUrl = await extractSafeImageResultUrl(candidate, true);
+            if (!finalUrl) {
+                throw new Error('Gagal mengunduh hasil gambar dari ModelScope');
+            }
+            return { url: finalUrl, latencyMs: Date.now() - start, model };
+        }
+
+        if (status === 'FAILED' || status === 'CANCELED' || status === 'CANCELLED') {
+            const reason = pollData?.message || pollData?.errors?.[0] || 'Tugas ModelScope gagal';
+            throw new Error(String(reason));
+        }
+    }
+
+    throw new Error('Timeout menunggu ModelScope menyelesaikan pembuatan gambar');
 }
 
 function base64ImageDataUrl(value: unknown): string | null {
@@ -189,142 +354,255 @@ export class UnsplashService {
     }
 
     /**
-     * Resolves Vultr Serverless Inference API config from environment, active ai_providers, or settings.
+     * Resolves ordered image provider configs from environment, active ai_providers, and legacy settings.
+     * Supports ModelScope Z-Image-Turbo and Vultr Serverless Inference with priority failover.
      */
-    private async getVultrConfig(): Promise<{ apiKey: string; baseUrl: string; model: string } | null> {
-        // 1. Direct environment variable
+    private async queryActiveImageProvidersFromDb(): Promise<ImageProviderConfig[]> {
+        if (!this.db) return [];
+        const configs: ImageProviderConfig[] = [];
+        try {
+            const stmt = this.db.prepare(
+                `SELECT * FROM ai_providers
+                 WHERE (capability IN ('image', 'both')
+                        OR model LIKE '%z-image%'
+                        OR model LIKE '%flux%'
+                        OR model LIKE '%dall-e%'
+                        OR slug LIKE '%modelscope%'
+                        OR slug LIKE '%vultr%')
+                   AND is_active = 1
+                 ORDER BY priority ASC,
+                          CASE WHEN LOWER(COALESCE(slug, '') || ' ' || COALESCE(base_url, '')) LIKE '%modelscope%' THEN 0 ELSE 1 END ASC,
+                          id ASC`
+            );
+            let rows: any[] = [];
+            if (stmt && typeof stmt.all === 'function') {
+                const res: any = await stmt.all();
+                rows = res?.results || [];
+            } else if (stmt && typeof stmt.first === 'function') {
+                const row: any = await stmt.first();
+                if (row) rows = [row];
+            }
+
+            for (const row of rows) {
+                if (!row?.api_key) continue;
+                let key = row.api_key;
+                if (isEncrypted(key)) {
+                    key = await decrypt(key, this.env);
+                }
+                const keys = parseKeyPool(key);
+                if (!keys.length) continue;
+
+                const isModelScope = isModelScopeImageProvider(row.base_url, row.slug, row.name);
+                configs.push({
+                    kind: isModelScope ? 'modelscope' : 'vultr',
+                    keys,
+                    baseUrl: row.base_url || (isModelScope ? MODELSCOPE_DEFAULT_BASE_URL : 'https://api.vultrinference.com/v1'),
+                    model: row.model || (isModelScope ? MODELSCOPE_DEFAULT_MODEL : 'z-image-turbo'),
+                    slug: row.slug,
+                    name: row.name
+                });
+            }
+        } catch {
+            console.warn('[IMAGE-AI] ai_providers lookup failed');
+        }
+        return configs;
+    }
+
+    private async queryLegacyVultrSettingFromDb(): Promise<ImageProviderConfig | null> {
+        if (!this.db) return null;
+        try {
+            const stmt = this.db.prepare(`SELECT value FROM settings WHERE key = 'vultr_api_key' LIMIT 1`);
+            const settingRow: any = stmt && typeof stmt.first === 'function' ? await stmt.first() : null;
+            if (settingRow?.value) {
+                let key = settingRow.value;
+                if (isEncrypted(key)) {
+                    key = await decrypt(key, this.env);
+                }
+                const keys = parseKeyPool(key);
+                if (keys.length) {
+                    return {
+                        kind: 'vultr',
+                        keys,
+                        baseUrl: 'https://api.vultrinference.com/v1',
+                        model: 'z-image-turbo',
+                        slug: 'vultr-settings'
+                    };
+                }
+            }
+        } catch {
+            console.warn('[IMAGE-AI] settings lookup failed');
+        }
+        return null;
+    }
+
+    private getEnvImageProviderConfigs(): ImageProviderConfig[] {
+        const configs: ImageProviderConfig[] = [];
+        if (this.env?.MODELSCOPE_API_KEY) {
+            const keys = parseKeyPool(String(this.env.MODELSCOPE_API_KEY).trim());
+            if (keys.length) {
+                configs.push({
+                    kind: 'modelscope',
+                    keys,
+                    baseUrl: this.env.MODELSCOPE_BASE_URL || MODELSCOPE_DEFAULT_BASE_URL,
+                    model: this.env.MODELSCOPE_IMAGE_MODEL || MODELSCOPE_DEFAULT_MODEL,
+                    slug: 'modelscope-env'
+                });
+            }
+        }
         if (this.env?.VULTR_API_KEY) {
-            return {
-                apiKey: this.env.VULTR_API_KEY.trim(),
-                baseUrl: this.env.VULTR_BASE_URL || 'https://api.vultrinference.com/v1',
-                model: this.env.VULTR_IMAGE_MODEL || 'z-image-turbo'
-            };
-        }
-
-        if (this.db) {
-            // 2. Check active provider in ai_providers table (from Admin Provider UI)
-            try {
-                const row: any = await this.db.prepare(
-                    `SELECT * FROM ai_providers WHERE (capability = 'image' OR model LIKE '%z-image%' OR model LIKE '%flux%' OR model LIKE '%dall-e%') AND is_active = 1 ORDER BY priority ASC LIMIT 1`
-                ).first();
-
-                if (row?.api_key) {
-                    let key = row.api_key;
-                    if (isEncrypted(key)) {
-                        key = await decrypt(key, this.env);
-                    }
-                    const keys = parseKeyPool(key);
-                    if (keys.length > 0 && keys[0]) {
-                        return {
-                            apiKey: keys[0],
-                            baseUrl: row.base_url || 'https://api.vultrinference.com/v1',
-                            model: row.model || 'z-image-turbo'
-                        };
-                    }
-                }
-            } catch {
-                console.warn('[VULTR-IMAGE] ai_providers lookup note: lookup failed');
-            }
-
-            // 3. Check settings table
-            try {
-                const settingRow: any = await this.db.prepare(
-                    `SELECT value FROM settings WHERE key = 'vultr_api_key' LIMIT 1`
-                ).first();
-                if (settingRow?.value) {
-                    let key = settingRow.value;
-                    if (isEncrypted(key)) {
-                        key = await decrypt(key, this.env);
-                    }
-                    const keys = parseKeyPool(key);
-                    if (keys.length > 0 && keys[0]) {
-                        return {
-                            apiKey: keys[0],
-                            baseUrl: 'https://api.vultrinference.com/v1',
-                            model: 'z-image-turbo'
-                        };
-                    }
-                }
-            } catch {
-                console.warn('[VULTR-IMAGE] settings lookup note: lookup failed');
+            const keys = parseKeyPool(String(this.env.VULTR_API_KEY).trim());
+            if (keys.length) {
+                configs.push({
+                    kind: 'vultr',
+                    keys,
+                    baseUrl: this.env.VULTR_BASE_URL || 'https://api.vultrinference.com/v1',
+                    model: this.env.VULTR_IMAGE_MODEL || 'z-image-turbo',
+                    slug: 'vultr-env'
+                });
             }
         }
+        return configs;
+    }
 
+    private async generateWithSingleConfig(
+        config: ImageProviderConfig,
+        cleanQuery: string,
+        promptText: string,
+        fallbackAlt: string,
+        excludeUrls?: Set<string>
+    ): Promise<UnsplashImagePayload | null> {
+        if (config.kind === 'modelscope') {
+            for (const apiKey of config.keys) {
+                try {
+                    const generated = await generateModelScopeImageFromEndpoint({
+                        apiKey,
+                        baseUrl: config.baseUrl,
+                        model: config.model,
+                        prompt: promptText,
+                        env: this.env,
+                        size: '512x512',
+                        timeoutMs: 28000
+                    });
+                    if (generated.url && (!excludeUrls || !excludeUrls.has(generated.url))) {
+                        console.log(`[MODELSCOPE-AI] ✓ Berhasil generate gambar (${generated.model}) dalam ${generated.latencyMs}ms`);
+                        return {
+                            source: 'modelscope-ai',
+                            provider: 'scope',
+                            url: generated.url,
+                            alt: fallbackAlt || cleanQuery,
+                            query: cleanQuery,
+                            creditName: `ModelScope (${generated.model.split('/').pop() || 'Z-Image-Turbo'})`,
+                            creditUrl: 'https://modelscope.ai',
+                            unsplashId: `scope_${Date.now()}`
+                        };
+                    }
+                } catch (err: any) {
+                    console.warn(`[MODELSCOPE-AI] Key failover (${config.slug || 'scope'}):`, err?.message || 'failed');
+                }
+            }
+            return null;
+        }
+
+        const cleanBaseUrl = config.baseUrl.replace(/\/+$/, '');
+        const check = validateOutboundAiUrl(cleanBaseUrl, this.env);
+        if (!check.ok) return null;
+
+        const endpoint = cleanBaseUrl.endsWith('/images/generations')
+            ? cleanBaseUrl
+            : `${cleanBaseUrl}/images/generations`;
+
+        for (const apiKey of config.keys) {
+            try {
+                const startTime = Date.now();
+                const res = await fetchNoRedirect(endpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: JSON.stringify({
+                        prompt: promptText.slice(0, 1500),
+                        model: config.model || 'z-image-turbo',
+                        size: '512x512',
+                        response_format: 'url'
+                    }),
+                    signal: AbortSignal.timeout(25000)
+                });
+
+                if (!res.ok) {
+                    console.warn(`[VULTR-IMAGE] Error ${res.status}`);
+                    await res.body?.cancel();
+                    continue;
+                }
+
+                const data: any = await res.json();
+                const imgItem = data?.data?.[0];
+                let finalUrl: string | null = null;
+
+                if (typeof imgItem?.url === 'string' && /^https:\/\//i.test(imgItem.url)) {
+                    finalUrl = imgItem.url;
+                } else {
+                    finalUrl = base64ImageDataUrl(imgItem?.b64_json);
+                }
+
+                const durationMs = Date.now() - startTime;
+                if (finalUrl && (!excludeUrls || !excludeUrls.has(finalUrl))) {
+                    console.log(`[VULTR-AI] ✓ Berhasil generate stimulus gambar (${config.model}) dalam ${durationMs}ms`);
+                    return {
+                        source: 'vultr-ai',
+                        provider: 'vultr',
+                        url: finalUrl,
+                        alt: fallbackAlt || cleanQuery,
+                        query: cleanQuery,
+                        creditName: `Vultr Serverless (${config.model || 'Z-Image Turbo'})`,
+                        creditUrl: 'https://www.vultr.com/products/serverless-inference/',
+                        unsplashId: `vultr_${Date.now()}`
+                    };
+                }
+            } catch {
+                console.warn('[VULTR-IMAGE] Exception: key generation failed');
+            }
+        }
         return null;
     }
 
     /**
-     * Generates an educational stimulus image via Vultr Serverless Inference (Z-Image Turbo)
+     * Generates an educational stimulus image lazily across env -> active DB providers -> settings fallback.
      */
-    private async generateVultrImage(
+    private async generateAiStimulusImage(
         cleanQuery: string,
         visualPrompt: string,
         fallbackAlt: string,
         excludeUrls?: Set<string>
     ): Promise<UnsplashImagePayload | null> {
-        const config = await this.getVultrConfig();
-        if (!config || !config.apiKey) return null;
+        const promptText = (visualPrompt && visualPrompt.length > 10)
+            ? `${visualPrompt}, educational textbook illustration, clean white background, 2D vector style, high contrast, sharp details, for school exam, no blur`
+            : `clear 2d educational textbook illustration of ${cleanQuery}, labeled science illustration, clean white background, simple vector art, high contrast, sharp details, for school exam, no blur`;
 
-        try {
-            const cleanBaseUrl = config.baseUrl.replace(/\/+$/, '');
-            const endpoint = cleanBaseUrl.endsWith('/images/generations')
-                ? cleanBaseUrl
-                : `${cleanBaseUrl}/images/generations`;
-
-            const promptText = (visualPrompt && visualPrompt.length > 10)
-                ? `${visualPrompt}, educational textbook illustration, clean white background, 2D vector style, high contrast, sharp details, for school exam, no blur`
-                : `clear 2d educational textbook illustration of ${cleanQuery}, labeled science illustration, clean white background, simple vector art, high contrast, sharp details, for school exam, no blur`;
-
-            const startTime = Date.now();
-            console.log(`[VULTR-AI] Mengirim permintaan generate gambar ke Vultr Serverless (${config.model || 'z-image-turbo'}) untuk: "${cleanQuery}"...`);
-
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${config.apiKey}`
-                },
-                body: JSON.stringify({
-                    prompt: promptText.slice(0, 1500),
-                    model: config.model || 'z-image-turbo',
-                    size: '512x512',
-                    response_format: 'url'
-                }),
-                signal: AbortSignal.timeout(25000)
-            });
-
-            if (!res.ok) {
-                console.warn(`[VULTR-IMAGE] Error ${res.status}`);
-                await res.body?.cancel();
-                return null;
-            }
-
-            const data: any = await res.json();
-            const imgItem = data?.data?.[0];
-            let finalUrl: string | null = null;
-
-            if (typeof imgItem?.url === 'string' && imgItem.url) {
-                finalUrl = imgItem.url;
-            } else {
-                finalUrl = base64ImageDataUrl(imgItem?.b64_json);
-            }
-
-            const durationMs = Date.now() - startTime;
-            if (finalUrl && (!excludeUrls || !excludeUrls.has(finalUrl))) {
-                console.log(`[VULTR-AI] ✓ Berhasil generate stimulus gambar (${config.model}) dalam ${durationMs}ms`);
-                return {
-                    source: 'vultr-ai',
-                    url: finalUrl,
-                    alt: fallbackAlt || cleanQuery,
-                    query: cleanQuery,
-                    creditName: `Vultr Serverless (${config.model || 'Z-Image Turbo'})`,
-                    creditUrl: 'https://www.vultr.com/products/serverless-inference/',
-                    unsplashId: `vultr_${Date.now()}`
-                };
-            }
-        } catch {
-            console.warn('[VULTR-IMAGE] Exception: generation failed');
+        // 1. Environment variables first (without touching DB if configured)
+        const envConfigs = this.getEnvImageProviderConfigs();
+        for (const config of envConfigs) {
+            const generated = await this.generateWithSingleConfig(config, cleanQuery, promptText, fallbackAlt, excludeUrls);
+            if (generated) return generated;
         }
+
+        // 2. Active providers in ai_providers ordered by priority
+        const dbConfigs = await this.queryActiveImageProvidersFromDb();
+        for (const config of dbConfigs) {
+            const generated = await this.generateWithSingleConfig(config, cleanQuery, promptText, fallbackAlt, excludeUrls);
+            if (generated) return generated;
+        }
+
+        // 3. Legacy settings table fallback (only if neither env nor active DB Vultr succeeded)
+        const hasVultrConfig = envConfigs.some(c => c.kind === 'vultr') || dbConfigs.some(c => c.kind === 'vultr');
+        if (!hasVultrConfig) {
+            const legacySetting = await this.queryLegacyVultrSettingFromDb();
+            if (legacySetting) {
+                const generated = await this.generateWithSingleConfig(legacySetting, cleanQuery, promptText, fallbackAlt, excludeUrls);
+                if (generated) return generated;
+            }
+        }
+
         return null;
     }
 
@@ -362,6 +640,7 @@ export class UnsplashService {
             if (wikiImg) {
                 return {
                     source: 'unsplash',
+                    provider: 'wiki',
                     url: wikiImg.url,
                     alt: fallbackAlt || cleanQuery,
                     query: cleanQuery,
@@ -372,17 +651,18 @@ export class UnsplashService {
             }
         }
 
-        // 1. Prioritas Utama: Generasi AI Vultr Serverless (Z-Image Turbo) jika aktif (sangat cocok untuk sains, situasi sosial, ilustrasi tematik)
-        const vultrImg = await this.generateVultrImage(cleanQuery, visualPrompt, fallbackAlt, excludeUrls);
-        if (vultrImg) {
-            return vultrImg;
+        // 1. Prioritas Utama: Generasi AI Gambar aktif (ModelScope Z-Image-Turbo / Vultr Serverless sesuai priority)
+        const aiImg = await this.generateAiStimulusImage(cleanQuery, visualPrompt, fallbackAlt, excludeUrls);
+        if (aiImg) {
+            return aiImg;
         }
 
-        // 2. Prioritas Kedua: Wikimedia Commons & Wikipedia (Foto/Diagram Otentik Resmi — khusus tokoh sejarah, candi, peta)
+        // 2. Prioritas Kedua: Wikimedia Commons & Wikipedia (Foto/Diagram Otentik Resmi)
         const wikiImg = await searchWikimediaImage(cleanQuery, excludeUrls);
         if (wikiImg) {
             return {
                 source: 'unsplash',
+                provider: 'wiki',
                 url: wikiImg.url,
                 alt: fallbackAlt || cleanQuery,
                 query: cleanQuery,

@@ -1025,10 +1025,13 @@ export const resolveQuestionVisualStimulus = async (
                 usedImageIds?.add(imgId);
                 usedStimulusSignatures?.add(`url:${canonicalUrl}`);
                 usedStimulusSignatures?.add(`photo:${searchKeyword}`);
+                const isAiImage = (img.source as string) === 'vultr-ai' || (img.source as string) === 'modelscope-ai';
+                const providerTag = img.provider || ((img.source as string) === 'modelscope-ai' ? 'scope' : (img.source as string) === 'vultr-ai' ? 'vultr' : 'wiki');
                 q.gambar = {
                     url: img.url,
                     credit: img.creditName,
-                    type: (img.source as string) === 'vultr-ai' ? 'ai' : 'photo'
+                    type: isAiImage ? 'ai' : 'photo',
+                    provider: providerTag
                 };
                 delete q.visual_stimulus;
             } else {

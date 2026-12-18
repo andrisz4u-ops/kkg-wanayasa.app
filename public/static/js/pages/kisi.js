@@ -906,6 +906,7 @@ export async function renderKisi() {
       }
       .soal-image-container.image-load-failed img,
       .soal-image-container.image-load-failed .image-credit-badge,
+      .soal-image-container.image-load-failed .image-provider-overlay,
       .soal-image-container.image-load-failed .image-hover-actions {
         display: none !important;
       }
@@ -1319,7 +1320,7 @@ function removeQuestionImage(question) {
   clearQuestionImageFailure(question);
 }
 
-async function makeDurableQuestionImage(url, { svg = '', existing = null, visualStimulus = null, title = '', credit = '', assetId = createAssessmentAssetId() } = {}) {
+async function makeDurableQuestionImage(url, { svg = '', existing = null, visualStimulus = null, title = '', credit = '', provider = '', type = '', assetId = createAssessmentAssetId() } = {}) {
   if (!url) return null;
   const hasVisualSpec = visualStimulus?.type && visualStimulus.type !== 'none';
   const existingSvg = existing?.svg || /^data:image\/svg\+xml[;,]/i.test(resolveRenderableImageSrc(existing));
@@ -1338,9 +1339,13 @@ async function makeDurableQuestionImage(url, { svg = '', existing = null, visual
   } else {
     throw new Error('Gambar ini belum memiliki salinan permanen. Unggah ulang file asli atau pilih diagram dari galeri.');
   }
+  const resolvedProvider = provider || existing?.provider || '';
+  const inheritedType = existing?.type && existing.type !== 'svg' ? existing.type : '';
+  const resolvedType = type || inheritedType || ((resolvedProvider === 'scope' || resolvedProvider === 'vultr') ? 'ai' : 'photo');
   return {
     ...asset,
-    type: 'photo',
+    type: resolvedType,
+    ...(resolvedProvider ? { provider: resolvedProvider } : {}),
     title: title || existing?.title || 'Gambar Ilustrasi',
     credit: credit || existing?.credit || 'Upload Manual',
     deskripsi: existing?.deskripsi || title || 'Gambar Ilustrasi',
@@ -2484,15 +2489,39 @@ function renderResult(data, formData, packageOptions = {}) {
     return `<span class="badge-level-l1">L1</span>`;
   };
 
+  const resolveImageProviderBadge = (image) => {
+    if (!image || typeof image !== 'object') return '';
+    const rawProvider = String(image.provider || '').toLowerCase();
+    const rawSource = String(image.source || '').toLowerCase();
+    const credit = String(image.credit || image.creditName || '');
+    let tag = '';
+    if (rawProvider === 'scope' || rawSource === 'modelscope-ai' || /modelscope/i.test(credit)) {
+      tag = 'scope';
+    } else if (rawProvider === 'vultr' || rawSource === 'vultr-ai' || /vultr|z-image/i.test(credit)) {
+      tag = 'vultr';
+    } else if (rawProvider === 'wiki' || rawSource === 'wikimedia' || /wikimedia|wikipedia/i.test(credit)) {
+      tag = 'wiki';
+    }
+    if (!tag) return '';
+    const palette = tag === 'scope'
+      ? 'bg-teal-600/90 text-white border-teal-300/60'
+      : tag === 'vultr'
+        ? 'bg-indigo-600/90 text-white border-indigo-300/60'
+        : 'bg-slate-800/85 text-white border-slate-500/60';
+    const icon = tag === 'wiki' ? 'fas fa-camera' : 'fas fa-wand-magic-sparkles';
+    return `<span class="image-provider-overlay print:hidden pointer-events-none select-none absolute bottom-1.5 left-1.5 z-10 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide shadow-sm ${palette}" title="${escapeHtml(credit || tag)}"><i class="${icon} text-[9px]"></i><span>${tag}</span></span>`;
+  };
+
   const renderQuestionImage = (question, type, index) => {
     const image = typeof question.gambar === 'string' ? { url: question.gambar } : question.gambar || {};
     const required = Boolean(question.gambar || question.visual_stimulus || question.visual_required || question.imageUnavailable);
     if (!required) return '';
     const source = resolveRenderableImageSrc(image);
     const failed = question.imageUnavailable || !source;
+    const providerOverlay = source ? resolveImageProviderBadge(image) : '';
     return `<div class="soal-image-container ${failed ? 'image-load-failed' : ''} relative group inline-block my-2" data-type="${type}" data-no="${escapeHtml(question.no)}" style="border:1px solid #e2e8f0; border-radius:6px; padding:4px; background:#fff; max-width:100%;">
-      ${source ? `<img src="${escapeHtml(source)}" style="max-width:320px; width:auto; height:auto; max-height:200px; object-fit:contain; display:block; border-radius:4px;" alt="${escapeHtml(image.title || (image.svg ? 'Diagram' : 'Gambar Ilustrasi'))}" onerror="this.onerror=null; this.closest('.soal-image-container')?.classList.add('image-load-failed');">` : ''}
-      ${image.credit ? `<div class="image-credit-badge print:hidden text-[10px] text-slate-500 mt-1.5">${escapeHtml(image.credit)}</div>` : ''}
+      ${source ? `<div class="relative inline-block"><img src="${escapeHtml(source)}" style="max-width:320px; width:auto; height:auto; max-height:200px; object-fit:contain; display:block; border-radius:4px;" alt="${escapeHtml(image.title || (image.svg ? 'Diagram' : 'Gambar Ilustrasi'))}" onerror="this.onerror=null; this.closest('.soal-image-container')?.classList.add('image-load-failed');">${providerOverlay}</div>` : ''}
+      ${(!providerOverlay && image.credit) ? `<div class="image-credit-badge print:hidden text-[10px] text-slate-500 mt-1.5">${escapeHtml(image.credit)}</div>` : ''}
       <div class="image-hover-actions print:hidden absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-hover:opacity-100">
         <button type="button" class="btn-change-soal-image rounded bg-blue-600 px-2 py-1 text-[10px] font-bold text-white" data-type="${type}" data-qindex="${index}">Ganti</button>
         <button type="button" aria-label="Hapus gambar soal" class="btn-remove-soal-image rounded bg-rose-600 px-2 py-1 text-[10px] font-bold text-white" data-type="${type}" data-qindex="${index}">Hapus</button>
@@ -2621,13 +2650,16 @@ function renderResult(data, formData, packageOptions = {}) {
                   <div class="soal-text">${formatSoalText(q.soal)}</div>
                   <div style="margin: 4px 0 6px 0; text-align:left;">
                     <div class="soal-image-container ${(!pgSource) || q.imageUnavailable ? 'image-load-failed' : ''} relative group inline-block" data-type="pg" data-no="${q.no}" style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px; background:#fff; max-width: 100%;">
-                      ${pgSource ? `<img src="${escapeHtml(pgSource)}" style="max-width:320px; width:auto; height:auto; max-height:200px; object-fit:contain; display:block; border-radius:4px;" alt="${escapeHtml(pgImage.title || (pgImage.svg ? 'Diagram' : 'Gambar Ilustrasi'))}" onerror="this.onerror=null; this.closest('.soal-image-container')?.classList.add('image-load-failed');">` : ''}
-                      ${pgImage.credit ? `
+                      ${(() => {
+                        const pgProviderOverlay = pgSource ? resolveImageProviderBadge(pgImage) : '';
+                        return `${pgSource ? `<div class="relative inline-block"><img src="${escapeHtml(pgSource)}" style="max-width:320px; width:auto; height:auto; max-height:200px; object-fit:contain; display:block; border-radius:4px;" alt="${escapeHtml(pgImage.title || (pgImage.svg ? 'Diagram' : 'Gambar Ilustrasi'))}" onerror="this.onerror=null; this.closest('.soal-image-container')?.classList.add('image-load-failed');">${pgProviderOverlay}</div>` : ''}
+                      ${(!pgProviderOverlay && pgImage.credit) ? `
                         <div class="image-credit-badge print:hidden text-[10px] text-slate-500 mt-1.5 flex items-center gap-1 font-medium">
-                          <i class="${q.gambar?.type === 'svg' || pgImage.svg ? 'fas fa-bezier-curve text-sky-600' : 'fas fa-camera text-emerald-600'}"></i>
+                          <i class="${q.gambar?.type === 'svg' || pgImage.svg ? 'fas fa-bezier-curve text-sky-600' : q.gambar?.type === 'ai' ? 'fas fa-wand-magic-sparkles text-teal-600' : 'fas fa-camera text-emerald-600'}"></i>
                           <span>${escapeHtml(pgImage.credit)}</span>
                         </div>
-                      ` : ''}
+                      ` : ''}`;
+                      })()}
                       <div class="image-hover-actions absolute top-1.5 right-1.5 flex items-center gap-1 print:hidden opacity-0 group-hover:opacity-100 transition-opacity">
                         <button type="button" class="btn-change-soal-image bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded flex items-center gap-1 text-[10px] font-bold shadow cursor-pointer" title="Ganti gambar ini (upload / link URL)" data-type="pg" data-qindex="${pgIdx}">
                           <i class="fas fa-camera"></i> Ganti
@@ -4414,6 +4446,8 @@ function openBatchRegenerateModal(selectedList, data, formData) {
             replacement.gambar = await makeDurableQuestionImage(replacement.gambar.url, {
               title: replacement.gambar.title || 'Stimulus soal',
               credit: replacement.gambar.credit || 'Sumber gambar',
+              provider: replacement.gambar.provider || '',
+              type: replacement.gambar.type || '',
             });
           }
         }

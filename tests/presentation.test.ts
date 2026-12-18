@@ -98,6 +98,23 @@ describe('Presentation Schemas & Normalization Tests', () => {
             expect(parsed.data.source).toBe('vultr-ai');
             expect(parsed.data.url).toContain('data:image/png;base64,');
         }
+
+        const modelScopeImage = {
+            source: 'modelscope-ai',
+            provider: 'scope',
+            url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=',
+            alt: 'Siklus Air Sederhana',
+            query: 'water cycle',
+            creditName: 'ModelScope (Z-Image-Turbo)',
+            creditUrl: 'https://modelscope.ai',
+            unsplashId: 'scope_12345',
+        };
+        const parsedScope = presentationImageSchema.safeParse(modelScopeImage);
+        expect(parsedScope.success).toBe(true);
+        if (parsedScope.success) {
+            expect(parsedScope.data.source).toBe('modelscope-ai');
+            expect(parsedScope.data.provider).toBe('scope');
+        }
     });
 
     it('should accept imageQuery on imageText layout without failing validation before image attachment', () => {

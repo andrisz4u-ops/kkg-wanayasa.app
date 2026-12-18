@@ -239,7 +239,8 @@ const speakerNotesSchema = z
     .nullable();
 
 export const presentationImageSchema = z.object({
-    source: z.enum(['unsplash', 'vultr-ai']).default('unsplash'),
+    source: z.enum(['unsplash', 'wikimedia', 'vultr-ai', 'modelscope-ai']).default('unsplash'),
+    provider: z.enum(['scope', 'vultr', 'wiki', 'svg', 'manual']).optional(),
     url: z.string().refine(val => /^https?:\/\//i.test(val) || /^data:image\/[a-zA-Z+]+;base64,/i.test(val), 'URL gambar tidak valid'),
     alt: z.string().max(300).optional().default('Visual materi pembelajaran'),
     query: z.string().max(300).optional().default('materi'),

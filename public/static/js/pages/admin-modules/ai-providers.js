@@ -260,9 +260,9 @@ function renderProviderCard(p, idx) {
         </span>
         <div class="flex items-center gap-1.5">
           ${(p.capability === 'image' || p.capability === 'both' ||
-             (p.slug && (p.slug.includes('vultr') || p.slug.includes('image') || p.slug.includes('flux'))) ||
+             (p.slug && (p.slug.includes('vultr') || p.slug.includes('modelscope') || p.slug.includes('image') || p.slug.includes('flux'))) ||
              (p.model && (p.model.includes('image') || p.model.includes('turbo') || p.model.includes('flux') || p.model.includes('sd')))) ? `
-            <button id="test-img-btn-${p.id}" onclick="testAiProviderImageGen(${p.id})" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Uji generasi gambar langsung dengan Z-Image Turbo">
+            <button id="test-img-btn-${p.id}" onclick="testAiProviderImageGen(${p.id})" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Uji generasi gambar langsung (ModelScope / Vultr)">
               <i class="fas fa-image text-[10px]"></i> Tes Gambar
             </button>
           ` : ''}
@@ -432,15 +432,21 @@ window.testAiProviderImageGen = async function testAiProviderImageGen(id) {
     const data = res.data || {};
     if (data.url) {
       const imgElem = document.getElementById('ai-img-test-result');
+      const badgeElem = document.getElementById('ai-img-test-provider-badge');
       const latElem = document.getElementById('ai-img-test-latency');
       const promptElem = document.getElementById('ai-img-test-prompt');
       const subElem = document.getElementById('ai-img-test-subtitle');
 
       const safeImgUrl = sanitizeSafeUrl(data.url);
       if (imgElem && safeImgUrl) imgElem.src = safeImgUrl;
+      const providerTag = data.providerTag || (/modelscope/i.test(data.model || '') ? 'scope' : 'vultr');
+      if (badgeElem) {
+        badgeElem.className = `pointer-events-none select-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide shadow-sm text-white ${providerTag === 'scope' ? 'bg-teal-600/90 border-teal-300/60' : 'bg-indigo-600/90 border-indigo-300/60'}`;
+        badgeElem.innerHTML = `<i class="fas fa-wand-magic-sparkles text-[9px]"></i><span>${providerTag}</span>`;
+      }
       if (latElem) latElem.textContent = `Latency: ${data.latency_ms || 0}ms`;
       if (promptElem) promptElem.textContent = data.prompt || '-';
-      if (subElem) subElem.textContent = `Model: ${data.model || 'z-image-turbo'}`;
+      if (subElem) subElem.textContent = `Model: ${data.model || 'z-image-turbo'} (${providerTag})`;
 
       if (typeof window.openAdminModal === 'function') {
         window.openAdminModal('ai-image-test-modal');
@@ -448,7 +454,7 @@ window.testAiProviderImageGen = async function testAiProviderImageGen(id) {
         const modal = document.getElementById('ai-image-test-modal');
         if (modal) modal.classList.remove('hidden');
       }
-      moduleToast('AI Provider', `Berhasil generate gambar Z-Image Turbo (${data.latency_ms}ms)!`, 'success');
+      moduleToast('AI Provider', `Berhasil generate gambar [${providerTag}] (${data.latency_ms}ms)!`, 'success');
     } else {
       moduleToast('AI Provider', res.message || 'Gagal menghasilkan gambar', 'error');
     }
@@ -889,6 +895,16 @@ const PRESETS = {
     model: 'openai/gpt-4o',
     max_tokens: 8192,
   },
+  modelscope_image: {
+    name: 'ModelScope (Z-Image-Turbo Gratis)',
+    slug: 'modelscope-image',
+    api_type: 'openai_compat',
+    base_url: 'https://api-inference.modelscope.ai/v1',
+    model: 'Tongyi-MAI/Z-Image-Turbo',
+    max_tokens: 4096,
+    capability: 'image',
+    priority: 1,
+  },
   vultr_inference: {
     name: 'Vultr Serverless (Z-Image Turbo)',
     slug: 'vultr-image',
@@ -920,6 +936,8 @@ window.applyAiPreset = function applyAiPreset(presetKey) {
   document.getElementById('aip-max_tokens').value = preset.max_tokens;
   const capSel = document.getElementById('aip-capability');
   if (capSel) capSel.value = preset.capability || 'text';
+  const prioEl = document.getElementById('aip-priority');
+  if (prioEl && preset.priority !== undefined) prioEl.value = String(preset.priority);
   moduleToast('Preset', `Preset ${preset.name} diterapkan! Masukkan API Key Anda.`, 'info');
 };
 

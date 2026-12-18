@@ -1,4 +1,4 @@
-import { showToast, showLoading, hideLoading, populateAiModelSelect, renderTahunAjaranOptions, detectUserDefaultKelas, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
+import { escapeHtml, showToast, showLoading, hideLoading, populateAiModelSelect, renderTahunAjaranOptions, detectUserDefaultKelas, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
 import { api, apiFetch } from '../api.js';
 import { state } from '../state.js';
 import { navigate } from '../router.js';
@@ -1382,7 +1382,7 @@ window.removeLkpdSvg = function (pertemuanIdx) {
   if (!p?.lkpd) return;
   delete p.lkpd.gambar;
   delete p.lkpd.visual_stimulus;
-  renderRppPreview(currentRppFormData, currentRppContent);
+  renderResult(currentRppContent, currentRppFormData);
   showToast('Diagram LKM dihapus.', 'info');
 };
 
@@ -1444,9 +1444,9 @@ window.openLkpdSvgPicker = async function (pertemuanIdx) {
     if (!type) return;
     try {
       const res = await api('/kisi/visual-render', { method: 'POST', body: { type, params: readParams() } });
-      if (res?.data?.dataUri) {
+      if (res?.data?.dataUri && /^data:image\/(svg\+xml|png|jpeg|webp);/i.test(String(res.data.dataUri))) {
         latestRendered = { type, params: readParams(), ...res.data };
-        prev.innerHTML = `<img src="${res.data.dataUri}" alt="${escapeHtml(res.data.title)}" style="max-height:200px;max-width:100%;height:auto;" />`;
+        prev.innerHTML = `<img src="${escapeHtml(res.data.dataUri)}" alt="${escapeHtml(res.data.title)}" style="max-height:200px;max-width:100%;height:auto;" />`;
       }
     } catch {
       prev.innerHTML = '<span style="font-size:12px;color:#dc2626;">Gagal memuat pratinjau diagram.</span>';
@@ -1491,7 +1491,7 @@ window.openLkpdSvgPicker = async function (pertemuanIdx) {
       height: latestRendered.height
     };
     modal.remove();
-    renderRppPreview(currentRppFormData, currentRppContent);
+    renderResult(currentRppContent, currentRppFormData);
     showToast(`Diagram "${latestRendered.title}" dipasang ke LKM!`, 'success');
   };
 };

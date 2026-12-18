@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import * as utils from '../public/static/js/utils.js';
 import { runCpQualityGate } from '../public/static/js/pages/analisis-cp/validator.js';
 import { renderVerificationView } from '../public/static/js/pages/analisis-cp/verification-view.js';
@@ -42,5 +44,25 @@ describe('browser module contracts', () => {
     expect(onChange).toHaveBeenCalledOnce();
     expect(onBack).toHaveBeenCalledOnce();
     expect(onValidate).toHaveBeenCalledWith(expect.objectContaining({ _audit: expect.any(Object) }));
+  });
+
+  it('ensures every page module calling escapeHtml imports or defines it locally and rpp.js has no undefined renderRppPreview', () => {
+    const pagesDir = join(__dirname, '..', 'public', 'static', 'js', 'pages');
+    const scanFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) return scanFiles(full);
+      return ent.name.endsWith('.js') ? [full] : [];
+    });
+
+    for (const file of scanFiles(pagesDir)) {
+      const src = readFileSync(file, 'utf8');
+      if (/\bescapeHtml\s*\(/.test(src)) {
+        const hasDef = /(function\s+escapeHtml|import\s+\{[^}]*\bescapeHtml\b|const\s+escapeHtml\s*=)/.test(src);
+        expect(hasDef, `${file} calls escapeHtml() without importing or defining it`).toBe(true);
+      }
+    }
+
+    const rppSrc = readFileSync(join(pagesDir, 'rpp.js'), 'utf8');
+    expect(rppSrc).not.toMatch(/\brenderRppPreview\s*\(/);
   });
 });

@@ -76,10 +76,12 @@ describe('Ruang Pengawas Mode Routes & Security Boundaries', () => {
     }, { ...ENV_STUB, DB: db as any } as any);
   };
 
-  it('enforces role-based access: 401 guest, 403 guru/operator, 200 pengawas/ketua_kkg/admin', async () => {
+  it('enforces role-based access: 401 guest, 403 guru/operator/ketua_kkg/admin, 200 pengawas only', async () => {
     expect((await req('/api/pengawas/overview')).status).toBe(401);
     expect((await req('/api/pengawas/overview', 'sess-guru')).status).toBe(403);
     expect((await req('/api/pengawas/overview', 'sess-operator')).status).toBe(403);
+    expect((await req('/api/pengawas/overview', 'sess-ketua')).status).toBe(403);
+    expect((await req('/api/pengawas/overview', 'sess-admin')).status).toBe(403);
 
     const pgwRes = await req('/api/pengawas/overview', 'sess-pengawas');
     expect(pgwRes.status).toBe(200);
@@ -95,14 +97,6 @@ describe('Ruang Pengawas Mode Routes & Security Boundaries', () => {
       hadir_count: 1,
       ready_reflection_count: 1,
     });
-
-    const ketuaRes = await req('/api/pengawas/overview', 'sess-ketua');
-    expect(ketuaRes.status).toBe(200);
-    expect(((await ketuaRes.json()) as any).data.can_sign_pengawas).toBe(false);
-
-    const adminRes = await req('/api/pengawas/overview', 'sess-admin');
-    expect(adminRes.status).toBe(200);
-    expect(((await adminRes.json()) as any).data.can_sign_pengawas).toBe(true);
   });
 
   it('keeps Pengawas strictly blocked (403) from /api/admin while granting read-only 6-module AI analytics', async () => {

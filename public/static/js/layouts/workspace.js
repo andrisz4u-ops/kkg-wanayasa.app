@@ -14,7 +14,7 @@ function getEffectiveRole(user) {
 function visibleSections(sections) {
   const role = getEffectiveRole(state.user);
   const canManage = ['super_admin', 'admin', 'operator'].includes(role);
-  const canSupervise = ['super_admin', 'admin', 'pengawas', 'ketua_kkg'].includes(role);
+  const canSupervise = role === 'pengawas';
   return sections.filter(section => {
     if (section.admin && !canManage) return false;
     if (section.supervision && !canSupervise) return false;
@@ -93,7 +93,7 @@ export function renderWorkspaceSidebarNavigation(sections, page) {
     ['program-sekolah', 'Program'],
   ];
   const effectiveRole = getEffectiveRole(state.user);
-  if (['super_admin', 'admin', 'pengawas', 'ketua_kkg'].includes(effectiveRole)) {
+  if (effectiveRole === 'pengawas') {
     featured.push(['pengawas', 'Ruang Pengawas']);
   }
   if (['super_admin', 'admin', 'operator'].includes(effectiveRole)) {
@@ -136,7 +136,7 @@ export function renderWorkspaceLayout({ content, page, meta, name, topNav, sideb
     kepala_sekolah: 'Kepala Sekolah',
   })[effectiveRole] || 'Pendidik';
   const canManage = ['admin', 'super_admin', 'operator'].includes(effectiveRole);
-  const canSupervise = ['admin', 'super_admin', 'pengawas', 'ketua_kkg'].includes(effectiveRole);
+  const canSupervise = effectiveRole === 'pengawas';
   const logo = escapeHtml(state.settings?.logo_url || '/static/img/logo-kkg.png');
   const sidebarCompact = getWorkspaceSidebarCompact();
   const brand = `<span class="wk-brand-medallion"><img src="${logo}" alt="Logo KKG" onerror="this.onerror=null; this.src='/static/img/logo-kkg.png'"></span><span class="wk-brand-copy"><strong>${escapeHtml(name)}</strong><small>Guru SD dan KKG</small></span>`;

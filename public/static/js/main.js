@@ -597,8 +597,8 @@ async function render() {
       return;
     }
 
-    if (pengawasPages.includes(page) && !['super_admin', 'admin', 'pengawas', 'ketua_kkg'].includes(effectiveRole)) {
-      showToast('Halaman Ruang Pengawas hanya untuk Pengawas Pembina, Ketua KKG, atau Administrator', 'error');
+    if (pengawasPages.includes(page) && effectiveRole !== 'pengawas') {
+      showToast('Halaman Ruang Pengawas khusus untuk akun Pengawas Pembina', 'error');
       navigate('home');
       return;
     }

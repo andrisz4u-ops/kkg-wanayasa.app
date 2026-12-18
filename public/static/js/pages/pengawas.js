@@ -1,6 +1,6 @@
 /**
  * Ruang Pengawas & Supervisi — Executive Supervision & Certificate Sign-Off Workspace
- * Accessible to Pengawas Pembina, Ketua KKG, Admin, and Super Admin.
+ * Accessible strictly to Pengawas Pembina (role === 'pengawas').
  * Read-only monitoring for schools, KKG activities, and 6-module AI usage;
  * write actions strictly limited to PIN-verified Certificate Sign-Off / Revision
  * and Pengawas self-service Signature & PIN management.
@@ -17,7 +17,7 @@ import {
   sanitizeCsvCell,
 } from '../utils.js';
 
-const ALLOWED_ROLES = new Set(['super_admin', 'admin', 'pengawas', 'ketua_kkg']);
+const ALLOWED_ROLES = new Set(['pengawas']);
 
 let activeTab = 'approvals'; // 'approvals' | 'ai' | 'schools' | 'signer'
 let approvalFilter = 'pending'; // 'pending' | 'approved' | 'all'
@@ -37,10 +37,7 @@ export function canAccessPengawasMode(user = state.user) {
 
 function getRoleDisplay(roleKey) {
   const map = {
-    super_admin: 'Super Admin (Pratinjau Pengawas)',
-    admin: 'Administrator (Pratinjau Pengawas)',
     pengawas: 'Pengawas Pembina SD',
-    ketua_kkg: 'Ketua KKG (Monitoring Gugus)',
   };
   return map[roleKey] || 'Pengawas Pembina';
 }
@@ -84,7 +81,7 @@ export async function renderPengawas() {
           <i class="fas fa-user-shield" aria-hidden="true"></i>
         </div>
         <h1 class="font-display text-xl font-bold text-slate-900 mb-2">Akses Terbatas</h1>
-        <p class="text-sm text-slate-600 mb-6">Halaman Ruang Pengawas hanya tersedia untuk Pengawas Pembina, Ketua KKG, dan Administrator.</p>
+        <p class="text-sm text-slate-600 mb-6">Halaman Ruang Pengawas khusus tersedia untuk akun Pengawas Pembina.</p>
         <button type="button" onclick="navigate('home')" class="px-5 py-2.5 rounded-xl text-white text-sm font-semibold cursor-pointer" style="background: var(--color-primary);">
           Kembali ke Beranda
         </button>
@@ -94,7 +91,6 @@ export async function renderPengawas() {
 
   const roleKey = getEffectiveRole();
   const orgName = state.settings?.nama_kkg || state.tenant?.nama || 'KKG Gugus';
-  const isAdmin = ['admin', 'super_admin'].includes(roleKey);
 
   return `
     <div id="pengawas-workspace" class="max-w-7xl mx-auto space-y-6 pb-12">
@@ -124,12 +120,6 @@ export async function renderPengawas() {
               <i class="fas fa-award" style="color: var(--color-primary);" aria-hidden="true"></i>
               <span>Arsip Sertifikat</span>
             </button>
-            ${isAdmin ? `
-              <button type="button" onclick="navigate('admin')" class="px-4 py-2.5 rounded-xl text-white text-xs font-semibold flex items-center gap-2 shadow-2xs hover:opacity-90 cursor-pointer" style="background: var(--color-primary);">
-                <i class="fas fa-sliders" aria-hidden="true"></i>
-                <span>Kembali ke Panel Kontrol</span>
-              </button>
-            ` : ''}
           </div>
         </div>
       </section>
@@ -662,7 +652,7 @@ function renderSignerSelfServiceTab() {
       <div class="bg-white rounded-3xl border border-slate-200 p-8 text-center">
         <i class="fas fa-lock text-2xl text-slate-400 mb-2" aria-hidden="true"></i>
         <p class="text-sm font-semibold text-slate-800">Pengaturan TTD &amp; PIN Pengawas bersifat pribadi</p>
-        <p class="text-xs text-slate-500 mt-1">Hanya akun Pengawas Pembina atau Administrator yang dapat mengubah spesimen TTD dan PIN pengesahan Pengawas.</p>
+        <p class="text-xs text-slate-500 mt-1">Hanya akun Pengawas Pembina yang dapat mengubah spesimen TTD dan PIN pengesahan Pengawas.</p>
       </div>
     `;
   }

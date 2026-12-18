@@ -361,6 +361,15 @@ window.initDashboardCharts = async function () {
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { usePointStyle: true, font: { size: 10 } } } } }
       });
+      const memberDetails = memberCtx.closest('details');
+      if (memberDetails && !memberDetails.dataset.chartResizeBound) {
+        memberDetails.dataset.chartResizeBound = '1';
+        memberDetails.addEventListener('toggle', () => {
+          if (memberDetails.open && memberChart) {
+            requestAnimationFrame(() => memberChart?.resize());
+          }
+        });
+      }
     }
   } catch (e) {
     console.error('Failed to load charts:', e);

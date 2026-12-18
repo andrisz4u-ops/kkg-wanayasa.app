@@ -1,6 +1,6 @@
 /**
  * Ruang Pengawas & Supervisi Routes (Strictly Read-Only Executive Monitoring)
- * Allows Pengawas Pembina, Ketua KKG, Admin, and Super Admin to inspect:
+ * Allows Pengawas Pembina (role: pengawas) strictly to inspect:
  * - Certificate sign-off queue & activity attendance
  * - Supervised school directory & participation metrics
  * - 6-module School AI Usage Analytics (shared single source of truth with Admin)
@@ -19,7 +19,7 @@ import type { AppBindings, AppVariables } from '../types/env';
 
 const pengawas = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 
-const PENGAWAS_DASHBOARD_ROLES = ['super_admin', 'admin', 'pengawas', 'ketua_kkg'] as const;
+const PENGAWAS_DASHBOARD_ROLES = ['pengawas'] as const;
 
 function getEffectiveRole(user: any): string {
   return String(user?.role_extended || user?.role_label || user?.role || '').trim().toLowerCase();
@@ -37,7 +37,7 @@ const requirePengawasAccess = async (c: any, next: () => Promise<void>) => {
 
   const effectiveRole = getEffectiveRole(user);
   if (!PENGAWAS_DASHBOARD_ROLES.includes(effectiveRole as any)) {
-    return Errors.forbidden(c, 'Halaman Ruang Pengawas hanya dapat diakses oleh Pengawas Pembina, Ketua KKG, atau Administrator');
+    return Errors.forbidden(c, 'Halaman Ruang Pengawas khusus untuk akun Pengawas Pembina');
   }
 
   c.set('user', user);
@@ -249,7 +249,7 @@ pengawas.get('/overview', async (c) => {
 
     return successResponse(c, {
       viewer_role: viewerRole,
-      can_sign_pengawas: ['super_admin', 'admin', 'pengawas'].includes(viewerRole),
+      can_sign_pengawas: viewerRole === 'pengawas',
       pengawas_signer_ready: {
         has_pin: Boolean(signerPengawasRow?.pin_hash && String(signerPengawasRow.pin_hash).trim()),
         has_signature: Boolean(signerPengawasRow?.signature_r2_key && String(signerPengawasRow.signature_r2_key).trim()),

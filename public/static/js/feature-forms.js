@@ -115,9 +115,14 @@ export function arrangeFeatureForms(root, page, outputSelector) {
     summary?.classList.add('ui-admin-summary');
     const secondary = dashboard?.querySelector('#metric-new-users')?.closest('.grid');
     disclosure([secondary], 'Rincian aktivitas dan konten');
-    for (const [selector, label] of [['#activity-chart', 'Grafik aktivitas'], ['#member-chart', 'Perkembangan anggota'], ['#school-analytics-month', 'Analitik dan peringkat sekolah']]) {
+    const desktopOpen = window.matchMedia('(min-width: 768px)').matches;
+    for (const [selector, label, open] of [
+      ['#activity-chart', 'Grafik aktivitas', desktopOpen],
+      ['#member-chart', 'Perkembangan anggota', false],
+      ['#school-analytics-month', 'Analitik dan peringkat sekolah', desktopOpen],
+    ]) {
       const surface = dashboard?.querySelector(selector)?.closest('.rounded-3xl');
-      if (surface && !surface.querySelector(outputSelector)) disclosure([surface], label, { open: window.matchMedia('(min-width: 768px)').matches });
+      if (surface && !surface.querySelector(outputSelector)) disclosure([surface], label, { open });
     }
     const form = root.querySelector('#panel-profil form') || root.querySelector('#panel-profil');
     if (form && !form.dataset.uiGrouped) {

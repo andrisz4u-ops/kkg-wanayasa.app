@@ -42,7 +42,7 @@ export async function renderAdmin() {
                 <h2 class="text-xl font-display font-semibold tracking-tight text-white">Tindakan cepat</h2>
                 <span id="dashboard-mode-label" class="inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold tracking-wide">Mode Admin Utama</span>
               </div>
-              <p class="mt-1 max-w-2xl leading-relaxed text-xs sm:text-sm">Akses langsung pengelolaan anggota, sekolah, dokumen KKG, dan supervisi gugus.</p>
+              <p class="mt-1 max-w-2xl leading-relaxed text-xs sm:text-sm">Akses langsung pengelolaan anggota, sekolah, dokumen KKG, dan audit sistem.</p>
             </div>
             <div class="flex flex-wrap gap-2 text-xs">
               <button type="button" data-admin-only="true" onclick="showAddUserModal()" class="px-3.5 py-2 rounded-xl transition-colors font-semibold tracking-tight shadow-xs cursor-pointer">
@@ -65,9 +65,6 @@ export async function renderAdmin() {
               </button>
               <button type="button" data-admin-only="true" onclick="switchAdminTab('logs')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
                 <i class="fas fa-history mr-1.5" aria-hidden="true"></i>Audit Log
-              </button>
-              <button type="button" data-admin-only="true" onclick="navigate('pengawas')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
-                <i class="fas fa-user-shield mr-1.5" aria-hidden="true"></i>Ruang Pengawas
               </button>
               <button type="button" onclick="navigate('home')" class="px-3.5 py-2 rounded-xl border transition-colors font-medium cursor-pointer">
                 <i class="fas fa-arrow-up-right-from-square mr-1.5" aria-hidden="true"></i>Beranda

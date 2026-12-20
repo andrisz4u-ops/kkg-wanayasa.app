@@ -21,10 +21,13 @@ export interface BackupRunRecord {
   triggered_by: number | null;
   created_at: string;
   skipped_tables?: string[];
+  pruned_count?: number;
 }
 
 const PUBLIC_SETTINGS_IN_SQL = PUBLIC_ORGANIZATION_KEYS.map(k => `'${k}'`).join(', ');
 const SNAPSHOT_ROW_LIMIT = 5000;
+export const MAX_RETAINED_MANUAL_SNAPSHOTS = 4;
+const SAFE_MANUAL_SNAPSHOT_KEY_RE = /^private\/backups\/snapshots\/\d{4}-\d{2}-\d{2}\/d1-snapshot-[a-zA-Z0-9._-]+\.json$/;
 
 const SNAPSHOT_TABLES: Array<{ name: string; query: string; fallbackQuery?: string }> = [
   {
@@ -97,7 +100,8 @@ export async function createR2GovernanceSnapshot(
   const timestamp = new Date().toISOString();
   const safeTs = timestamp.replace(/[:.]/g, '-');
   const day = timestamp.slice(0, 10);
-  const r2Key = `private/backups/snapshots/${day}/d1-snapshot-${safeTs}.json`;
+  const nonce = crypto.randomUUID().slice(0, 8);
+  const r2Key = `private/backups/snapshots/${day}/d1-snapshot-${safeTs}-${nonce}.json`;
 
   const tables: Record<string, any[]> = {};
   const skippedTables: string[] = [];
@@ -170,6 +174,46 @@ export async function createR2GovernanceSnapshot(
     console.warn('[Backup] Could not record backup_runs ledger row:', err);
   }
 
+  let prunedCount = 0;
+  if (insertedId > 0) {
+    try {
+      const staleRes = await db.prepare(`
+        SELECT id, r2_key
+        FROM backup_runs
+        WHERE backup_type = 'manual_snapshot'
+          AND status = 'completed'
+          AND COALESCE(notes, '') NOT LIKE '%[pruned]%'
+        ORDER BY created_at DESC, id DESC
+        LIMIT 50 OFFSET ?
+      `).bind(MAX_RETAINED_MANUAL_SNAPSHOTS).all();
+
+      const staleRows = (staleRes.results || []) as Array<{ id: number; r2_key: string }>;
+      for (const row of staleRows) {
+        const key = String(row.r2_key || '');
+        const rowId = Number(row.id);
+        if (!Number.isSafeInteger(rowId) || rowId <= 0) continue;
+        if (key === r2Key || key.includes('..') || !SAFE_MANUAL_SNAPSHOT_KEY_RE.test(key)) continue;
+        try {
+          await storage.delete(key);
+          await db.prepare(`
+            UPDATE backup_runs
+            SET notes = CASE
+              WHEN notes IS NULL OR notes = '' THEN '[pruned]'
+              WHEN notes NOT LIKE '%[pruned]%' THEN substr(notes, 1, 235) || ' [pruned]'
+              ELSE notes
+            END
+            WHERE id = ?
+          `).bind(rowId).run();
+          prunedCount++;
+        } catch (delErr) {
+          console.warn(`[Backup] Failed to prune old manual snapshot ${key}:`, delErr);
+        }
+      }
+    } catch (pruneErr) {
+      console.warn('[Backup] Could not prune old manual snapshots:', pruneErr);
+    }
+  }
+
   return {
     id: insertedId,
     backup_type: 'manual_snapshot',
@@ -183,6 +227,7 @@ export async function createR2GovernanceSnapshot(
     triggered_by: triggeredBy,
     created_at: timestamp,
     skipped_tables: skippedTables,
+    pruned_count: prunedCount,
   };
 }
 

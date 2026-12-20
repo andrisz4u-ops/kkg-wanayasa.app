@@ -15,6 +15,10 @@ on:
         type: boolean
         required: false
         default: false
+      keep:
+        description: 'Number of latest weekly backups to keep per cluster (1-52, default 4)'
+        required: false
+        default: '4'
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           INPUT_CLUSTER: ${{ inputs.cluster }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_KEEP: ${{ inputs.keep }}
         run: |
           set -euo pipefail
           ARGS=()
@@ -48,4 +53,10 @@ jobs:
             fi
             ARGS+=(--cluster "$INPUT_CLUSTER")
           fi
+          KEEP_VAL="${INPUT_KEEP:-4}"
+          if ! [[ "$KEEP_VAL" =~ ^[1-9][0-9]?$ ]]; then
+            echo "Invalid keep count: $KEEP_VAL" >&2
+            exit 1
+          fi
+          ARGS+=(--keep "$KEEP_VAL")
           node ./scripts/backup-d1-fleet.mjs "${ARGS[@]}"

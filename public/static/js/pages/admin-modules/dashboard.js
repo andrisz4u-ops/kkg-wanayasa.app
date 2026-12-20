@@ -1155,12 +1155,21 @@ window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = fa
       if (!runs.length) {
         backupBox.innerHTML = '<p class="text-slate-400 italic">Belum ada snapshot tercatat. Backup mingguan otomatis berjalan tiap Minggu 02.00 WIB.</p>';
       } else {
-        backupBox.innerHTML = runs.map(r => `
+        backupBox.innerHTML = runs.map(r => {
+          const isPruned = String(r.notes || '').includes('[pruned]');
+          const statusCls = r.status === 'failed'
+            ? 'text-rose-600'
+            : (isPruned ? 'text-slate-400 line-through' : 'text-emerald-700');
+          const statusLabel = r.status === 'failed'
+            ? 'GAGAL'
+            : `${formatBytesShort(r.size_bytes)}${isPruned ? ' · dirotasi' : ''}`;
+          return `
           <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-100 last:border-0">
-            <span class="truncate text-slate-700" title="${escapeHtml(r.r2_key)}">${escapeHtml(formatDateTime(r.created_at))}</span>
-            <span class="shrink-0 font-mono text-[11px] ${r.status === 'failed' ? 'text-rose-600' : 'text-emerald-700'}">${r.status === 'failed' ? 'GAGAL' : formatBytesShort(r.size_bytes)}</span>
+            <span class="truncate ${isPruned ? 'text-slate-400' : 'text-slate-700'}" title="${escapeHtml(r.r2_key)}">${escapeHtml(formatDateTime(r.created_at))}</span>
+            <span class="shrink-0 font-mono text-[11px] ${statusCls}">${statusLabel}</span>
           </div>
-        `).join('');
+        `;
+        }).join('');
       }
     }
   } catch (err) {

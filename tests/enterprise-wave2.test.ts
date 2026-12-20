@@ -19,6 +19,13 @@ import {
   upsertSchoolAiQuota,
 } from '../src/lib/ai-finops';
 import { createR2GovernanceSnapshot, listBackupRuns } from '../src/lib/backup-snapshot';
+import {
+  buildMarkPrunedSql,
+  buildPruneCandidatesSql,
+  isSafeScheduledBackupKey,
+  parseKeepCount,
+  parseWranglerD1Json,
+} from '../scripts/backup-retention.mjs';
 import { resolveRegionalProfile } from '../src/lib/region-profile';
 import { calculateKaldikStats, generate12MonthGrid, mergeKaldikEvents } from '../src/lib/kaldik-calendar-engine';
 import { getDefaultOrganizationCity, renderMuatanLokalOptions } from '../public/static/js/lib/region-profile.js';
@@ -216,6 +223,82 @@ describe('Wave 2 Enterprise Scale & FinOps Contracts', () => {
       const history = await listBackupRuns(db as any, 5);
       expect(history).toHaveLength(1);
       expect(history[0].r2_key).toBe(record.r2_key);
+
+      // Creating 5 more manual snapshots (6 total) should auto-prune the 2 oldest from R2 (keep latest 4)
+      for (let i = 0; i < 5; i++) {
+        await createR2GovernanceSnapshot(db as any, r2, 30, `Snapshot #${i + 2}`);
+      }
+      expect(r2.store.size).toBe(4);
+      const allManualRuns = db.sqlite
+        .prepare("SELECT id, r2_key, status, notes FROM backup_runs WHERE backup_type = 'manual_snapshot' ORDER BY id ASC")
+        .all() as Array<{ id: number; r2_key: string; status: string; notes: string }>;
+      expect(allManualRuns).toHaveLength(6);
+      expect(allManualRuns[0].notes).toContain('[pruned]');
+      expect(allManualRuns[1].notes).toContain('[pruned]');
+      expect(allManualRuns[2].notes).not.toContain('[pruned]');
+      expect(r2.store.has(allManualRuns[0].r2_key)).toBe(false);
+      expect(r2.store.has(allManualRuns[5].r2_key)).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('enforces safe scheduled backup rolling retention helpers and Wrangler JSON parsing against real backup_runs schema', () => {
+    expect(parseKeepCount(undefined)).toBe(4);
+    expect(parseKeepCount('2')).toBe(2);
+    expect(() => parseKeepCount('0')).toThrow();
+    expect(() => parseKeepCount('53')).toThrow();
+    expect(() => parseKeepCount('4; DROP TABLE backup_runs')).toThrow();
+
+    expect(isSafeScheduledBackupKey('private/backups/d1/2026-12-20/kkg-kiarapedes-db-2026-12-20T09-40-40-534Z.sql.gz')).toBe(true);
+    expect(isSafeScheduledBackupKey('private/backups/d1/../materi/a.sql.gz')).toBe(false);
+    expect(isSafeScheduledBackupKey('materi/modul.pdf')).toBe(false);
+    expect(isSafeScheduledBackupKey('private/assessment-assets/abc.png')).toBe(false);
+
+    const noisyStdout = [
+      'Proxy environment variables detected. We will use your proxy.',
+      '[',
+      '  {',
+      '    "results": [',
+      '      { "id": 1, "r2_key": "private/backups/d1/2026-11-01/kkg-wanayasa-db-2026-11-01T19-00-00-000Z.sql.gz" }',
+      '    ],',
+      '    "success": true',
+      '  }',
+      ']',
+      '🪵 Logs were written to wrangler.log',
+    ].join('\n');
+    const parsed = parseWranglerD1Json(noisyStdout);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].id).toBe(1);
+
+    const db = createMigratedDb();
+    try {
+      // Insert 6 completed scheduled backups + 1 failed run (failed runs must never displace healthy backups)
+      for (let i = 1; i <= 6; i++) {
+        db.sqlite.prepare(`
+          INSERT INTO backup_runs (backup_type, r2_key, size_bytes, status, notes, created_at)
+          VALUES ('scheduled_sql', ?, 1024, 'completed', 'Weekly run', ?)
+        `).run(
+          `private/backups/d1/2026-11-0${i}/kkg-wanayasa-db-2026-11-0${i}T19-00-00-000Z.sql.gz`,
+          `2026-11-0${i} 19:00:00`,
+        );
+      }
+      db.sqlite.prepare(`
+        INSERT INTO backup_runs (backup_type, r2_key, size_bytes, status, notes, created_at)
+        VALUES ('scheduled_sql', 'private/backups/d1/2026-11-07/kkg-wanayasa-db-2026-11-07T19-00-00-000Z.sql.gz', 0, 'failed', 'D1 export failed', '2026-11-07 19:00:00')
+      `).run();
+
+      const candidates = db.sqlite.prepare(buildPruneCandidatesSql(4)).all() as Array<{ id: number; r2_key: string }>;
+      expect(candidates).toHaveLength(2);
+      expect(candidates.map(c => c.id)).toEqual([2, 1]);
+
+      for (const c of candidates) {
+        db.sqlite.exec(buildMarkPrunedSql(c.id));
+      }
+
+      // Second query must return 0 candidates (idempotent, respects CHECK constraint)
+      const remaining = db.sqlite.prepare(buildPruneCandidatesSql(4)).all();
+      expect(remaining).toHaveLength(0);
     } finally {
       db.close();
     }

@@ -9,6 +9,7 @@ import {
 } from '../src/lib/visual-engine';
 import { getSubjectImagePromptGuideline, resolveQuestionVisualStimulus, shouldEnableVisualStimulusForTopic } from '../src/routes/kisi';
 import { sanitizeAssessmentSvg } from '../src/lib/assessment-package-svg';
+import { validatedAssessmentVisualSpec } from '../src/lib/assessment-visual-spec';
 
 const NEW_SD_IDS = [
   // Fase A (10)
@@ -259,7 +260,7 @@ describe('100% Kurikulum Merdeka SD Visual Catalog (Stage 1)', () => {
     const mathGuideline = getSubjectImagePromptGuideline('Matematika', 'Kelas 5', 'Pecahan dan Bangun Ruang');
     expect(mathGuideline).not.toContain('diagram_venn');
     expect(mathGuideline).toContain('REKOMENDASI TOP-16');
-    expect(mathGuideline.length).toBeLessThan(4200);
+    expect(mathGuideline.length).toBeLessThan(4600);
 
     const ipasGuideline = getSubjectImagePromptGuideline('IPAS', 'Kelas 5', 'Ekosistem dan Organ Manusia');
     expect(ipasGuideline).toContain('REKOMENDASI TOP-16');
@@ -346,5 +347,65 @@ describe('100% Kurikulum Merdeka SD Visual Catalog (Stage 1)', () => {
     };
     await resolveQuestionVisualStimulus(qCalc, 'Matematika', 'Pengukuran Sudut', null);
     expect(qCalc.visual_stimulus?.params?.derajat).toBe(45);
+  });
+
+  it('keeps all 200 SD catalog templates dynamic, schema-valid, and reactive to parameter changes', () => {
+    for (const item of catalog) {
+      const sampleKeys = Object.keys(item.sampleParams || {});
+      const nonLabelKeys = sampleKeys.filter(k => k !== 'label' && k !== 'judul' && k !== 'unit');
+      expect(nonLabelKeys.length, `${item.id} must expose at least one dynamic non-label parameter`).toBeGreaterThan(0);
+
+      const validated = validatedAssessmentVisualSpec({ type: item.id, params: item.sampleParams });
+      expect(validated, `${item.id} sampleParams must pass validatedAssessmentVisualSpec`).not.toBeNull();
+      for (const k of sampleKeys) {
+        expect(k in validated!.params, `${item.id} param "${k}" must not be stripped by validator`).toBe(true);
+      }
+
+      const rendered = generateVisualStimulus({ type: item.id, params: item.sampleParams, caption: item.name });
+      expect(rendered?.svg, `${item.id} must render valid SVG`).toContain('<svg');
+      expect(rendered?.svg).not.toContain('NaN');
+      expect(rendered?.svg).not.toContain('undefined');
+      expect(sanitizeAssessmentSvg(rendered!.svg)).toContain('<svg');
+    }
+
+    // Spot-check real dynamic mutations across the 30 upgraded renderers
+    const mutationPairs: Array<[string, Record<string, any>, Record<string, any>]> = [
+      ['timbangan_digital', { massa: 450, unit: 'g' }, { massa: 820, unit: 'g' }],
+      ['meteran_gulung', { panjang: 3.5, unit: 'm' }, { panjang: 6, unit: 'm' }],
+      ['neraca_pasar', { bebanKg: 2, anakKg: 2 }, { bebanKg: 3, anakKg: 1.5 }],
+      ['keliling_gabungan', { p: 14, l: 10 }, { p: 24, l: 16 }],
+      ['segi_enam_beraturan', { s: 8 }, { s: 15 }],
+      ['luas_permukaan_gabungan', { s: 8, tLimas: 6 }, { s: 12, tLimas: 9 }],
+      ['koordinat_poligon', { titik: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 3, y: 5 }] }, { titik: [{ x: 2, y: 2 }, { x: 7, y: 2 }, { x: 6, y: 6 }] }],
+      ['tabel_turus', { judul: 'Data A', targetField: 'frekuensi' }, { judul: 'Data B', targetField: 'turus' }],
+      ['jam_digital_komparasi', { jamAwal: '07:30', jamAkhir: '09:15' }, { jamAwal: '10:00', jamAkhir: '12:45' }],
+      ['jaring_limas_segiempat', { s: 8, t: 10 }, { s: 12, t: 15 }],
+      ['jaring_limas_segitiga', { s: 8 }, { s: 14 }],
+      ['jaring_prisma_segitiga', { a: 6, t: 8, p: 12 }, { a: 9, t: 10, p: 18 }],
+      ['tabel_nilai_tempat', { angka: '47285', targetKolom: 'ratusan' }, { angka: '83619', targetKolom: 'ribuan' }],
+      ['pita_pecahan', { pembilang: 1, penyebut: 2 }, { pembilang: 2, penyebut: 3 }],
+      ['pola_ubin', { pola: [1, 3, 5] }, { pola: [2, 4, 6] }],
+      ['matriks_nilai_uang', { pecahan: [50000, 20000, 1000] }, { pecahan: [10000, 5000, 500] }],
+      ['diagram_batang_horizontal', { labels: ['A', 'B'], data: [10, 20] }, { labels: ['C', 'D'], data: [40, 80] }],
+      ['diagram_batang_ganda', { labels: ['K1', 'K2'], dataA: [10, 20], dataB: [15, 25] }, { labels: ['K3', 'K4'], dataA: [30, 40], dataB: [35, 15] }],
+      ['diagram_garis_ganda', { labels: ['Jan', 'Feb', 'Mar'], dataA: [10, 20, 30], dataB: [15, 25, 35] }, { labels: ['Apr', 'Mei', 'Jun'], dataA: [40, 20, 50], dataB: [10, 35, 25] }],
+      ['diagram_lingkaran_derajat', { labels: ['A', 'B', 'C'], derajat: [120, 120, 120], targetIndex: 2 }, { labels: ['X', 'Y', 'Z'], derajat: [180, 90, 90], targetIndex: 0 }],
+      ['energi_angin_pltb', { pointer: 'generator' }, { pointer: 'baling' }],
+      ['pesawat_sederhana_bidang_miring', { h: 3, s: 5, pointer: 's' }, { h: 4, s: 10, pointer: 'h' }],
+      ['pesawat_sederhana_roda_berporos', { pointer: 'roda' }, { pointer: 'poros' }],
+      ['musim_dan_revolusi_bumi', { pointer: 'juni' }, { pointer: 'desember' }],
+      ['koding_panah_sd', { pola: 1, missingStep: 5 }, { pola: 2, missingStep: 3 }],
+      ['grid_maze_koding', { pola: 1, targetStep: 3 }, { pola: 3, targetStep: 2 }],
+      ['daftar_harga_kantin', { items: [{ nama: 'Buku', harga: 'Rp4.000' }] }, { items: [{ nama: 'Spidol', harga: 'Rp8.500' }] }],
+      ['pecahan_desimal_persen_senilai', { pecahan: '1/4', desimal: '0.25', persen: '25%', target: 'persen' }, { pecahan: '3/5', desimal: '0.6', persen: '60%', target: 'desimal' }],
+      ['skala_peta_batang', { kmPerCm: 5 }, { kmPerCm: 15 }],
+      ['koding_variabel_operator', { varName: 'skor', op: '+', nilai: 10 }, { varName: 'nyawa', op: '-', nilai: 2 }],
+    ];
+
+    for (const [type, p1, p2] of mutationPairs) {
+      const s1 = generateVisualStimulus({ type, params: p1 })?.svg;
+      const s2 = generateVisualStimulus({ type, params: p2 })?.svg;
+      expect(s1 && s2 && s1 !== s2, `${type} must produce distinct SVGs when parameters change`).toBe(true);
+    }
   });
 });

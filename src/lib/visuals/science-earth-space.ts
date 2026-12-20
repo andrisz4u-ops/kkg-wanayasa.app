@@ -1301,37 +1301,59 @@ export function renderGerakSemuMatahariSvg(params: GerakSemuMatahariParams): str
 
 // 22. Musim dan Revolusi Bumi (Kemiringan Sumbu 23.5°)
 export function renderMusimDanRevolusiBumiSvg(params: MusimDanRevolusiBumiParams): string {
+  const pointer = String(params.pointer || 'desember').toLowerCase();
   const labelChar = params.label || 'X';
+
+  const badgePos = pointer.includes('jun')
+    ? { x: 70, y: 115 }
+    : pointer.includes('mar')
+      ? { x: 200, y: 60 }
+      : pointer.includes('sep')
+        ? { x: 200, y: 170 }
+        : { x: 330, y: 115 };
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 220" width="400" height="220" style="background:#0f172a; font-family:'Segoe UI',Arial,sans-serif;">
   <rect width="400" height="220" fill="#0f172a" stroke="#334155" stroke-width="1.5" rx="8"/>
   <text x="200" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#f8fafc">Revolusi Bumi &amp; Kemiringan Sumbu 23.5°</text>
 
   <!-- Orbit Elips Putus-putus -->
-  <ellipse cx="200" cy="115" rx="140" ry="55" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,4"/>
+  <ellipse cx="200" cy="115" rx="130" ry="55" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,4"/>
 
   <!-- Matahari di Pusat -->
   <circle cx="200" cy="115" r="22" fill="#f59e0b" stroke="#fbbf24" stroke-width="3" filter="drop-shadow(0 0 10px #f59e0b)"/>
   <text x="200" y="119" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">Matahari</text>
 
-  <!-- Posisi Bumi Juni (Kiri) - Miring ke Arah Matahari -->
+  <!-- Posisi Bumi 21 Maret (Atas) -->
+  <g transform="translate(200, 60)">
+    <circle cx="0" cy="0" r="11" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="22" y="-3" text-anchor="start" font-size="7.5" font-weight="bold" fill="#94a3b8">21 Mar</text>
+  </g>
+
+  <!-- Posisi Bumi 23 September (Bawah) -->
+  <g transform="translate(200, 170)">
+    <circle cx="0" cy="0" r="11" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="22" y="3" text-anchor="start" font-size="7.5" font-weight="bold" fill="#94a3b8">23 Sep</text>
+  </g>
+
+  <!-- Posisi Bumi Juni (Kiri) -->
   <g transform="translate(70, 115)">
-    <line x1="-12" y1="-28" x2="12" y2="28" stroke="#94a3b8" stroke-width="1.5"/>
-    <circle cx="0" cy="0" r="15" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+    <line x1="-12" y1="-26" x2="12" y2="26" stroke="#94a3b8" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="14" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
     <text x="0" y="32" text-anchor="middle" font-size="7.5" font-weight="bold" fill="#94a3b8">21 Juni</text>
   </g>
 
-  <!-- Posisi Bumi Desember (Kanan) - Miring Menjauhi Matahari -->
+  <!-- Posisi Bumi Desember (Kanan) -->
   <g transform="translate(330, 115)">
-    <line x1="-12" y1="-28" x2="12" y2="28" stroke="#94a3b8" stroke-width="1.5"/>
-    <circle cx="0" cy="0" r="15" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+    <line x1="-12" y1="-26" x2="12" y2="26" stroke="#94a3b8" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="14" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
     <text x="0" y="32" text-anchor="middle" font-size="7.5" font-weight="bold" fill="#94a3b8">22 Des</text>
-    <!-- Target Badge -->
-    <circle cx="0" cy="0" r="10" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
-    <text x="0" y="4" text-anchor="middle" font-size="9" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
   </g>
 
-  <text x="200" y="200" text-anchor="middle" font-size="9.5" font-weight="600" fill="#94a3b8">Kondisi musim di belahan bumi utara pada posisi "[${escapeXml(labelChar)}]" adalah musim ...</text>
+  <!-- Target Badge Dinamis -->
+  <circle cx="${badgePos.x}" cy="${badgePos.y}" r="10" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="${badgePos.x}" y="${badgePos.y + 3.5}" text-anchor="middle" font-size="9" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
+
+  <text x="200" y="204" text-anchor="middle" font-size="9.5" font-weight="600" fill="#94a3b8">Kondisi musim di belahan bumi utara pada posisi "[${escapeXml(labelChar)}]" adalah musim ...</text>
 </svg>`;
 }
 

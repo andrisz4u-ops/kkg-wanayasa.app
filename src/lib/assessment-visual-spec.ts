@@ -73,6 +73,21 @@ const SUPPLEMENTAL_SCHEMAS: Record<string, Record<string, ParamSchema>> = {
   diagram_sankey_energi: { input: NUMBER, berguna: NUMBER, terbuang: NUMBER, label: TEXT },
   diagram_alur_logika_gerbang: { pointer: TEXT, label: TEXT },
   operasi_pecahan_visual: { penyebut: NUMBER, penyebut1: NUMBER, penyebut2: NUMBER, pembilang1: NUMBER, pembilang2: NUMBER, operasi: TEXT, label: TEXT },
+  // Supplemental dual-alias schemas for full 200/200 dynamic SD renderers
+  timbangan_digital: { massa: NUMBER, massaGram: NUMBER, unit: TEXT, label: TEXT },
+  meteran_gulung: { panjang: NUMBER, panjangCm: NUMBER, unit: TEXT, label: TEXT },
+  neraca_pasar: { bebanKg: NUMBER, anakKg: NUMBER, anakTimbangan: { kind: 'array', item: NUMBER }, labelBenda: TEXT, label: TEXT },
+  keliling_gabungan: { p: NUMBER, l: NUMBER, panjang: NUMBER, lebar: NUMBER, unit: TEXT, label: TEXT },
+  segi_enam_beraturan: { s: NUMBER, sisi: NUMBER, unit: TEXT, label: TEXT },
+  luas_permukaan_gabungan: { s: NUMBER, tLimas: NUMBER, p: NUMBER, l: NUMBER, t: NUMBER, unit: TEXT, label: TEXT },
+  koordinat_poligon: { bentuk: TEXT, label: TEXT },
+  tabel_turus: { kategoriLabel: TEXT, targetIndex: NUMBER, data: { kind: 'array', item: { kind: 'object', fields: { label: TEXT, count: NUMBER, targetField: TEXT } } } },
+  jam_digital_komparasi: { jam: NUMBER, menit: NUMBER, jamAwal: TEXT, jamAkhir: TEXT, label: TEXT },
+  jaring_limas_segiempat: { sisiAlas: NUMBER, tinggiSegitiga: NUMBER, unit: TEXT, target: TEXT, label: TEXT },
+  jaring_limas_segitiga: { unit: TEXT, target: TEXT, label: TEXT },
+  jaring_prisma_segitiga: { unit: TEXT, target: TEXT, label: TEXT },
+  pesawat_sederhana_roda_berporos: { R: NUMBER, r: NUMBER, pointer: TEXT, label: TEXT },
+  grid_maze_koding: { perintah: { kind: 'array', item: TEXT }, pola: NUMBER, targetStep: NUMBER, label: TEXT },
 };
 
 function record(value: unknown): value is Record<string, any> {

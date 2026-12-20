@@ -1513,48 +1513,52 @@ export function renderSudutJarumJamSvg(params: {
  * 25. Render Jaring-jaring Limas Segiempat
  */
 export function renderJaringLimasSegiempatSvg(params: {
+  s?: number;
+  t?: number;
   sisiAlas?: number;
   tinggiSegitiga?: number;
+  unit?: string;
+  target?: string;
   label?: string;
 }): string {
+  const sVal = safeNum(params.s ?? params.sisiAlas, 8, 1, 100);
+  const tVal = safeNum(params.t ?? params.tinggiSegitiga, 10, 1, 100);
+  const unit = params.unit || 'cm';
+  const target = String(params.target || 'sisi_tegak').toLowerCase();
   const s = 60;
   const h = 55;
   const labelChar = params.label || 'X';
 
-  const cx = 175;
+  const cx = 165;
   const cy = 135;
+  const badgeX = target.includes('alas') ? cx : cx;
+  const badgeY = target.includes('alas') ? cy : cy - s / 2 - h / 2 - 2;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 270" width="380" height="270" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">
   <defs>
-    <!-- Gradien Alas Persegi -->
     <linearGradient id="jaringLimasAlasGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#e0f2fe"/>
       <stop offset="100%" stop-color="#bae6fd"/>
     </linearGradient>
-
-    <!-- Gradien Sisi Tegak Segitiga -->
     <linearGradient id="jaringLimasTriGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#fef3c7"/>
       <stop offset="100%" stop-color="#fde68a"/>
     </linearGradient>
-
-    <!-- Drop Shadow Badge -->
     <filter id="badgeShdwLimasNet" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.22"/>
     </filter>
   </defs>
 
-  <!-- Frame Luar -->
   <rect x="2" y="2" width="376" height="266" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
   <text x="190" y="22" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Geometri 3D: Jaring-jaring Limas Segiempat</text>
 
-  <!-- 4 Segitiga Selimut Mekar (Atas, Bawah, Kiri, Kanan) -->
+  <!-- 4 Segitiga Selimut Mekar -->
   <polygon points="${cx - s / 2},${cy - s / 2} ${cx + s / 2},${cy - s / 2} ${cx},${cy - s / 2 - h}" fill="url(#jaringLimasTriGrad)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>
   <polygon points="${cx - s / 2},${cy + s / 2} ${cx + s / 2},${cy + s / 2} ${cx},${cy + s / 2 + h}" fill="url(#jaringLimasTriGrad)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>
   <polygon points="${cx - s / 2},${cy - s / 2} ${cx - s / 2},${cy + s / 2} ${cx - s / 2 - h},${cy}" fill="url(#jaringLimasTriGrad)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>
   <polygon points="${cx + s / 2},${cy - s / 2} ${cx + s / 2},${cy + s / 2} ${cx + s / 2 + h},${cy}" fill="url(#jaringLimasTriGrad)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>
 
-  <!-- Garis Lipatan Putus-Putus pada Pertemuan Alas & Segitiga -->
+  <!-- Garis Lipatan Putus-Putus -->
   <line x1="${cx - s / 2}" y1="${cy - s / 2}" x2="${cx + s / 2}" y2="${cy - s / 2}" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4,3"/>
   <line x1="${cx - s / 2}" y1="${cy + s / 2}" x2="${cx + s / 2}" y2="${cy + s / 2}" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4,3"/>
   <line x1="${cx - s / 2}" y1="${cy - s / 2}" x2="${cx - s / 2}" y2="${cy + s / 2}" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4,3"/>
@@ -1562,28 +1566,30 @@ export function renderJaringLimasSegiempatSvg(params: {
 
   <!-- Alas Persegi Pusat -->
   <rect x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" fill="url(#jaringLimasAlasGrad)" stroke="#0284c7" stroke-width="2" rx="1"/>
-  <text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">Alas</text>
+  ${target.includes('alas') ? '' : `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">Alas</text>`}
 
-  <!-- Garis Tinggi Segitiga Atas (Panduan Lipat) -->
-  <line x1="${cx}" y1="${cy - s / 2}" x2="${cx}" y2="${cy - s / 2 - h}" stroke="#d97706" stroke-width="1" stroke-dasharray="3,2"/>
+  <!-- Garis Tinggi Segitiga Bawah + Dimensi Dinamis -->
+  <line x1="${cx}" y1="${cy + s / 2}" x2="${cx}" y2="${cy + s / 2 + h}" stroke="#d97706" stroke-width="1.2" stroke-dasharray="3,2"/>
+  <text x="${cx}" y="${cy + s / 2 + h + 13}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#b45309">t = ${tVal} ${escapeXml(unit)}</text>
+  <text x="${cx - s / 2 - h / 2}" y="${cy + s / 2 + 16}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0369a1">s = ${sVal} ${escapeXml(unit)}</text>
 
-  <!-- Target Badge X pada Segitiga Sisi Tegak Atas -->
-  <g transform="translate(${cx}, ${cy - s / 2 - h / 2 - 2})" filter="url(#badgeShdwLimasNet)">
+  <!-- Target Badge X -->
+  <g transform="translate(${badgeX}, ${badgeY})" filter="url(#badgeShdwLimasNet)">
     <circle cx="0" cy="0" r="12" fill="#e11d48" stroke="#ffffff" stroke-width="2"/>
     <text x="0" y="4.5" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
   </g>
 
-  <!-- Kartu Spesifikasi Geometri di Kanan (Bebas Tabrakan) -->
-  <g transform="translate(296, 100)">
-    <rect x="-38" y="-35" width="76" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-    <text x="0" y="-17" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">Komposisi</text>
-    <line x1="-28" y1="-9" x2="28" y2="-9" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="0" y="7" text-anchor="middle" font-size="9" fill="#475569">1 Alas Persegi</text>
-    <text x="0" y="23" text-anchor="middle" font-size="9" fill="#475569">4 Sisi Segitiga</text>
+  <!-- Kartu Spesifikasi Geometri di Kanan -->
+  <g transform="translate(310, 108)">
+    <rect x="-56" y="-42" width="112" height="84" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="0" y="-23" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">Ukuran Jaring</text>
+    <line x1="-44" y1="-15" x2="44" y2="-15" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="0" y="2" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">Alas: ${sVal} × ${sVal} ${escapeXml(unit)}</text>
+    <text x="0" y="18" text-anchor="middle" font-size="9" fill="#475569">Tinggi Δ: ${tVal} ${escapeXml(unit)}</text>
+    <text x="0" y="33" text-anchor="middle" font-size="8.5" fill="#64748b">1 Persegi + 4 Δ</text>
   </g>
 
-  <!-- Prompt Pertanyaan Pedagogis -->
-  <text x="190" y="254" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Bagian bangun sisi tegak yang ditunjuk oleh huruf "${escapeXml(labelChar)}" adalah ...</text>
+  <text x="190" y="256" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Bagian atau luas permukaan jaring-jaring bertanda "${escapeXml(labelChar)}" adalah ...</text>
 </svg>`;
 }
 
@@ -1591,23 +1597,28 @@ export function renderJaringLimasSegiempatSvg(params: {
  * 26. Render Jaring-jaring Limas Segitiga (Tetrahedron)
  */
 export function renderJaringLimasSegitigaSvg(params: {
+  s?: number;
+  unit?: string;
+  target?: string;
   label?: string;
 }): string {
+  const sVal = safeNum(params.s, 8, 1, 100);
+  const unit = params.unit || 'cm';
+  const target = String(params.target || 'selimut').toLowerCase();
   const labelChar = params.label || 'X';
-  const cx = 180;
-  const cy = 135;
-  const s = 65;
-  const h = (s * Math.sqrt(3)) / 2; // ~56.3
+  const cx = 175;
+  const cy = 128;
+  const s = 64;
+  const h = (s * Math.sqrt(3)) / 2;
 
-  // Segitiga tengah menghadap ke atas
   const p1 = { x: cx, y: cy - (2 / 3) * h };
   const p2 = { x: cx - s / 2, y: cy + (1 / 3) * h };
   const p3 = { x: cx + s / 2, y: cy + (1 / 3) * h };
 
-  // 3 Segitiga selubung terlipat keluar
-  const topTip = { x: cx, y: cy - (2 / 3) * h - h };
+  const bottomTip = { x: cx, y: cy + (1 / 3) * h + h };
   const leftTip = { x: cx - s, y: cy + (1 / 3) * h + h / 2 };
   const rightTip = { x: cx + s, y: cy + (1 / 3) * h + h / 2 };
+  const badgeY = target.includes('alas') ? cy : cy + (1 / 3) * h + h / 2;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 270" width="380" height="270" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="380" height="270" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>
@@ -1615,18 +1626,22 @@ export function renderJaringLimasSegitigaSvg(params: {
 
   <!-- Segitiga Alas Tengah -->
   <polygon points="${p1.x},${p1.y} ${p2.x},${p2.y} ${p3.x},${p3.y}" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
-  <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#15803d">Alas</text>
+  ${target.includes('alas') ? '' : `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#15803d">Alas</text>`}
 
   <!-- 3 Segitiga Selubung Terlipat Buka -->
   <polygon points="${p1.x},${p1.y} ${p2.x},${p2.y} ${leftTip.x.toFixed(1)},${leftTip.y.toFixed(1)}" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
   <polygon points="${p1.x},${p1.y} ${p3.x},${p3.y} ${rightTip.x.toFixed(1)},${rightTip.y.toFixed(1)}" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
-  <polygon points="${p2.x},${p2.y} ${p3.x},${p3.y} ${topTip.x.toFixed(1)},${(cy + (1 / 3) * h + h).toFixed(1)}" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <polygon points="${p2.x},${p2.y} ${p3.x},${p3.y} ${bottomTip.x.toFixed(1)},${bottomTip.y.toFixed(1)}" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+
+  <!-- Dimensi Rusuk Dinamis -->
+  <text x="${cx + s + 18}" y="${cy - 4}" text-anchor="start" font-size="10" font-weight="bold" fill="#0369a1">s = ${sVal} ${escapeXml(unit)}</text>
+  <text x="${cx + s + 18}" y="${cy + 12}" text-anchor="start" font-size="8.5" fill="#64748b">(4 bidang Δ)</text>
 
   <!-- Target Badge X -->
-  <circle cx="${cx}" cy="${(cy + (1 / 3) * h + h / 2).toFixed(1)}" r="11" fill="#e11d48"/>
-  <text x="${cx}" y="${(cy + (1 / 3) * h + h / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
+  <circle cx="${cx}" cy="${badgeY.toFixed(1)}" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="${cx}" y="${(badgeY + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
 
-  <text x="190" y="254" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Jaring-jaring bangun ruang yang ditunjukkan oleh gambar di atas adalah ...</text>
+  <text x="190" y="254" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Jaring-jaring bangun ruang berusuk ${sVal} ${escapeXml(unit)} bertanda "${escapeXml(labelChar)}" adalah ...</text>
 </svg>`;
 }
 
@@ -1634,43 +1649,49 @@ export function renderJaringLimasSegitigaSvg(params: {
  * 27. Render Jaring-jaring Prisma Segitiga
  */
 export function renderJaringPrismaSegitigaSvg(params: {
+  a?: number;
+  t?: number;
+  p?: number;
+  unit?: string;
+  target?: string;
   label?: string;
 }): string {
+  const aVal = safeNum(params.a, 6, 1, 100);
+  const tVal = safeNum(params.t, 8, 1, 100);
+  const pVal = safeNum(params.p, 12, 1, 100);
+  const unit = params.unit || 'cm';
+  const target = String(params.target || 'tutup').toLowerCase();
   const labelChar = params.label || 'X';
 
-  const startX = 65;
+  const startX = 48;
   const startY = 100;
-  const w = 70;
+  const w = 68;
   const h = 60;
-  const triH = 45;
+  const triH = 44;
+
+  const badgePos = target.includes('alas') || target.includes('selimut')
+    ? { x: startX + w + w / 2, y: startY + h / 2 }
+    : { x: startX + w + w / 2, y: startY - triH / 2 - 2 };
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 270" width="400" height="270" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">
   <defs>
-    <!-- Gradien Persegi Panjang Selubung -->
     <linearGradient id="prismaNetRectGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ffffff"/>
       <stop offset="100%" stop-color="#f1f5f9"/>
     </linearGradient>
-
-    <!-- Gradien Alas Tengah -->
     <linearGradient id="prismaNetAlasGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#e0f2fe"/>
       <stop offset="100%" stop-color="#bae6fd"/>
     </linearGradient>
-
-    <!-- Gradien Segitiga Penutup -->
     <linearGradient id="prismaNetTriGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#fef3c7"/>
       <stop offset="100%" stop-color="#fde68a"/>
     </linearGradient>
-
-    <!-- Drop Shadow Badge -->
     <filter id="badgeShdwPrismaNet" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.22"/>
     </filter>
   </defs>
 
-  <!-- Frame Luar -->
   <rect x="2" y="2" width="396" height="266" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
   <text x="200" y="22" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Geometri 3D: Jaring-jaring Prisma Segitiga</text>
 
@@ -1679,40 +1700,42 @@ export function renderJaringPrismaSegitigaSvg(params: {
   <text x="${startX + w / 2}" y="${startY + h / 2 + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#475569">Sisi 1</text>
 
   <rect x="${startX + w}" y="${startY}" width="${w}" height="${h}" fill="url(#prismaNetAlasGrad)" stroke="#0284c7" stroke-width="2" rx="2"/>
-  <text x="${startX + w + w / 2}" y="${startY + h / 2 + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">Alas</text>
+  ${target.includes('alas') || target.includes('selimut') ? '' : `<text x="${startX + w + w / 2}" y="${startY + h / 2 + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">Selimut</text>`}
 
   <rect x="${startX + 2 * w}" y="${startY}" width="${w}" height="${h}" fill="url(#prismaNetRectGrad)" stroke="#334155" stroke-width="1.8" rx="2"/>
   <text x="${startX + 2 * w + w / 2}" y="${startY + h / 2 + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#475569">Sisi 2</text>
 
-  <!-- Garis Lipatan Putus-Putus pada Sambungan Antar Persegi -->
   <line x1="${startX + w}" y1="${startY}" x2="${startX + w}" y2="${startY + h}" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4,3"/>
   <line x1="${startX + 2 * w}" y1="${startY}" x2="${startX + 2 * w}" y2="${startY + h}" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4,3"/>
 
-  <!-- 2 Segitiga Penutup (Atas & Bawah pada persegi panjang tengah) -->
+  <!-- 2 Segitiga Penutup -->
   <polygon points="${startX + w},${startY} ${startX + 2 * w},${startY} ${startX + w + w / 2},${startY - triH}" fill="url(#prismaNetTriGrad)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>
   <polygon points="${startX + w},${startY + h} ${startX + 2 * w},${startY + h} ${startX + w + w / 2},${startY + h + triH}" fill="url(#prismaNetTriGrad)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>
 
-  <!-- Garis Lipatan Putus-Putus pada Segitiga -->
   <line x1="${startX + w}" y1="${startY}" x2="${startX + 2 * w}" y2="${startY}" stroke="#d97706" stroke-width="1.8" stroke-dasharray="4,3"/>
   <line x1="${startX + w}" y1="${startY + h}" x2="${startX + 2 * w}" y2="${startY + h}" stroke="#d97706" stroke-width="1.8" stroke-dasharray="4,3"/>
 
-  <!-- Target Badge X pada Segitiga Penutup Atas -->
-  <g transform="translate(${startX + w + w / 2}, ${startY - triH / 2 - 2})" filter="url(#badgeShdwPrismaNet)">
+  <!-- Dimensi Dinamis -->
+  <text x="${startX - 8}" y="${startY + h / 2 + 3}" text-anchor="end" font-size="9" font-weight="bold" fill="#0369a1">p=${pVal}</text>
+  <text x="${startX + w + w / 2}" y="${startY + h + triH + 14}" text-anchor="middle" font-size="9" font-weight="bold" fill="#b45309">a = ${aVal} ${escapeXml(unit)}, tΔ = ${tVal} ${escapeXml(unit)}</text>
+
+  <!-- Target Badge X -->
+  <g transform="translate(${badgePos.x}, ${badgePos.y})" filter="url(#badgeShdwPrismaNet)">
     <circle cx="0" cy="0" r="12" fill="#e11d48" stroke="#ffffff" stroke-width="2"/>
     <text x="0" y="4.5" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
   </g>
 
-  <!-- Kartu Spesifikasi Bangun di Sisi Kanan (Bebas Tabrakan) -->
-  <g transform="translate(332, 125)">
-    <rect x="-42" y="-38" width="84" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-    <text x="0" y="-20" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">Komponen</text>
-    <line x1="-32" y1="-12" x2="32" y2="-12" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="0" y="4" text-anchor="middle" font-size="9" fill="#475569">3 Persegi Pjg</text>
-    <text x="0" y="20" text-anchor="middle" font-size="9" fill="#475569">2 Segitiga</text>
+  <!-- Kartu Spesifikasi Bangun di Sisi Kanan -->
+  <g transform="translate(328, 128)">
+    <rect x="-54" y="-44" width="108" height="88" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="0" y="-25" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">Ukuran Prisma</text>
+    <line x1="-42" y1="-17" x2="42" y2="-17" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="0" y="0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">p = ${pVal} ${escapeXml(unit)}</text>
+    <text x="0" y="16" text-anchor="middle" font-size="9" fill="#475569">a = ${aVal} ${escapeXml(unit)} · t = ${tVal}</text>
+    <text x="0" y="32" text-anchor="middle" font-size="8.5" fill="#64748b">3 Persegi Pjg + 2 Δ</text>
   </g>
 
-  <!-- Prompt Pertanyaan Pedagogis Bawah -->
-  <text x="200" y="254" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Bentuk bangun datar yang ditunjuk oleh huruf "${escapeXml(labelChar)}" adalah ...</text>
+  <text x="200" y="256" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Bentuk atau ukuran sisi yang ditunjuk huruf "${escapeXml(labelChar)}" adalah ...</text>
 </svg>`;
 }
 
@@ -1720,13 +1743,15 @@ export function renderJaringPrismaSegitigaSvg(params: {
  * 28. Render Keliling Bangun Datar Gabungan (Persegi Panjang + Setengah Lingkaran)
  */
 export function renderKelilingGabunganSvg(params: {
+  p?: number;
+  l?: number;
   panjang?: number; // 20 cm
   lebar?: number; // 14 cm (diameter = 14, r = 7)
   unit?: string;
   label?: string;
 }): string {
-  const p = params.panjang || 20;
-  const l = params.lebar || 14;
+  const p = safeNum(params.p ?? params.panjang, 20, 1, 500);
+  const l = safeNum(params.l ?? params.lebar, 14, 1, 500);
   const unit = params.unit || 'cm';
   const labelChar = params.label || 'X';
 
@@ -1845,47 +1870,75 @@ export function renderLingkaranTemberengSvg(params: {
  * 30. Render Koordinat Poligon Bangun Datar (Bidang Kartesius Kuadran 1)
  */
 export function renderKoordinatPoligonSvg(params: {
+  titik?: Array<{ x: number; y: number; label?: string }>;
   bentuk?: 'segitiga' | 'trapesium' | 'jajar_genjang';
   label?: string;
 }): string {
-  const bentuk = params.bentuk || 'trapesium';
+  const bentuk = String(params.bentuk || 'trapesium').toLowerCase();
   const labelChar = params.label || 'X';
 
   const ox = 70;
   const oy = 200;
-  const scale = 24;
+  const scale = 20;
 
-  // Koordinat trapesium siku-siku: A(1,1), B(7,1), C(5,5), D(1,5)
-  const pts = [
-    { name: 'A', x: 1, y: 1 },
-    { name: 'B', x: 7, y: 1 },
-    { name: 'C', x: 5, y: 5 },
-    { name: 'D', x: 1, y: 5 }
-  ];
+  const defaultByShape: Record<string, Array<{ name: string; x: number; y: number }>> = {
+    segitiga: [
+      { name: 'A', x: 1, y: 1 },
+      { name: 'B', x: 7, y: 1 },
+      { name: 'C', x: 4, y: 6 },
+    ],
+    jajar_genjang: [
+      { name: 'A', x: 1, y: 1 },
+      { name: 'B', x: 5, y: 1 },
+      { name: 'C', x: 7, y: 5 },
+      { name: 'D', x: 3, y: 5 },
+    ],
+    trapesium: [
+      { name: 'A', x: 1, y: 1 },
+      { name: 'B', x: 7, y: 1 },
+      { name: 'C', x: 5, y: 5 },
+      { name: 'D', x: 1, y: 5 },
+    ],
+  };
+
+  let pts: Array<{ name: string; x: number; y: number }>;
+  if (Array.isArray(params.titik) && params.titik.length >= 3) {
+    const letters = 'ABCDEFGH';
+    pts = params.titik.slice(0, 6).map((pt, idx) => ({
+      name: String(pt.label || letters[idx] || `P${idx + 1}`).slice(0, 3),
+      x: Math.max(0, Math.min(8, Math.round(Number(pt.x) || 0))),
+      y: Math.max(0, Math.min(7, Math.round(Number(pt.y) || 0))),
+    }));
+  } else {
+    pts = defaultByShape[bentuk] || defaultByShape.trapesium;
+  }
 
   let gridLines = '';
   for (let i = 0; i <= 8; i++) {
     const x = ox + i * scale;
-    const y = oy - i * scale;
-    gridLines += `<line x1="${x}" y1="${oy}" x2="${x}" y2="${oy - 8 * scale}" stroke="#e2e8f0" stroke-width="1"/>`;
-    gridLines += `<line x1="${ox}" y1="${y}" x2="${ox + 8 * scale}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>`;
+    gridLines += `<line x1="${x}" y1="${oy}" x2="${x}" y2="${oy - 7 * scale}" stroke="#e2e8f0" stroke-width="1"/>`;
     gridLines += `<text x="${x}" y="${oy + 14}" text-anchor="middle" font-size="9" fill="#64748b">${i}</text>`;
-    if (i > 0) {
-      gridLines += `<text x="${ox - 8}" y="${y + 3}" text-anchor="end" font-size="9" fill="#64748b">${i}</text>`;
+  }
+  for (let j = 0; j <= 7; j++) {
+    const y = oy - j * scale;
+    gridLines += `<line x1="${ox}" y1="${y}" x2="${ox + 8 * scale}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>`;
+    if (j > 0) {
+      gridLines += `<text x="${ox - 8}" y="${y + 3}" text-anchor="end" font-size="9" fill="#64748b">${j}</text>`;
     }
   }
 
   const polyPoints = pts.map(p => `${ox + p.x * scale},${oy - p.y * scale}`).join(' ');
+  const targetIdx = Math.min(pts.length - 1, 2);
 
   let markers = '';
-  pts.forEach(p => {
+  pts.forEach((p, idx) => {
     const px = ox + p.x * scale;
     const py = oy - p.y * scale;
-    const isTarget = p.name === 'C';
+    const isTarget = idx === targetIdx;
 
     markers += `
       <circle cx="${px}" cy="${py}" r="${isTarget ? '5' : '4'}" fill="${isTarget ? '#dc2626' : '#1d4ed8'}"/>
-      <text x="${px + 8}" y="${py - 6}" font-size="10.5" font-weight="bold" fill="${isTarget ? '#dc2626' : '#0f172a'}">${p.name} (${p.x}, ${p.y})</text>
+      <text x="${px + 7}" y="${py - 6}" font-size="9.5" font-weight="bold" fill="${isTarget ? '#dc2626' : '#0f172a'}">${escapeXml(p.name)} (${p.x},${p.y})</text>
     `;
   });
 
@@ -1898,14 +1951,14 @@ export function renderKoordinatPoligonSvg(params: {
 
   <!-- Sumbu X & Sumbu Y -->
   <line x1="${ox}" y1="${oy}" x2="${ox + 8.5 * scale}" y2="${oy}" stroke="#0f172a" stroke-width="2"/>
-  <line x1="${ox}" y1="${oy}" x2="${ox}" y2="${oy - 8.5 * scale}" stroke="#0f172a" stroke-width="2"/>
+  <line x1="${ox}" y1="${oy}" x2="${ox}" y2="${oy - 7.5 * scale}" stroke="#0f172a" stroke-width="2"/>
   <text x="${ox + 8.5 * scale + 6}" y="${oy + 4}" font-size="10" font-weight="bold" fill="#0f172a">X</text>
-  <text x="${ox}" y="${oy - 8.5 * scale - 6}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">Y</text>
+  <text x="${ox}" y="${oy - 7.5 * scale - 6}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">Y</text>
 
   <!-- Poligon Bangun Datar -->
   <polygon points="${polyPoints}" fill="#bfdbfe" fill-opacity="0.6" stroke="#2563eb" stroke-width="2"/>
 
-  <!-- Titik Sudut A, B, C, D -->
+  <!-- Titik Sudut Dinamis -->
   ${markers}
 
   <!-- Callout Target X -->
@@ -2027,11 +2080,12 @@ export function renderTransformasiTranslasiSvg(params: {
  * 33. Render Segi Enam Beraturan (Regular Hexagon)
  */
 export function renderSegiEnamBeraturanSvg(params: {
+  s?: number;
   sisi?: number; // e.g. 10 cm
   unit?: string;
   label?: string;
 }): string {
-  const s = params.sisi || 10;
+  const s = safeNum(params.s ?? params.sisi, 10, 1, 500);
   const unit = params.unit || 'cm';
   const labelChar = params.label || 'X';
 
@@ -2507,9 +2561,12 @@ export function renderJaringTabungSvg(params: JaringTabungParams): string {
 
 // 38. Luas Permukaan Bangun Gabungan (Balok + Limas)
 export function renderLuasPermukaanGabunganSvg(params: LuasPermukaanGabunganParams): string {
-  const p = safeNum(params.p, 10, 1, 100);
-  const l = safeNum(params.l, 8, 1, 100);
-  const t = safeNum(params.t, 12, 1, 100);
+  const hasSquareCube = params.s != null && params.p == null && params.l == null;
+  const p = safeNum(params.p ?? params.s, 10, 1, 100);
+  const l = safeNum(params.l ?? params.s, 8, 1, 100);
+  const t = safeNum(params.t ?? (hasSquareCube ? params.s : undefined), 12, 1, 100);
+  const tLimas = params.tLimas != null ? safeNum(params.tLimas, 6, 1, 100) : null;
+  const unit = params.unit || 'cm';
   const labelChar = params.label || 'X';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" width="360" height="240" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">
@@ -2565,9 +2622,10 @@ export function renderLuasPermukaanGabunganSvg(params: LuasPermukaanGabunganPara
   <polygon points="200,130 230,110 175,60" fill="url(#limasRightGradLP)" stroke="#ea580c" stroke-width="1.8" stroke-linejoin="round"/>
 
   <!-- Dimensi -->
-  <text x="160" y="198" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#1e40af">p = ${p} cm</text>
-  <text x="225" y="180" font-size="9.5" font-weight="bold" fill="#1e40af">l = ${l} cm</text>
-  <text x="95" y="155" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#1e40af">t = ${t} cm</text>
+  <text x="160" y="198" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#1e40af">${hasSquareCube ? `s = ${p}` : `p = ${p}`} ${escapeXml(unit)}</text>
+  <text x="225" y="180" font-size="9.5" font-weight="bold" fill="#1e40af">l = ${l} ${escapeXml(unit)}</text>
+  <text x="95" y="155" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#1e40af">t = ${t} ${escapeXml(unit)}</text>
+  ${tLimas !== null ? `<text x="245" y="88" font-size="9" font-weight="bold" fill="#c2410c">t limas = ${tLimas} ${escapeXml(unit)}</text>` : ''}
 
   <!-- Target Badge -->
   <g filter="url(#gabunganDropShdw)">

@@ -653,7 +653,9 @@ export function renderStrukturPemdaSvg(params: {
  */
 export function renderGridMazeKodingSvg(params: {
   gridSize?: number; // 4x4
-  perintah?: string[]; // e.g. ['maju', 'maju', 'kanan', 'maju']
+  pola?: number; // 1..4
+  targetStep?: number; // 1..3
+  perintah?: string[];
   label?: string;
 }): string {
   const n = 4;
@@ -661,10 +663,31 @@ export function renderGridMazeKodingSvg(params: {
   const startX = 60;
   const startY = 55;
   const labelChar = params.label || 'X';
+  const polaNum = Math.max(1, Math.min(4, Math.round(Number(params.pola || 1))));
 
-  // Rintangan batu di (1,1) dan (2,2)
-  const obstacles = ['1,1', '2,2'];
-  const targetGoal = '3,2'; // Bintang finish di baris 2 kolom 3
+  const presets = [
+    {
+      start: '0,3', goal: '3,2', obstacles: ['1,1', '2,2'],
+      cmds: ['Maju 2 Langkah (▲▲)', 'Putar Kanan 90° (►)', 'Maju 3 Langkah (►►►)']
+    },
+    {
+      start: '0,0', goal: '3,3', obstacles: ['1,0', '2,2'],
+      cmds: ['Turun 3 Langkah (▼▼▼)', 'Putar Kiri 90° (►)', 'Maju 3 Langkah (►►►)']
+    },
+    {
+      start: '3,3', goal: '0,1', obstacles: ['2,2', '1,3'],
+      cmds: ['Naik 2 Langkah (▲▲)', 'Belok Kiri 90° (◄)', 'Maju 3 Langkah (◄◄◄)']
+    },
+    {
+      start: '0,3', goal: '2,0', obstacles: ['0,1', '2,2'],
+      cmds: ['Geser Kanan 1 (►)', 'Naik 3 Langkah (▲▲▲)', 'Geser Kanan 1 (►)']
+    },
+  ];
+  const preset = presets[polaNum - 1] || presets[0];
+  const cmds = Array.isArray(params.perintah) && params.perintah.length >= 3
+    ? params.perintah.slice(0, 3).map(String)
+    : preset.cmds;
+  const targetIdx = Math.max(1, Math.min(3, Math.round(Number(params.targetStep || 3)))) - 1;
 
   let gridCells = '';
   for (let r = 0; r < n; r++) {
@@ -672,14 +695,13 @@ export function renderGridMazeKodingSvg(params: {
       const x = startX + c * cellSize;
       const y = startY + r * cellSize;
       const key = `${c},${r}`;
-      const isObstacle = obstacles.includes(key);
-      const isGoal = key === targetGoal;
-      const isStart = c === 0 && r === 3; // Robot start kiri bawah
+      const isObstacle = preset.obstacles.includes(key);
+      const isGoal = key === preset.goal;
+      const isStart = key === preset.start;
 
       gridCells += `<rect x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" fill="${isStart ? '#eff6ff' : isObstacle ? '#f1f5f9' : isGoal ? '#fef3c7' : '#ffffff'}" stroke="#cbd5e1" stroke-width="1.2"/>`;
 
       if (isStart) {
-        // Robot
         gridCells += `
           <rect x="${x + 8}" y="${y + 8}" width="22" height="22" rx="4" fill="#0284c7" stroke="#0f172a" stroke-width="1.2"/>
           <circle cx="${x + 14}" cy="${y + 16}" r="2" fill="#ffffff"/>
@@ -687,10 +709,8 @@ export function renderGridMazeKodingSvg(params: {
           <text x="${x + 19}" y="${y + 36}" text-anchor="middle" font-size="7" font-weight="bold" fill="#0369a1">START</text>
         `;
       } else if (isObstacle) {
-        // Batu rintangan
         gridCells += `<circle cx="${x + cellSize / 2}" cy="${y + cellSize / 2}" r="12" fill="#64748b" stroke="#334155" stroke-width="1.5"/>`;
       } else if (isGoal) {
-        // Bintang finish
         gridCells += `
           <polygon points="${x + 19},${y + 8} ${x + 23},${y + 15} ${x + 30},${y + 16} ${x + 25},${y + 21} ${x + 26},${y + 29} ${x + 19},${y + 25} ${x + 12},${y + 29} ${x + 13},${y + 21} ${x + 8},${y + 16} ${x + 15},${y + 15}" fill="#f59e0b" stroke="#b45309" stroke-width="1"/>
           <text x="${x + 19}" y="${y + 36}" text-anchor="middle" font-size="7" font-weight="bold" fill="#b45309">GOAL</text>
@@ -698,6 +718,15 @@ export function renderGridMazeKodingSvg(params: {
       }
     }
   }
+
+  const cardsSvg = cmds.map((cmd, idx) => {
+    const cy = 32 + idx * 28;
+    const isTarget = idx === targetIdx;
+    return `
+      <rect x="12" y="${cy}" width="121" height="${isTarget ? 24 : 22}" rx="4" fill="${isTarget ? '#fff1f2' : '#ecfdf5'}" stroke="${isTarget ? '#e11d48' : '#10b981'}" stroke-width="${isTarget ? '1.5' : '1'}"/>
+      <text x="72.5" y="${cy + 15}" text-anchor="middle" font-size="${isTarget ? '10.5' : '9'}" font-weight="bold" fill="${isTarget ? '#e11d48' : '#047857'}">${idx + 1}. ${isTarget ? `[ ${escapeXml(labelChar)} ]` : escapeXml(cmd)}</text>
+    `;
+  }).join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260" width="420" height="260" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="420" height="260" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>
@@ -707,27 +736,15 @@ export function renderGridMazeKodingSvg(params: {
   <g>${gridCells}</g>
   <rect x="${startX}" y="${startY}" width="${n * cellSize}" height="${n * cellSize}" fill="none" stroke="#0f172a" stroke-width="2"/>
 
-  <!-- Kartu Kode Perintah di Sisi Kanan -->
+  <!-- Kartu Kode Perintah Dinamis di Sisi Kanan -->
   <g transform="translate(245, 55)">
     <rect width="145" height="152" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
     <text x="72.5" y="20" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">Blok Perintah Robot</text>
-
-    <!-- Kartu 1 -->
-    <rect x="12" y="32" width="121" height="22" rx="4" fill="#ecfdf5" stroke="#10b981" stroke-width="1"/>
-    <text x="72.5" y="47" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#047857">1. Maju 2 Langkah (▲▲)</text>
-
-    <!-- Kartu 2 -->
-    <rect x="12" y="60" width="121" height="22" rx="4" fill="#ecfdf5" stroke="#10b981" stroke-width="1"/>
-    <text x="72.5" y="75" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#047857">2. Putar Kanan 90° (►)</text>
-
-    <!-- Kartu 3: Target X -->
-    <rect x="12" y="88" width="121" height="24" rx="4" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
-    <text x="72.5" y="104" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#e11d48">3. [ ${escapeXml(labelChar)} ]</text>
-
+    ${cardsSvg}
     <text x="72.5" y="132" text-anchor="middle" font-size="8.5" fill="#64748b">Hindari batu (●) ke GOAL</text>
   </g>
 
-  <text x="210" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Urutan perintah yang tepat untuk kartu nomor 3 (${escapeXml(labelChar)}) adalah ...</text>
+  <text x="210" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Urutan perintah yang tepat untuk kartu nomor ${targetIdx + 1} (${escapeXml(labelChar)}) adalah ...</text>
 </svg>`;
 }
 

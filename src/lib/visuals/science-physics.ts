@@ -1624,9 +1624,18 @@ export function renderMacamMacamGayaSvg(params: MacamMacamGayaParams): string {
 
 // 14. Pesawat Sederhana Bidang Miring
 export function renderPesawatSederhanaBidangMiringSvg(params: PesawatSederhanaBidangMiringParams): string {
-  const h = params.h || 3;
-  const s = params.s || 5;
+  const h = Number.isFinite(Number(params.h)) && Number(params.h) > 0 ? Number(params.h) : 3;
+  const s = Number.isFinite(Number(params.s)) && Number(params.s) > 0 ? Number(params.s) : 5;
+  const pointer = String(params.pointer || 'beban').toLowerCase();
   const labelChar = params.label || 'X';
+
+  const badgePos = pointer.includes('h') || pointer.includes('tinggi')
+    ? { x: 300, y: 125 }
+    : pointer.includes('s') || pointer.includes('lintasan') || pointer.includes('papan')
+      ? { x: 145, y: 112 }
+      : pointer.includes('kuasa') || pointer.includes('gaya') || pointer === 'f'
+        ? { x: 242, y: 102 }
+        : { x: 180, y: 125 };
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 220" width="380" height="220" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">
   <defs>
@@ -1640,34 +1649,40 @@ export function renderPesawatSederhanaBidangMiringSvg(params: PesawatSederhanaBi
 
   <!-- Segitiga Bidang Miring -->
   <polygon points="60,170 300,170 300,80" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
-  <!-- Simbol Siku-siku -->
   <rect x="285" y="155" width="15" height="15" fill="none" stroke="#475569" stroke-width="1.2"/>
 
   <!-- Balok Beban di Atas Bidang Miring -->
   <g transform="translate(180, 125) rotate(-20.5)">
     <rect x="-18" y="-18" width="36" height="36" rx="3" fill="#fbbf24" stroke="#b45309" stroke-width="1.8"/>
     <text x="0" y="4" text-anchor="middle" font-size="9" font-weight="bold" fill="#78350f">W</text>
-    <!-- Panah Kuasa F ke Atas -->
     <line x1="18" y1="0" x2="55" y2="0" stroke="#ef4444" stroke-width="2.5" marker-end="url(#forceArr)"/>
     <text x="68" y="4" font-size="9" font-weight="bold" fill="#b91c1c">F</text>
   </g>
 
-  <!-- Keterangan Panjang Lintasan s -->
-  <text x="170" y="85" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">s = ${s} m</text>
-  <!-- Keterangan Tinggi h -->
-  <text x="325" y="125" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">h = ${h} m</text>
+  <!-- Keterangan Panjang Lintasan s & Tinggi h -->
+  <text x="165" y="82" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">s = ${s} m</text>
+  <text x="336" y="128" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">h = ${h} m</text>
 
-  <!-- Target Badge -->
-  <circle cx="180" cy="125" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="180" y="129" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
+  <!-- Target Badge Dinamis -->
+  <circle cx="${badgePos.x}" cy="${badgePos.y}" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="${badgePos.x}" y="${badgePos.y + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
 
-  <text x="190" y="202" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Keuntungan mekanis bidang miring pada gambar di atas adalah ...</text>
+  <text x="190" y="202" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Bagian atau keuntungan mekanis bidang miring bertanda "[${escapeXml(labelChar)}]" adalah ...</text>
 </svg>`;
 }
 
 // 15. Pesawat Sederhana Roda Berporos
 export function renderPesawatSederhanaRodaBerporosSvg(params: PesawatSederhanaRodaBerporosParams): string {
+  const pointer = String(params.pointer || 'poros').toLowerCase();
   const labelChar = params.label || 'X';
+  const rBesar = Number.isFinite(Number(params.R)) && Number(params.R) > 0 ? Number(params.R) : null;
+  const rKecil = Number.isFinite(Number(params.r)) && Number(params.r) > 0 ? Number(params.r) : null;
+
+  const badgePos = pointer.includes('roda') || pointer === 'r_besar'
+    ? { x: 230, y: 74 }
+    : pointer.includes('jari') || pointer === 'r'
+      ? { x: 215, y: 115 }
+      : { x: 180, y: 115 };
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" width="360" height="220" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">
   <rect width="360" height="220" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
@@ -1681,16 +1696,16 @@ export function renderPesawatSederhanaRodaBerporosSvg(params: PesawatSederhanaRo
 
   <!-- Garis Jari-jari R dan r -->
   <line x1="180" y1="115" x2="245" y2="115" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="3,2"/>
-  <text x="215" y="108" font-size="8.5" font-weight="bold" fill="#0369a1">R</text>
+  <text x="218" y="106" font-size="8.5" font-weight="bold" fill="#0369a1">${rBesar ? `R=${rBesar}cm` : 'R'}</text>
 
   <line x1="180" y1="115" x2="180" y2="137" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="3,2"/>
-  <text x="185" y="132" font-size="8.5" font-weight="bold" fill="#c2410c">r</text>
+  <text x="186" y="133" font-size="8.5" font-weight="bold" fill="#c2410c">${rKecil ? `r=${rKecil}cm` : 'r'}</text>
 
-  <!-- Target Badge -->
-  <circle cx="180" cy="115" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="180" y="119" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
+  <!-- Target Badge Dinamis -->
+  <circle cx="${badgePos.x}" cy="${badgePos.y}" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="${badgePos.x}" y="${badgePos.y + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
 
-  <text x="180" y="202" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Contoh penerapan alat dengan prinsip roda berporos adalah ...</text>
+  <text x="180" y="202" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Bagian roda berporos bertanda "[${escapeXml(labelChar)}]" dan contoh penerapannya adalah ...</text>
 </svg>`;
 }
 
@@ -1796,7 +1811,16 @@ export function renderPanelSuryaPltsSvg(params: PanelSuryaPltsParams): string {
 
 // 18. Energi Angin (PLTB)
 export function renderEnergiAnginPltbSvg(params: EnergiAnginPltbParams): string {
+  const pointer = String(params.pointer || 'generator').toLowerCase();
   const labelChar = params.label || 'X';
+
+  const badgePos = pointer.includes('baling') || pointer.includes('bilah') || pointer.includes('kincir')
+    ? { x: 170, y: 48 }
+    : pointer.includes('tiang') || pointer.includes('menara')
+      ? { x: 170, y: 140 }
+      : pointer.includes('angin')
+        ? { x: 85, y: 80 }
+        : { x: 170, y: 84 };
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 220" width="340" height="220" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">
   <rect width="340" height="220" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.5" rx="8"/>
@@ -1818,11 +1842,11 @@ export function renderEnergiAnginPltbSvg(params: EnergiAnginPltbParams): string 
   <path d="M 60 70 Q 90 65 110 75" stroke="#38bdf8" stroke-width="2" fill="none" stroke-dasharray="4,2"/>
   <path d="M 50 90 Q 80 85 105 95" stroke="#38bdf8" stroke-width="2" fill="none" stroke-dasharray="4,2"/>
 
-  <!-- Target Badge -->
-  <circle cx="170" cy="84" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="170" y="88" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
+  <!-- Target Badge Dinamis -->
+  <circle cx="${badgePos.x}" cy="${badgePos.y}" r="11" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="${badgePos.x}" y="${badgePos.y + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">[${escapeXml(labelChar)}]</text>
 
-  <text x="170" y="200" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Energi kinetik angin diubah menjadi energi listrik pada bagian "[${escapeXml(labelChar)}]" oleh ...</text>
+  <text x="170" y="200" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Fungsi bagian turbin angin bertanda "[${escapeXml(labelChar)}]" pada PLTB adalah ...</text>
 </svg>`;
 }
 

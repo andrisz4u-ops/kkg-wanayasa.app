@@ -215,14 +215,62 @@ export function renderJangkaSorongSvg(params: {
  */
 export function renderNeracaPasarSvg(params: {
   anakTimbangan?: number[]; // e.g. [1000, 500] (1.5 kg)
+  bebanKg?: number;
+  anakKg?: number;
   labelBenda?: string;
   label?: string;
 }): string {
-  const anak = params.anakTimbangan?.length ? params.anakTimbangan : [1000, 500];
+  const decomposeKgToGrams = (kg: number): number[] => {
+    const totalG = Math.max(100, Math.min(5000, Math.round(kg * 1000)));
+    const denoms = [2000, 1000, 500, 250, 100];
+    const res: number[] = [];
+    let rem = totalG;
+    for (const d of denoms) {
+      while (rem >= d && res.length < 3) {
+        res.push(d);
+        rem -= d;
+      }
+    }
+    return res.length > 0 ? res : [1000];
+  };
+
+  let anak: number[];
+  if (Array.isArray(params.anakTimbangan) && params.anakTimbangan.length > 0) {
+    anak = params.anakTimbangan.map(n => Number(n)).filter(n => Number.isFinite(n) && n > 0).slice(0, 3);
+    if (anak.length === 0) anak = [1000, 500];
+  } else if (params.anakKg != null && Number.isFinite(Number(params.anakKg))) {
+    anak = decomposeKgToGrams(Number(params.anakKg));
+  } else if (params.bebanKg != null && Number.isFinite(Number(params.bebanKg))) {
+    anak = decomposeKgToGrams(Number(params.bebanKg));
+  } else {
+    anak = [1000, 500];
+  }
+
   const labelChar = params.label || 'X';
+  const labelBenda = params.labelBenda || 'Benda';
+  const totalAnakG = anak.reduce((a, b) => a + b, 0);
+  const bebanG = params.bebanKg != null && Number.isFinite(Number(params.bebanKg)) ? Number(params.bebanKg) * 1000 : totalAnakG;
+  const tilt = bebanG > totalAnakG ? -6 : bebanG < totalAnakG ? 6 : 0;
 
   const cx = 200;
   const cy = 145;
+  const leftY = cy - tilt;
+  const rightY = cy + tilt;
+
+  const formatStone = (g: number) => g >= 1000 ? `${g % 1000 === 0 ? g / 1000 : (g / 1000).toFixed(1)} kg` : `${g}g`;
+  const stoneW = anak.length === 3 ? 18 : 22;
+  const stoneGap = 3;
+  const totalW = anak.length * stoneW + (anak.length - 1) * stoneGap;
+  const startStoneX = 310 - totalW / 2;
+  const stonesSvg = anak.map((g, idx) => {
+    const h = g >= 2000 ? 30 : g >= 1000 ? 26 : g >= 500 ? 20 : 16;
+    const sx = startStoneX + idx * (stoneW + stoneGap);
+    const sy = rightY - 5 - h;
+    return `
+      <rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${stoneW}" height="${h}" rx="2" fill="#d97706" stroke="#78350f" stroke-width="1.2"/>
+      <text x="${(sx + stoneW / 2).toFixed(1)}" y="${(sy + h / 2 + 3).toFixed(1)}" text-anchor="middle" font-size="${anak.length === 3 ? '6.5' : '7.5'}" font-weight="bold" fill="#ffffff">${escapeXml(formatStone(g))}</text>
+    `;
+  }).join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 260" width="430" height="260" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="430" height="260" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>
@@ -232,31 +280,25 @@ export function renderNeracaPasarSvg(params: {
   <path d="M 90,205 L 340,205 L 330,175 L 100,175 Z" fill="#475569" stroke="#1e293b" stroke-width="2"/>
   <rect x="185" y="140" width="30" height="35" rx="3" fill="#64748b" stroke="#1e293b" stroke-width="1.5"/>
 
-  <!-- Balok Tuas Neraca Kuningan Seimbang -->
-  <line x1="80" y1="${cy}" x2="320" y2="${cy}" stroke="#ca8a04" stroke-width="6" stroke-linecap="round"/>
+  <!-- Balok Tuas Neraca Kuningan -->
+  <line x1="80" y1="${leftY}" x2="320" y2="${rightY}" stroke="#ca8a04" stroke-width="6" stroke-linecap="round"/>
   <circle cx="${cx}" cy="${cy}" r="6" fill="#eab308" stroke="#713f12" stroke-width="2"/>
 
   <!-- Jarum Penunjuk Keseimbangan (Tengah) -->
-  <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - 28}" stroke="#dc2626" stroke-width="2.5"/>
-  <polygon points="${cx - 4},${cy - 28} ${cx + 4},${cy - 28} ${cx},${cy - 36}" fill="#dc2626"/>
+  <line x1="${cx}" y1="${cy}" x2="${cx + tilt}" y2="${cy - 28}" stroke="#dc2626" stroke-width="2.5"/>
+  <polygon points="${cx + tilt - 4},${cy - 28} ${cx + tilt + 4},${cy - 28} ${cx + tilt},${cy - 36}" fill="#dc2626"/>
 
   <!-- Piring Kiri (Wadah Beras / Buah / Target X) -->
-  <path d="M 60,${cy - 5} L 120,${cy - 5} L 110,${cy + 16} L 70,${cy + 16} Z" fill="#fef08a" stroke="#ca8a04" stroke-width="2"/>
-  <!-- Kantong / Benda Target X -->
-  <rect x="72" y="${cy - 38}" width="36" height="32" rx="4" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
-  <circle cx="90" cy="${cy - 22}" r="11" fill="#e11d48"/>
-  <text x="90" y="${cy - 18}" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
-  <text x="90" y="${cy + 28}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#713f12">Benda</text>
+  <path d="M 60,${leftY - 5} L 120,${leftY - 5} L 110,${leftY + 16} L 70,${leftY + 16} Z" fill="#fef08a" stroke="#ca8a04" stroke-width="2"/>
+  <rect x="72" y="${leftY - 38}" width="36" height="32" rx="4" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+  <circle cx="90" cy="${leftY - 22}" r="11" fill="#e11d48"/>
+  <text x="90" y="${leftY - 18}" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
+  <text x="90" y="${leftY + 28}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#713f12">${escapeXml(labelBenda)}</text>
 
-  <!-- Piring Kanan (Anak Timbangan Logam) -->
-  <path d="M 280,${cy - 5} L 340,${cy - 5} L 330,${cy + 16} L 290,${cy + 16} Z" fill="#fef08a" stroke="#ca8a04" stroke-width="2"/>
-  <!-- Anak Timbangan 1 (1 kg) -->
-  <rect x="286" y="${cy - 32}" width="22" height="26" rx="2" fill="#d97706" stroke="#78350f" stroke-width="1.2"/>
-  <text x="297" y="${cy - 16}" text-anchor="middle" font-size="7.5" font-weight="bold" fill="#ffffff">1 kg</text>
-  <!-- Anak Timbangan 2 (500 g) -->
-  <rect x="312" y="${cy - 24}" width="18" height="18" rx="2" fill="#d97706" stroke="#78350f" stroke-width="1.2"/>
-  <text x="321" y="${cy - 12}" text-anchor="middle" font-size="7" font-weight="bold" fill="#ffffff">500g</text>
-  <text x="310" y="${cy + 28}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#713f12">Anak Batu</text>
+  <!-- Piring Kanan (Anak Timbangan Logam Dinamis) -->
+  <path d="M 280,${rightY - 5} L 340,${rightY - 5} L 330,${rightY + 16} L 290,${rightY + 16} Z" fill="#fef08a" stroke="#ca8a04" stroke-width="2"/>
+  ${stonesSvg}
+  <text x="310" y="${rightY + 28}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#713f12">Anak Batu</text>
 
   <text x="215" y="244" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Massa benda "${escapeXml(labelChar)}" agar posisi timbangan seimbang adalah ...</text>
 </svg>`;
@@ -266,11 +308,13 @@ export function renderNeracaPasarSvg(params: {
  * 4. Render Timbangan Digital (Digital Kitchen/Bench Scale)
  */
 export function renderTimbanganDigitalSvg(params: {
+  massa?: number;
   massaGram?: number; // e.g. 750
   unit?: string;
   label?: string;
 }): string {
-  const massa = params.massaGram != null ? params.massaGram : 750;
+  const rawMassa = params.massa != null ? Number(params.massa) : (params.massaGram != null ? Number(params.massaGram) : 750);
+  const massa = Number.isFinite(rawMassa) && rawMassa >= 0 ? Math.min(100000, rawMassa) : 750;
   const unit = params.unit || 'g';
   const labelChar = params.label || 'X';
 
@@ -416,56 +460,73 @@ export function renderGelasErlenmeyerSvg(params: {
  * 7. Render Pita Meteran Gulung Tukang / Penjahit
  */
 export function renderMeteranGulungSvg(params: {
+  panjang?: number;
   panjangCm?: number; // e.g. 45 cm
+  unit?: string;
   label?: string;
 }): string {
-  const p = Math.max(10, Math.min(100, params.panjangCm != null ? params.panjangCm : 45));
+  const hasMeterParam = params.panjang != null && Number.isFinite(Number(params.panjang));
+  const unit = params.unit || (hasMeterParam ? 'm' : 'cm');
+  const rawVal = hasMeterParam ? Number(params.panjang) : (params.panjangCm != null ? Number(params.panjangCm) : 45);
+  const val = Number.isFinite(rawVal) && rawVal > 0 ? rawVal : (unit === 'm' ? 3.5 : 45);
   const labelChar = params.label || 'X';
 
-  const startX = 65;
-  const startY = 120;
-  const tapeW = 230;
+  const startX = 55;
+  const startY = 122;
+  const tapeW = 240;
 
-  // Garis-garis skala cm pada pita kuning
+  // Hitung skala maksimum pita yang rapi berdasarkan nilai panjang
+  const maxScale = unit === 'm'
+    ? Math.max(4, Math.ceil(val / 2) * 2)
+    : Math.max(40, Math.ceil(val / 20) * 20);
+  const clampedVal = Math.min(val, maxScale);
+  const objW = Math.max(28, Math.round((clampedVal / maxScale) * tapeW));
+
   let ticks = '';
-  for (let c = 0; c <= 8; c++) {
-    const x = startX + c * 26;
+  const tickCount = 8;
+  for (let c = 0; c <= tickCount; c++) {
+    const x = startX + (c / tickCount) * tapeW;
     const isMajor = c % 2 === 0;
-    ticks += `<line x1="${x}" y1="${startY}" x2="${x}" y2="${startY + (isMajor ? 12 : 7)}" stroke="#0f172a" stroke-width="1.2"/>`;
+    const tickVal = (maxScale / tickCount) * c;
+    const tickLabel = Number.isInteger(tickVal) ? String(tickVal) : tickVal.toFixed(1);
+    ticks += `<line x1="${x.toFixed(1)}" y1="${startY}" x2="${x.toFixed(1)}" y2="${startY + (isMajor ? 12 : 7)}" stroke="#0f172a" stroke-width="1.2"/>`;
     if (isMajor) {
-      ticks += `<text x="${x}" y="${startY + 24}" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#0f172a">${c * 5}</text>`;
+      ticks += `<text x="${x.toFixed(1)}" y="${startY + 24}" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#0f172a">${tickLabel}</text>`;
     }
   }
 
+  const endX = startX + objW;
+
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="400" height="250" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>
-  <text x="200" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Pengukuran Panjang: Pita Meteran Gulung</text>
+  <text x="200" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Pengukuran Panjang: Pita Meteran Gulung (${escapeXml(unit)})</text>
 
-  <!-- Papan Kayu yang Sedang Diukur -->
-  <rect x="${startX}" y="${startY - 40}" width="${tapeW}" height="32" rx="3" fill="#fed7aa" stroke="#c2410c" stroke-width="1.5"/>
-  <text x="${startX + tapeW / 2}" y="${startY - 20}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#9a3412">Papan Kayu</text>
+  <!-- Papan Kayu Dinamis Sesuai Panjang -->
+  <rect x="${startX}" y="${startY - 40}" width="${objW}" height="32" rx="3" fill="#fed7aa" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="${(startX + objW / 2).toFixed(1)}" y="${startY - 20}" text-anchor="middle" font-size="10" font-weight="bold" fill="#9a3412">Papan Kayu</text>
+
+  <!-- Garis Batas Ukur Merah -->
+  <line x1="${endX}" y1="${startY - 46}" x2="${endX}" y2="${startY + 46}" stroke="#e11d48" stroke-width="1.8" stroke-dasharray="3,2"/>
 
   <!-- Kotak Casing Meteran Gulung (Kanan) -->
   <rect x="${startX + tapeW}" y="${startY - 25}" width="65" height="70" rx="12" fill="#eab308" stroke="#854d0e" stroke-width="2.5"/>
   <rect x="${startX + tapeW + 15}" y="${startY - 10}" width="35" height="40" rx="6" fill="#0f172a"/>
-  <text x="${startX + tapeW + 32}" y="${startY + 15}" text-anchor="middle" font-size="9" font-weight="bold" fill="#facc15">5 M</text>
-  <!-- Tombol Kunci Slider -->
+  <text x="${startX + tapeW + 32}" y="${startY + 15}" text-anchor="middle" font-size="9" font-weight="bold" fill="#facc15">${maxScale}${escapeXml(unit.toUpperCase())}</text>
   <rect x="${startX + tapeW - 6}" y="${startY - 15}" width="12" height="18" rx="2" fill="#dc2626"/>
 
   <!-- Pita Meteran Kuning Fleksibel Terentang -->
   <rect x="${startX}" y="${startY}" width="${tapeW}" height="30" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
-  <!-- Kait Besi Ujung Kiri -->
   <path d="M ${startX},${startY - 2} L ${startX - 6},${startY - 2} L ${startX - 6},${startY + 38} L ${startX},${startY + 38} Z" fill="#64748b" stroke="#334155" stroke-width="1.5"/>
 
   ${ticks}
 
-  <!-- Target Badge X -->
-  <g transform="translate(190, 185)">
+  <!-- Target Badge X di Posisi Akhir Ukur -->
+  <g transform="translate(${Math.max(85, Math.min(280, endX))}, 186)">
     <circle cx="0" cy="0" r="13" fill="#e11d48" stroke="#ffffff" stroke-width="2"/>
     <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">${escapeXml(labelChar)}</text>
   </g>
 
-  <text x="200" y="234" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Panjang kayu pada pita meteran yang ditunjuk huruf "${escapeXml(labelChar)}" adalah ... cm</text>
+  <text x="200" y="234" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Panjang kayu pada pita meteran yang ditunjuk huruf "${escapeXml(labelChar)}" adalah ... ${escapeXml(unit)}</text>
 </svg>`;
 }
 

@@ -67,7 +67,7 @@ export interface JaringBalokParams { p?: number; l?: number; t?: number; unit?: 
 export interface SudutLuarSegitigaParams { sudutA?: number; sudutB?: number; label?: string; }
 export interface JaringKerucutParams { r?: number; s?: number; label?: string; }
 export interface JaringTabungParams { r?: number; t?: number; label?: string; }
-export interface LuasPermukaanGabunganParams { p?: number; l?: number; t?: number; label?: string; }
+export interface LuasPermukaanGabunganParams { p?: number; l?: number; t?: number; s?: number; tLimas?: number; unit?: string; label?: string; }
 export interface PerisaiPancasilaParams { sila?: number | string; pointer?: string; label?: string; showAll?: boolean; }
 
 // Geometri 2D
@@ -111,18 +111,18 @@ export interface PerubahanWujudParams { pointer?: string; label?: string; }
 export interface MagnetParams { interaksi?: string; pointer?: string; label?: string; }
 export interface SifatCahayaParams { peristiwa?: string; pointer?: string; label?: string; }
 export interface MacamMacamGayaParams { jenis?: string; pointer?: string; label?: string; }
-export interface PesawatSederhanaBidangMiringParams { h?: number; s?: number; label?: string; }
-export interface PesawatSederhanaRodaBerporosParams { label?: string; }
+export interface PesawatSederhanaBidangMiringParams { h?: number; s?: number; pointer?: string; label?: string; }
+export interface PesawatSederhanaRodaBerporosParams { pointer?: string; R?: number; r?: number; label?: string; }
 export interface PembangkitListrikPltaParams { pointer?: string; komponen?: string; label?: string; }
 export interface PanelSuryaPltsParams { pointer?: string; komponen?: string; label?: string; }
-export interface EnergiAnginPltbParams { label?: string; }
+export interface EnergiAnginPltbParams { pointer?: string; label?: string; }
 export interface TermosAirPanasParams { pointer?: string; bagian?: string; label?: string; }
 export interface PerpindahanPanasParams { jenis?: string; pointer?: string; label?: string; }
 
 // Sains Antariksa & Bumi
 export interface TataSuryaParams { pointer?: string; label?: string; }
 export interface GerakSemuMatahariParams { bulan?: string; pointer?: string; label?: string; }
-export interface MusimDanRevolusiBumiParams { label?: string; }
+export interface MusimDanRevolusiBumiParams { pointer?: string; label?: string; }
 export interface SiklusKarbonOksigenParams { pointer?: string; tahap?: string; label?: string; }
 
 // Sains Biologi & Ekosistem
@@ -148,7 +148,7 @@ export interface DiagramAlurLogikaGerbangParams { gerbang?: string; inputA?: num
 export interface KodingVariabelOperatorParams { varName?: string; op?: string; nilai?: number; label?: string; }
 export interface GarisBilanganBulatOperasiParams { a?: number; b?: number; label?: string; }
 export interface PecahanDesimalPersenSenilaiParams { pecahan?: string; desimal?: string; persen?: string; target?: string; label?: string; }
-export interface JamDigitalKomparasiParams { jamAwal?: string; jamAkhir?: string; label?: string; }
+export interface JamDigitalKomparasiParams { jamAwal?: string; jamAkhir?: string; jam?: number; menit?: number; label?: string; }
 export interface DiagramSankeyEnergiParams { masuk?: number; berguna?: number; terbuang?: number; label?: string; }
 export interface SkalaPetaBatangParams { kmPerCm?: number; label?: string; }
 

@@ -1016,19 +1016,30 @@ export function renderTabelTurusSvg(params: {
   judul?: string;
   kategoriLabel?: string;
   data?: Array<{ label: string; count: number; targetField?: 'turus' | 'frekuensi' }>;
+  targetField?: 'turus' | 'frekuensi';
   targetIndex?: number;
   label?: string;
 }): string {
   const judul = params.judul || 'Tabel Frekuensi Data dan Turus';
   const kategoriLabel = params.kategoriLabel || 'Jenis Olahraga';
   const labelChar = params.label || 'X';
+  const defaultTargetField = params.targetField === 'turus' ? 'turus' : 'frekuensi';
 
-  const items = params.data?.length ? params.data : [
+  const rawItems = params.data?.length ? params.data.slice(0, 5) : [
     { label: 'Sepak Bola', count: 12 },
     { label: 'Bulu Tangkis', count: 8 },
-    { label: 'Bola Voli', count: 6, targetField: 'frekuensi' },
+    { label: 'Bola Voli', count: 6, targetField: defaultTargetField },
     { label: 'Renang', count: 9 }
   ];
+  const hasExplicitRowTarget = rawItems.some(it => it.targetField === 'turus' || it.targetField === 'frekuensi');
+  const targetIdx = typeof params.targetIndex === 'number'
+    ? Math.max(0, Math.min(rawItems.length - 1, Math.round(params.targetIndex)))
+    : Math.min(2, rawItems.length - 1);
+  const items = rawItems.map((it, idx) => ({
+    ...it,
+    count: Math.max(1, Math.min(25, Math.round(Number(it.count) || 5))),
+    targetField: it.targetField || (!hasExplicitRowTarget && idx === targetIdx ? defaultTargetField : undefined)
+  }));
 
   const rowHeight = 36;
   const startX = 30;
@@ -1973,19 +1984,33 @@ export function renderSempoaAbakusSvg(params: { nilai?: number | string; label?:
 }
 
 /** 3. Tabel Nilai Tempat Bilangan */
-export function renderTabelNilaiTempatSvg(params: { angka?: string | number; label?: string }): string {
+export function renderTabelNilaiTempatSvg(params: { angka?: string | number; targetKolom?: string; label?: string }): string {
   const labelChar = params.label || 'X';
-  const cols = [
-    { title: 'Ratus Ribuan', val: '4', sub: '(100.000)' },
-    { title: 'Puluh Ribuan', val: '7', sub: '(10.000)' },
-    { title: 'Ribuan', val: '2', sub: '(1.000)' },
-    { title: 'Ratusan', val: `[ ${labelChar} ]`, sub: '(100)', highlight: true },
-    { title: 'Puluhan', val: '8', sub: '(10)' },
-    { title: 'Satuan', val: '5', sub: '(1)' }
+  const rawDigits = String(params.angka ?? '47285').replace(/\D/g, '');
+  const digits = (rawDigits.length >= 2 ? rawDigits.slice(0, 6) : '47285').split('');
+  const allPlaces = [
+    { key: 'ratus_ribuan', title: 'Ratus Ribuan', sub: '(100.000)' },
+    { key: 'puluh_ribuan', title: 'Puluh Ribuan', sub: '(10.000)' },
+    { key: 'ribuan', title: 'Ribuan', sub: '(1.000)' },
+    { key: 'ratusan', title: 'Ratusan', sub: '(100)' },
+    { key: 'puluhan', title: 'Puluhan', sub: '(10)' },
+    { key: 'satuan', title: 'Satuan', sub: '(1)' }
   ];
+  const places = allPlaces.slice(allPlaces.length - digits.length);
+  const targetKey = String(params.targetKolom || 'ratusan').toLowerCase().replace(/\s+/g, '_');
+  let highlightIdx = places.findIndex(p => p.key === targetKey || p.title.toLowerCase().replace(/\s+/g, '_') === targetKey);
+  if (highlightIdx === -1) highlightIdx = Math.max(0, places.length - 3);
 
+  const cols = places.map((pl, idx) => ({
+    title: pl.title,
+    sub: pl.sub,
+    val: idx === highlightIdx ? `[ ${labelChar} ]` : digits[idx],
+    highlight: idx === highlightIdx
+  }));
+
+  const tableW = 440;
   const startX = 20;
-  const colW = 73;
+  const colW = tableW / cols.length;
   let cellsSvg = '';
 
   cols.forEach((col, idx) => {
@@ -1993,29 +2018,27 @@ export function renderTabelNilaiTempatSvg(params: { angka?: string | number; lab
     const isHigh = !!col.highlight;
     cellsSvg += `
       <g>
-        <!-- Header Cell -->
-        <rect x="${cx}" y="48" width="${colW}" height="42" fill="${isHigh ? '#e0f2fe' : '#f1f5f9'}" stroke="#cbd5e1" stroke-width="1"/>
-        <text x="${cx + colW / 2}" y="65" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f172a">${escapeXml(col.title)}</text>
-        <text x="${cx + colW / 2}" y="80" text-anchor="middle" font-size="8" fill="#64748b">${escapeXml(col.sub)}</text>
-        <!-- Value Cell -->
-        <rect x="${cx}" y="90" width="${colW}" height="55" fill="${isHigh ? '#f0fdf4' : '#ffffff'}" stroke="#cbd5e1" stroke-width="1"/>
-        <text x="${cx + colW / 2}" y="125" text-anchor="middle" font-size="${isHigh ? '13' : '18'}" font-weight="bold" fill="${isHigh ? '#0284c7' : '#0f172a'}">${escapeXml(col.val)}</text>
+        <rect x="${cx.toFixed(1)}" y="48" width="${colW.toFixed(1)}" height="42" fill="${isHigh ? '#e0f2fe' : '#f1f5f9'}" stroke="#cbd5e1" stroke-width="1"/>
+        <text x="${(cx + colW / 2).toFixed(1)}" y="65" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f172a">${escapeXml(col.title)}</text>
+        <text x="${(cx + colW / 2).toFixed(1)}" y="80" text-anchor="middle" font-size="8" fill="#64748b">${escapeXml(col.sub)}</text>
+        <rect x="${cx.toFixed(1)}" y="90" width="${colW.toFixed(1)}" height="55" fill="${isHigh ? '#f0fdf4' : '#ffffff'}" stroke="#cbd5e1" stroke-width="1"/>
+        <text x="${(cx + colW / 2).toFixed(1)}" y="125" text-anchor="middle" font-size="${isHigh ? '13' : '18'}" font-weight="bold" fill="${isHigh ? '#0284c7' : '#0f172a'}">${escapeXml(col.val)}</text>
       </g>
     `;
   });
+
+  const targetTitle = cols[highlightIdx]?.title || 'Ratusan';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230" width="480" height="230" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="480" height="230" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
   <text x="240" y="26" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Tabel Analisis Nilai Tempat Bilangan</text>
 
-  <!-- Grid Cells -->
   <g>${cellsSvg}</g>
-  <rect x="${startX}" y="48" width="${colW * cols.length}" height="97" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <rect x="${startX}" y="48" width="${tableW}" height="97" fill="none" stroke="#64748b" stroke-width="1.5"/>
 
-  <!-- Keterangan & Soal di Bawah (Zero Overlap) -->
   <rect x="70" y="162" width="340" height="30" rx="6" fill="#f8fafc" stroke="#0284c7" stroke-width="1.2"/>
-  <text x="240" y="182" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">Angka pada posisi [ ${escapeXml(labelChar)} ] mempunyai nilai tempat ...</text>
-  <text x="240" y="214" text-anchor="middle" font-size="10" fill="#64748b">Perhatikan letak kolom ratusan pada tabel di atas!</text>
+  <text x="240" y="182" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">Angka pada kolom ${escapeXml(targetTitle)} [ ${escapeXml(labelChar)} ] bernilai ...</text>
+  <text x="240" y="214" text-anchor="middle" font-size="10" fill="#64748b">Perhatikan posisi setiap angka pada tabel nilai tempat di atas!</text>
 </svg>`;
 }
 
@@ -2183,31 +2206,48 @@ export function renderPerkalianLatticeSvg(params: { num1?: number; num2?: number
 /** 7. Pola Barisan Ubin Geometris (Tile Pattern Sequence) */
 export function renderPolaUbinSvg(params: { pola?: number[]; label?: string }): string {
   const labelChar = params.label || 'X';
+  const counts = Array.isArray(params.pola) && params.pola.length >= 3
+    ? params.pola.slice(0, 3).map(n => Math.max(1, Math.min(12, Math.round(Number(n) || 1))))
+    : [1, 3, 5];
+
+  const isDefaultOddL = counts[0] === 1 && counts[1] === 3 && counts[2] === 5;
+  const centers = [68, 182, 300];
+  let groupsSvg = '';
+
+  counts.forEach((cnt, idx) => {
+    const cx = centers[idx];
+    const baseY = 112;
+    const sz = cnt > 6 ? 16 : 20;
+    let tiles = '';
+    if (isDefaultOddL) {
+      const arm = idx + 1;
+      for (let i = 0; i < arm; i++) {
+        tiles += `<rect x="${cx - 24 + i * sz}" y="${baseY - sz}" width="${sz}" height="${sz}" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4" rx="2"/>`;
+      }
+      for (let j = 1; j < arm; j++) {
+        tiles += `<rect x="${cx - 24}" y="${baseY - (j + 1) * sz}" width="${sz}" height="${sz}" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4" rx="2"/>`;
+      }
+    } else {
+      const cols = cnt <= 3 ? cnt : Math.ceil(Math.sqrt(cnt));
+      const startX = cx - (cols * sz) / 2;
+      for (let i = 0; i < cnt; i++) {
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        tiles += `<rect x="${(startX + c * sz).toFixed(1)}" y="${(baseY - (r + 1) * sz).toFixed(1)}" width="${sz}" height="${sz}" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4" rx="2"/>`;
+      }
+    }
+    groupsSvg += `
+      ${tiles}
+      <text x="${cx}" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Pola ${idx + 1}</text>
+      <text x="${cx}" y="170" text-anchor="middle" font-size="10" fill="#64748b">(${cnt} Ubin)</text>
+    `;
+  });
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 220" width="500" height="220" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="500" height="220" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
   <text x="250" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Pola Bilangan Geometris (Barisan Ubin)</text>
 
-  <!-- Pola 1 (1 Ubin) -->
-  <rect x="52" y="90" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <text x="63" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Pola 1</text>
-  <text x="63" y="170" text-anchor="middle" font-size="10" fill="#64748b">(1 Ubin)</text>
-
-  <!-- Pola 2 (3 Ubin) -->
-  <rect x="160" y="90" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <rect x="182" y="90" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <rect x="160" y="68" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <text x="182" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Pola 2</text>
-  <text x="182" y="170" text-anchor="middle" font-size="10" fill="#64748b">(3 Ubin)</text>
-
-  <!-- Pola 3 (5 Ubin) -->
-  <rect x="275" y="90" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <rect x="297" y="90" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <rect x="319" y="90" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <rect x="275" y="68" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <rect x="275" y="46" width="22" height="22" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5" rx="2"/>
-  <text x="302" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Pola 3</text>
-  <text x="302" y="170" text-anchor="middle" font-size="10" fill="#64748b">(5 Ubin)</text>
+  ${groupsSvg}
 
   <!-- Pola 4 (Target [X]) -->
   <rect x="390" y="55" width="70" height="65" fill="#f8fafc" stroke="#0284c7" stroke-width="2" stroke-dasharray="4,4" rx="6"/>
@@ -2215,16 +2255,48 @@ export function renderPolaUbinSvg(params: { pola?: number[]; label?: string }): 
   <text x="425" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Pola 4</text>
   <text x="425" y="170" text-anchor="middle" font-size="10" fill="#0284c7">( ... Ubin? )</text>
 
-  <!-- Prompt Zero Spoiler -->
   <text x="250" y="202" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Berapa banyak ubin penyusun yang dibutuhkan untuk membentuk Pola ke-4?</text>
 </svg>`;
 }
 
 /** 8. Pita Pecahan Ekivalen (Fraction Strips) */
-export function renderPitaPecahanSvg(params: { label?: string }): string {
+export function renderPitaPecahanSvg(params: { pembilang?: number; penyebut?: number; label?: string }): string {
   const startX = 40;
   const stripW = 400;
   const labelChar = params.label || 'X';
+  const d1 = Math.max(2, Math.min(5, Math.round(Number(params.penyebut) || 2)));
+  const n1 = Math.max(1, Math.min(d1 - 1, Math.round(Number(params.pembilang) || 1)));
+  const m2 = 2;
+  const m3 = d1 === 2 ? 4 : 3;
+  const d2 = d1 * m2;
+  const n2 = n1 * m2;
+  const d3 = d1 * m3;
+  const n3 = n1 * m3;
+
+  const drawRow = (y: number, den: number, shaded: number, showRestSummary: boolean) => {
+    const cellW = stripW / den;
+    let out = '';
+    const countToDraw = showRestSummary ? shaded : den;
+    for (let i = 0; i < countToDraw; i++) {
+      const isShaded = i < shaded;
+      const x = startX + i * cellW;
+      out += `<rect x="${x.toFixed(1)}" y="${y}" width="${cellW.toFixed(1)}" height="26" fill="${isShaded ? '#38bdf8' : '#f8fafc'}" stroke="${isShaded ? '#0284c7' : '#cbd5e1'}" stroke-width="${isShaded ? '1.4' : '1.2'}" rx="2"/>`;
+      if (cellW >= 26) {
+        out += `<text x="${(x + cellW / 2).toFixed(1)}" y="${y + 17}" text-anchor="middle" font-size="${cellW < 40 ? '9' : '11'}" font-weight="bold" fill="${isShaded ? '#0f172a' : '#64748b'}">1/${den}</text>`;
+      }
+    }
+    if (showRestSummary && shaded < den) {
+      const restX = startX + shaded * cellW;
+      const restW = (den - shaded) * cellW;
+      out += `<rect x="${restX.toFixed(1)}" y="${y}" width="${restW.toFixed(1)}" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="2"/>`;
+      if (restW >= 65) {
+        out += `<text x="${(restX + restW / 2).toFixed(1)}" y="${y + 17}" text-anchor="middle" font-size="10" fill="#64748b">${den - shaded}/${den} Lainnya</text>`;
+      }
+    }
+    return out;
+  };
+
+  const alignX = startX + (n1 / d1) * stripW;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 255" width="480" height="255" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="480" height="255" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
@@ -2232,113 +2304,85 @@ export function renderPitaPecahanSvg(params: { label?: string }): string {
 
   <!-- Strip 1 Utuh -->
   <rect x="${startX}" y="45" width="${stripW}" height="26" fill="#bfdbfe" stroke="#1e40af" stroke-width="1.5" rx="3"/>
-  <line x1="${startX + 2}" y1="47" x2="${startX + stripW - 2}" y2="47" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.2"/>
   <text x="${startX + stripW / 2}" y="62" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e3a8a">1 Bagian Utuh (1/1)</text>
 
-  <!-- Strip 1/2 -->
-  <rect x="${startX}" y="77" width="${stripW / 2}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5" rx="2"/>
-  <line x1="${startX + 2}" y1="79" x2="${startX + stripW / 2 - 2}" y2="79" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.2"/>
-  <text x="${startX + stripW / 4}" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">1/2</text>
-  <rect x="${startX + stripW / 2}" y="77" width="${stripW / 2}" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="2"/>
-  <text x="${startX + (3 * stripW) / 4}" y="94" text-anchor="middle" font-size="11" font-weight="bold" fill="#64748b">1/2</text>
-
-  <!-- Strip 1/4 -->
-  <rect x="${startX}" y="109" width="${stripW / 4}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5" rx="2"/>
-  <line x1="${startX + 2}" y1="111" x2="${startX + stripW / 4 - 2}" y2="111" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.2"/>
-  <text x="${startX + stripW / 8}" y="126" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">1/4</text>
-  <rect x="${startX + stripW / 4}" y="109" width="${stripW / 4}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5" rx="2"/>
-  <line x1="${startX + stripW / 4 + 2}" y1="111" x2="${startX + stripW / 2 - 2}" y2="111" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.2"/>
-  <text x="${startX + (3 * stripW) / 8}" y="126" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">1/4</text>
-  <rect x="${startX + stripW / 2}" y="109" width="${stripW / 4}" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="2"/>
-  <text x="${startX + (5 * stripW) / 8}" y="126" text-anchor="middle" font-size="11" font-weight="bold" fill="#64748b">1/4</text>
-  <rect x="${startX + (3 * stripW) / 4}" y="109" width="${stripW / 4}" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="2"/>
-  <text x="${startX + (7 * stripW) / 8}" y="126" text-anchor="middle" font-size="11" font-weight="bold" fill="#64748b">1/4</text>
-
-  <!-- Strip 1/8 -->
-  <rect x="${startX}" y="141" width="${stripW / 8}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2" rx="2"/>
-  <line x1="${startX + 2}" y1="143" x2="${startX + stripW / 8 - 2}" y2="143" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1"/>
-  <text x="${startX + stripW / 16}" y="158" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">1/8</text>
-  <rect x="${startX + stripW / 8}" y="141" width="${stripW / 8}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2" rx="2"/>
-  <line x1="${startX + stripW / 8 + 2}" y1="143" x2="${startX + stripW / 4 - 2}" y2="143" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1"/>
-  <text x="${startX + (3 * stripW) / 16}" y="158" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">1/8</text>
-  <rect x="${startX + (2 * stripW) / 8}" y="141" width="${stripW / 8}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2" rx="2"/>
-  <line x1="${startX + (2 * stripW) / 8 + 2}" y1="143" x2="${startX + (3 * stripW) / 8 - 2}" y2="143" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1"/>
-  <text x="${startX + (5 * stripW) / 16}" y="158" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">1/8</text>
-  <rect x="${startX + (3 * stripW) / 8}" y="141" width="${stripW / 8}" height="26" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2" rx="2"/>
-  <line x1="${startX + (3 * stripW) / 8 + 2}" y1="143" x2="${startX + stripW / 2 - 2}" y2="143" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1"/>
-  <text x="${startX + (7 * stripW) / 16}" y="158" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">1/8</text>
-  <!-- Rest 1/8 white -->
-  <rect x="${startX + stripW / 2}" y="141" width="${stripW / 2}" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="2"/>
-  <text x="${startX + (3 * stripW) / 4}" y="158" text-anchor="middle" font-size="10" fill="#64748b">4/8 Lainnya</text>
+  ${drawRow(77, d1, n1, false)}
+  ${drawRow(109, d2, n2, false)}
+  ${drawRow(141, d3, n3, true)}
 
   <!-- Garis Pedoman Vertikal (Alignment Line) -->
-  <line x1="${startX + stripW / 2}" y1="38" x2="${startX + stripW / 2}" y2="175" stroke="#ef4444" stroke-width="2" stroke-dasharray="4,4"/>
-  <polygon points="${startX + stripW / 2},42 ${startX + stripW / 2 - 4},36 ${startX + stripW / 2 + 4},36" fill="#ef4444"/>
+  <line x1="${alignX.toFixed(1)}" y1="38" x2="${alignX.toFixed(1)}" y2="175" stroke="#ef4444" stroke-width="2" stroke-dasharray="4,4"/>
+  <polygon points="${alignX.toFixed(1)},42 ${(alignX - 4).toFixed(1)},36 ${(alignX + 4).toFixed(1)},36" fill="#ef4444"/>
 
-  <!-- Prompt Zero Spoiler -->
   <rect x="80" y="186" width="320" height="30" rx="6" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.2"/>
-  <text x="240" y="205" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">Pecahan Senilai: 1/2 = 2/4 = [ ${escapeXml(labelChar)} ] / 8</text>
+  <text x="240" y="205" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">Pecahan Senilai: ${n1}/${d1} = ${n2}/${d2} = [ ${escapeXml(labelChar)} ] / ${d3}</text>
   <text x="240" y="238" text-anchor="middle" font-size="10.5" fill="#64748b">Berdasarkan garis pembanding merah, berapa pembilang yang tepat?</text>
 </svg>`;
 }
 
 /** 9. Uang Rupiah (Kombinasi Uang Kertas & Logam) */
-export function renderMatriksNilaiUangSvg(params: { label?: string }): string {
+export function renderMatriksNilaiUangSvg(params: { pecahan?: number[]; label?: string }): string {
   const labelChar = params.label || 'X';
+  const rawList = Array.isArray(params.pecahan) && params.pecahan.length > 0
+    ? params.pecahan.map(n => Math.round(Number(n) || 0)).filter(n => n >= 100 && n <= 100000)
+    : [50000, 20000, 10000, 1000, 500, 500];
+  const validList = rawList.length > 0 ? rawList : [50000, 20000, 10000, 1000, 500, 500];
+
+  const bills = validList.filter(n => n >= 2000).slice(0, 3);
+  const coins = validList.filter(n => n < 2000).slice(0, 5);
+
+  const billStyle = (nom: number) => {
+    if (nom >= 100000) return { bg: '#fca5a5', border: '#b91c1c', text: '#7f1d1d' };
+    if (nom >= 50000) return { bg: '#38bdf8', border: '#0369a1', text: '#0c4a6e' };
+    if (nom >= 20000) return { bg: '#86efac', border: '#15803d', text: '#14532d' };
+    if (nom >= 10000) return { bg: '#d8b4fe', border: '#7e22ce', text: '#581c87' };
+    if (nom >= 5000) return { bg: '#fcd34d', border: '#b45309', text: '#78350f' };
+    return { bg: '#e2e8f0', border: '#475569', text: '#0f172a' };
+  };
+  const fmtRp = (n: number) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+  const billW = 125;
+  const billGap = 25;
+  const totalBillW = bills.length * billW + Math.max(0, bills.length - 1) * billGap;
+  const billStartX = (500 - totalBillW) / 2;
+  const billsSvg = bills.map((nom, i) => {
+    const st = billStyle(nom);
+    const x = billStartX + i * (billW + billGap);
+    return `
+      <g transform="translate(${x.toFixed(1)}, 45)">
+        <rect width="${billW}" height="65" rx="4" fill="${st.bg}" stroke="${st.border}" stroke-width="1.5"/>
+        <rect x="5" y="5" width="115" height="55" rx="2" fill="none" stroke="${st.border}" stroke-dasharray="2,2"/>
+        <text x="12" y="24" font-size="11" font-weight="bold" fill="${st.text}">${nom}</text>
+        <text x="62" y="42" text-anchor="middle" font-size="9" font-weight="bold" fill="${st.border}">INDONESIA</text>
+        <text x="115" y="56" text-anchor="end" font-size="9" font-weight="bold" fill="${st.text}">Rp${fmtRp(nom)}</text>
+      </g>
+    `;
+  }).join('');
+
+  const coinStep = 76;
+  const coinStartX = 250 - ((coins.length - 1) * coinStep) / 2;
+  const coinsSvg = coins.map((nom, i) => {
+    const cx = coinStartX + i * coinStep;
+    const isGold = nom >= 1000;
+    return `
+      <g transform="translate(${cx.toFixed(1)}, 168)">
+        <circle cx="0" cy="0" r="${isGold ? 25 : 22}" fill="${isGold ? '#fef08a' : '#f1f5f9'}" stroke="${isGold ? '#ca8a04' : '#64748b'}" stroke-width="1.8"/>
+        ${isGold ? `<circle cx="0" cy="0" r="17" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>` : ''}
+        <text x="0" y="4" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0f172a">${nom}</text>
+        <text x="0" y="38" text-anchor="middle" font-size="8.5" font-weight="600" fill="#64748b">Rp${fmtRp(nom)}</text>
+      </g>
+    `;
+  }).join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 270" width="500" height="270" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="500" height="270" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
   <text x="250" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Kombinasi Pecahan Uang Rupiah</text>
 
-  <!-- Lembar Rp50.000 (Biru) -->
-  <g transform="translate(35, 45)">
-    <rect width="125" height="65" rx="4" fill="#38bdf8" stroke="#0369a1" stroke-width="1.5"/>
-    <rect x="5" y="5" width="115" height="55" rx="2" fill="none" stroke="#0284c7" stroke-dasharray="2,2"/>
-    <text x="12" y="24" font-size="11" font-weight="bold" fill="#0c4a6e">50000</text>
-    <text x="62" y="42" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">INDONESIA</text>
-    <text x="115" y="56" text-anchor="end" font-size="9" font-weight="bold" fill="#0c4a6e">Rp50.000</text>
-  </g>
+  ${billsSvg}
+  ${coinsSvg}
 
-  <!-- Lembar Rp20.000 (Hijau) -->
-  <g transform="translate(185, 45)">
-    <rect width="125" height="65" rx="4" fill="#86efac" stroke="#15803d" stroke-width="1.5"/>
-    <rect x="5" y="5" width="115" height="55" rx="2" fill="none" stroke="#16a34a" stroke-dasharray="2,2"/>
-    <text x="12" y="24" font-size="11" font-weight="bold" fill="#14532d">20000</text>
-    <text x="62" y="42" text-anchor="middle" font-size="9" font-weight="bold" fill="#15803d">INDONESIA</text>
-    <text x="115" y="56" text-anchor="end" font-size="9" font-weight="bold" fill="#14532d">Rp20.000</text>
-  </g>
-
-  <!-- Lembar Rp10.000 (Ungu) -->
-  <g transform="translate(335, 45)">
-    <rect width="125" height="65" rx="4" fill="#d8b4fe" stroke="#7e22ce" stroke-width="1.5"/>
-    <rect x="5" y="5" width="115" height="55" rx="2" fill="none" stroke="#9333ea" stroke-dasharray="2,2"/>
-    <text x="12" y="24" font-size="11" font-weight="bold" fill="#581c87">10000</text>
-    <text x="62" y="42" text-anchor="middle" font-size="9" font-weight="bold" fill="#7e22ce">INDONESIA</text>
-    <text x="115" y="56" text-anchor="end" font-size="9" font-weight="bold" fill="#581c87">Rp10.000</text>
-  </g>
-
-  <!-- Koin Rp1.000 (Logam Kuningan / Perak) -->
-  <g transform="translate(130, 155)">
-    <circle cx="28" cy="28" r="26" fill="#fef08a" stroke="#ca8a04" stroke-width="2"/>
-    <circle cx="28" cy="28" r="18" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
-    <text x="28" y="32" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">1000</text>
-    <text x="28" y="68" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">1 Koin Rp1.000</text>
-  </g>
-
-  <!-- 2 Koin Rp500 (Logam Aluminium Perak) -->
-  <g transform="translate(270, 155)">
-    <circle cx="22" cy="28" r="22" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
-    <text x="22" y="32" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f172a">500</text>
-
-    <circle cx="68" cy="28" r="22" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
-    <text x="68" y="32" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f172a">500</text>
-
-    <text x="45" y="68" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">2 Koin Rp500</text>
-  </g>
-
-  <!-- Prompt Zero Spoiler -->
-  <rect x="130" y="235" width="240" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
-  <text x="250" y="252" text-anchor="middle" font-size="11" font-weight="bold" fill="#b45309">Total Nilai Seluruh Uang = [ ${escapeXml(labelChar)} ]</text>
+  <rect x="130" y="232" width="240" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="250" y="249" text-anchor="middle" font-size="11" font-weight="bold" fill="#b45309">Total Nilai Seluruh Uang = [ ${escapeXml(labelChar)} ]</text>
 </svg>`;
 }
 
@@ -2349,138 +2393,155 @@ export function renderMatriksNilaiUangSvg(params: { label?: string }): string {
  */
 
 /** 10. Diagram Batang Ganda (Double Bar Chart) */
-export function renderDiagramBatangGandaSvg(params: { label?: string }): string {
-  const cats = ['Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
-  const data1 = [24, 28, 20, 32]; // Seri 1 (Laki-laki)
-  const data2 = [26, 22, 25, 30]; // Seri 2 (Perempuan)
-  const maxVal = 35;
+export function renderDiagramBatangGandaSvg(params: {
+  judul?: string;
+  labels?: string[];
+  seriesA?: string;
+  seriesB?: string;
+  dataA?: number[];
+  dataB?: number[];
+  label?: string;
+}): string {
+  const judul = params.judul || 'Diagram Batang Ganda: Jumlah Siswa';
+  const seriesA = params.seriesA || 'Laki-laki';
+  const seriesB = params.seriesB || 'Perempuan';
+  const cats = Array.isArray(params.labels) && params.labels.length >= 2
+    ? params.labels.slice(0, 5).map(String)
+    : ['Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
+  const data1 = Array.isArray(params.dataA) && params.dataA.length >= cats.length
+    ? params.dataA.slice(0, cats.length).map(n => Math.max(0, Number(n) || 0))
+    : [24, 28, 20, 32].slice(0, cats.length);
+  const data2 = Array.isArray(params.dataB) && params.dataB.length >= cats.length
+    ? params.dataB.slice(0, cats.length).map(n => Math.max(0, Number(n) || 0))
+    : [26, 22, 25, 30].slice(0, cats.length);
 
+  const rawMax = Math.max(10, ...data1, ...data2);
+  const maxVal = Math.ceil(rawMax / 5) * 5;
   const startX = 65;
   const baseY = 200;
   const chartH = 140;
-  const colSpacing = 95;
+  const colSpacing = Math.floor(380 / cats.length);
+  const barW = Math.min(24, Math.max(14, Math.floor(colSpacing * 0.28)));
 
   let barsSvg = '';
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < cats.length; i++) {
     const cx = startX + i * colSpacing;
     const h1 = (data1[i] / maxVal) * chartH;
     const h2 = (data2[i] / maxVal) * chartH;
 
-    // Bar 1 (Laki-laki)
-    barsSvg += `<rect x="${cx}" y="${baseY - h1}" width="24" height="${h1}" fill="#0284c7" rx="2"/>`;
-    barsSvg += `<text x="${cx + 12}" y="${baseY - h1 - 5}" text-anchor="middle" font-size="9" font-weight="bold" fill="#0284c7">${data1[i]}</text>`;
+    barsSvg += `<rect x="${cx}" y="${(baseY - h1).toFixed(1)}" width="${barW}" height="${h1.toFixed(1)}" fill="#0284c7" rx="2"/>`;
+    barsSvg += `<text x="${cx + barW / 2}" y="${(baseY - h1 - 5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="bold" fill="#0284c7">${data1[i]}</text>`;
 
-    // Bar 2 (Perempuan)
-    barsSvg += `<rect x="${cx + 28}" y="${baseY - h2}" width="24" height="${h2}" fill="#f59e0b" rx="2"/>`;
-    barsSvg += `<text x="${cx + 40}" y="${baseY - h2 - 5}" text-anchor="middle" font-size="9" font-weight="bold" fill="#d97706">${data2[i]}</text>`;
+    barsSvg += `<rect x="${cx + barW + 4}" y="${(baseY - h2).toFixed(1)}" width="${barW}" height="${h2.toFixed(1)}" fill="#f59e0b" rx="2"/>`;
+    barsSvg += `<text x="${cx + barW + 4 + barW / 2}" y="${(baseY - h2 - 5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="bold" fill="#d97706">${data2[i]}</text>`;
 
-    // Category Label below
-    barsSvg += `<text x="${cx + 26}" y="${baseY + 18}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">${cats[i]}</text>`;
+    barsSvg += `<text x="${cx + barW + 2}" y="${baseY + 18}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">${escapeXml(cats[i])}</text>`;
   }
+
+  const ticks = [1, 0.75, 0.5, 0.25].map((frac) => {
+    const y = baseY - frac * chartH;
+    const v = Math.round(maxVal * frac);
+    return `<line x1="45" y1="${y.toFixed(1)}" x2="450" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/><text x="38" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="9" fill="#94a3b8">${v}</text>`;
+  }).join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="480" height="270" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
-  <text x="180" y="24" font-size="13" font-weight="bold" fill="#0f172a">Diagram Batang Ganda: Jumlah Siswa</text>
+  <text x="16" y="24" font-size="12.5" font-weight="bold" fill="#0f172a">${escapeXml(judul)}</text>
 
   <!-- Legend (Top Right) -->
-  <g transform="translate(320, 12)">
-    <rect width="12" height="12" fill="#0284c7" rx="2"/>
-    <text x="18" y="10" font-size="10" font-weight="600" fill="#334155">Laki-laki</text>
-    <rect x="75" y="0" width="12" height="12" fill="#f59e0b" rx="2"/>
-    <text x="93" y="10" font-size="10" font-weight="600" fill="#334155">Perempuan</text>
+  <g transform="translate(300, 12)">
+    <rect width="11" height="11" fill="#0284c7" rx="2"/>
+    <text x="15" y="10" font-size="9.5" font-weight="600" fill="#334155">${escapeXml(seriesA)}</text>
+    <rect x="86" y="0" width="11" height="11" fill="#f59e0b" rx="2"/>
+    <text x="101" y="10" font-size="9.5" font-weight="600" fill="#334155">${escapeXml(seriesB)}</text>
   </g>
 
-  <!-- Grid Lines & Y-Ticks -->
-  <line x1="45" y1="60" x2="450" y2="60" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="64" text-anchor="end" font-size="9" fill="#94a3b8">35</text>
-  <line x1="45" y1="100" x2="450" y2="100" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="104" text-anchor="end" font-size="9" fill="#94a3b8">25</text>
-  <line x1="45" y1="140" x2="450" y2="140" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="144" text-anchor="end" font-size="9" fill="#94a3b8">15</text>
-  <line x1="45" y1="180" x2="450" y2="180" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="184" text-anchor="end" font-size="9" fill="#94a3b8">5</text>
-
-  <!-- Axes -->
+  ${ticks}
   <line x1="45" y1="50" x2="45" y2="${baseY}" stroke="#0f172a" stroke-width="1.5"/>
   <line x1="45" y1="${baseY}" x2="450" y2="${baseY}" stroke="#0f172a" stroke-width="1.5"/>
 
-  <!-- Bars & Categories -->
   <g>${barsSvg}</g>
 
-  <!-- Bottom Prompt (Zero Spoiler) -->
-  <text x="240" y="250" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Berapakah selisih total siswa laki-laki dan perempuan pada kelas 4 dan kelas 6?</text>
+  <text x="240" y="250" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Perhatikan diagram batang ganda di atas untuk menjawab pertanyaan!</text>
 </svg>`;
 }
 
 /** 11. Diagram Garis Ganda (Double Line Graph) */
-export function renderDiagramGarisGandaSvg(params: { label?: string }): string {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei'];
-  const s1 = [15, 25, 20, 35, 30]; // 2023
-  const s2 = [10, 18, 28, 24, 38]; // 2024
-  const maxVal = 40;
+export function renderDiagramGarisGandaSvg(params: {
+  judul?: string;
+  labels?: string[];
+  seriesA?: string;
+  seriesB?: string;
+  dataA?: number[];
+  dataB?: number[];
+  label?: string;
+}): string {
+  const judul = params.judul || 'Diagram Garis Ganda: Tren Penjualan';
+  const seriesA = params.seriesA || 'Tahun 2023';
+  const seriesB = params.seriesB || 'Tahun 2024';
+  const months = Array.isArray(params.labels) && params.labels.length >= 3
+    ? params.labels.slice(0, 6).map(String)
+    : ['Jan', 'Feb', 'Mar', 'Apr', 'Mei'];
+  const s1 = Array.isArray(params.dataA) && params.dataA.length >= months.length
+    ? params.dataA.slice(0, months.length).map(n => Math.max(0, Number(n) || 0))
+    : [15, 25, 20, 35, 30].slice(0, months.length);
+  const s2 = Array.isArray(params.dataB) && params.dataB.length >= months.length
+    ? params.dataB.slice(0, months.length).map(n => Math.max(0, Number(n) || 0))
+    : [10, 18, 28, 24, 38].slice(0, months.length);
 
+  const rawMax = Math.max(10, ...s1, ...s2);
+  const maxVal = Math.ceil(rawMax / 5) * 5;
   const startX = 65;
   const baseY = 195;
   const chartH = 135;
-  const colSpacing = 85;
+  const colSpacing = months.length > 1 ? Math.floor(355 / (months.length - 1)) : 80;
 
-  let pts1: Array<{ x: number; y: number }> = [];
-  let pts2: Array<{ x: number; y: number }> = [];
+  const pts1: Array<{ x: number; y: number }> = [];
+  const pts2: Array<{ x: number; y: number }> = [];
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < months.length; i++) {
     const x = startX + i * colSpacing;
-    const y1 = baseY - (s1[i] / maxVal) * chartH;
-    const y2 = baseY - (s2[i] / maxVal) * chartH;
-    pts1.push({ x, y: y1 });
-    pts2.push({ x, y: y2 });
+    pts1.push({ x, y: baseY - (s1[i] / maxVal) * chartH });
+    pts2.push({ x, y: baseY - (s2[i] / maxVal) * chartH });
   }
 
-  const poly1 = pts1.map(p => `${p.x},${p.y}`).join(' ');
-  const poly2 = pts2.map(p => `${p.x},${p.y}`).join(' ');
+  const poly1 = pts1.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const poly2 = pts2.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
   let markersSvg = '';
-  for (let i = 0; i < 5; i++) {
-    // Seri 1 circle
-    markersSvg += `<circle cx="${pts1[i].x}" cy="${pts1[i].y}" r="4" fill="#0284c7" stroke="#ffffff" stroke-width="1.5"/>`;
-    // Seri 2 rect
-    markersSvg += `<rect x="${pts2[i].x - 3.5}" y="${pts2[i].y - 3.5}" width="7" height="7" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"/>`;
-    // Month label
-    markersSvg += `<text x="${pts1[i].x}" y="${baseY + 18}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">${months[i]}</text>`;
+  for (let i = 0; i < months.length; i++) {
+    markersSvg += `<circle cx="${pts1[i].x.toFixed(1)}" cy="${pts1[i].y.toFixed(1)}" r="4" fill="#0284c7" stroke="#ffffff" stroke-width="1.5"/>`;
+    markersSvg += `<rect x="${(pts2[i].x - 3.5).toFixed(1)}" y="${(pts2[i].y - 3.5).toFixed(1)}" width="7" height="7" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"/>`;
+    markersSvg += `<text x="${pts1[i].x.toFixed(1)}" y="${baseY + 18}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">${escapeXml(months[i])}</text>`;
   }
+
+  const ticks = [1, 0.67, 0.33].map((frac) => {
+    const y = baseY - frac * chartH;
+    const v = Math.round(maxVal * frac);
+    return `<line x1="45" y1="${y.toFixed(1)}" x2="440" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/><text x="38" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="9" fill="#94a3b8">${v}</text>`;
+  }).join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 260" width="480" height="260" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="480" height="260" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
-  <text x="180" y="24" font-size="13" font-weight="bold" fill="#0f172a">Diagram Garis Ganda: Tren Penjualan</text>
+  <text x="16" y="24" font-size="12.5" font-weight="bold" fill="#0f172a">${escapeXml(judul)}</text>
 
-  <!-- Legend (Top Right) -->
-  <g transform="translate(320, 12)">
+  <g transform="translate(300, 12)">
     <circle cx="6" cy="6" r="4" fill="#0284c7"/>
-    <text x="16" y="10" font-size="10" font-weight="600" fill="#334155">Tahun 2023</text>
-    <rect x="75" y="2" width="7" height="7" fill="#f59e0b"/>
-    <text x="88" y="10" font-size="10" font-weight="600" fill="#334155">Tahun 2024</text>
+    <text x="15" y="10" font-size="9.5" font-weight="600" fill="#334155">${escapeXml(seriesA)}</text>
+    <rect x="90" y="2" width="7" height="7" fill="#f59e0b"/>
+    <text x="102" y="10" font-size="9.5" font-weight="600" fill="#334155">${escapeXml(seriesB)}</text>
   </g>
 
-  <!-- Grid Lines -->
-  <line x1="45" y1="60" x2="440" y2="60" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="64" text-anchor="end" font-size="9" fill="#94a3b8">40</text>
-  <line x1="45" y1="105" x2="440" y2="105" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="109" text-anchor="end" font-size="9" fill="#94a3b8">25</text>
-  <line x1="45" y1="150" x2="440" y2="150" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="38" y="154" text-anchor="end" font-size="9" fill="#94a3b8">10</text>
-
-  <!-- Axes -->
+  ${ticks}
   <line x1="45" y1="50" x2="45" y2="${baseY}" stroke="#0f172a" stroke-width="1.5"/>
   <line x1="45" y1="${baseY}" x2="440" y2="${baseY}" stroke="#0f172a" stroke-width="1.5"/>
 
-  <!-- Lines -->
   <polyline points="${poly1}" fill="none" stroke="#0284c7" stroke-width="2.5"/>
   <polyline points="${poly2}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5,3"/>
 
-  <!-- Markers & Labels -->
   <g>${markersSvg}</g>
 
-  <!-- Prompt Zero Spoiler -->
-  <text x="240" y="244" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Pada bulan apakah terjadi kenaikan penjualan tertinggi untuk Tahun 2024?</text>
+  <text x="240" y="244" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Analisis tren perubahan data pada kedua garis di atas!</text>
 </svg>`;
 }
 
@@ -2526,14 +2587,38 @@ export function renderDotPlotSvg(params: { label?: string }): string {
 }
 
 /** 13. Diagram Lingkaran Derajat (Pie Chart in Degrees) */
-export function renderDiagramLingkaranDerajatSvg(params: { label?: string }): string {
+export function renderDiagramLingkaranDerajatSvg(params: {
+  judul?: string;
+  labels?: string[];
+  derajat?: number[];
+  targetIndex?: number;
+  label?: string;
+}): string {
   const labelChar = params.label || 'X';
-  const data = [
-    { nama: 'Sepak Bola', deg: 120, col: '#0284c7' },
-    { nama: 'Bulu Tangkis', deg: 90, col: '#10b981' },
-    { nama: 'Renang', deg: 60, col: '#8b5cf6' },
-    { nama: 'Basket', deg: 90, col: '#f59e0b', isTarget: true }
-  ];
+  const judul = params.judul || 'Diagram Lingkaran: Minat Olahraga (Total 360°)';
+  const palette = ['#0284c7', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899'];
+  const rawLabels = Array.isArray(params.labels) && params.labels.length >= 3
+    ? params.labels.slice(0, 5).map(String)
+    : ['Sepak Bola', 'Bulu Tangkis', 'Renang', 'Basket'];
+  const rawDegs = Array.isArray(params.derajat) && params.derajat.length >= rawLabels.length
+    ? params.derajat.slice(0, rawLabels.length).map(n => Math.max(15, Number(n) || 60))
+    : [120, 90, 60, 90].slice(0, rawLabels.length);
+
+  const sumDeg = rawDegs.reduce((a, b) => a + b, 0) || 360;
+  const scaled = rawDegs.map(d => Math.round((d / sumDeg) * 360));
+  const diff = 360 - scaled.reduce((a, b) => a + b, 0);
+  scaled[scaled.length - 1] += diff;
+
+  const targetIdx = typeof params.targetIndex === 'number'
+    ? Math.max(0, Math.min(rawLabels.length - 1, Math.round(params.targetIndex)))
+    : rawLabels.length - 1;
+
+  const data = rawLabels.map((nama, idx) => ({
+    nama,
+    deg: scaled[idx],
+    col: palette[idx % palette.length],
+    isTarget: idx === targetIdx,
+  }));
 
   const cx = 135;
   const cy = 130;
@@ -2552,47 +2637,43 @@ export function renderDiagramLingkaranDerajatSvg(params: { label?: string }): st
     const y2 = cy + r * Math.sin(nextAngle);
 
     const largeArc = item.deg > 180 ? 1 : 0;
-    slicesSvg += `<path d="M ${cx},${cy} L ${x1},${y1} A ${r},${r} 0 ${largeArc},1 ${x2},${y2} Z" fill="${item.col}" stroke="#ffffff" stroke-width="2"/>`;
+    slicesSvg += `<path d="M ${cx},${cy} L ${x1.toFixed(1)},${y1.toFixed(1)} A ${r},${r} 0 ${largeArc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${item.col}" stroke="#ffffff" stroke-width="2"/>`;
 
-    // Angle label position inside slice
     const midAngle = currentAngle + angleRad / 2;
     const lx = cx + r * 0.62 * Math.cos(midAngle);
     const ly = cy + r * 0.62 * Math.sin(midAngle);
 
     const degText = item.isTarget ? `[ ${labelChar} ]°` : `${item.deg}°`;
-    slicesSvg += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">${escapeXml(degText)}</text>`;
+    slicesSvg += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">${escapeXml(degText)}</text>`;
 
     currentAngle = nextAngle;
   });
 
+  const legendItemsSvg = data.map((item, idx) => {
+    const ly = 36 + idx * 21;
+    const valStr = item.isTarget ? `[ ${escapeXml(labelChar)} ]°` : `${item.deg}°`;
+    return `
+      <rect x="15" y="${ly}" width="12" height="12" fill="${item.col}" rx="2"/>
+      <text x="34" y="${ly + 10}" font-size="10" font-weight="${item.isTarget ? 'bold' : 'normal'}" fill="${item.isTarget ? '#d97706' : '#334155'}">${escapeXml(item.nama)}: ${valStr}</text>
+    `;
+  }).join('');
+
+  const targetName = data[targetIdx]?.nama || 'Target';
+
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 250" width="460" height="250" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="460" height="250" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
-  <text x="230" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Diagram Lingkaran: Minat Olahraga (Total 360°)</text>
+  <text x="230" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">${escapeXml(judul)}</text>
 
-  <!-- Pie Slices -->
   <g>${slicesSvg}</g>
   <circle cx="${cx}" cy="${cy}" r="3" fill="#ffffff"/>
 
-  <!-- Legend Box on Right -->
-  <g transform="translate(245, 60)">
-    <rect width="190" height="135" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
-    <text x="15" y="22" font-size="11" font-weight="bold" fill="#0f172a">Keterangan Cabang</text>
-
-    <rect x="15" y="36" width="12" height="12" fill="#0284c7" rx="2"/>
-    <text x="35" y="46" font-size="10" fill="#334155">Sepak Bola: 120°</text>
-
-    <rect x="15" y="58" width="12" height="12" fill="#10b981" rx="2"/>
-    <text x="35" y="68" font-size="10" fill="#334155">Bulu Tangkis: 90°</text>
-
-    <rect x="15" y="80" width="12" height="12" fill="#8b5cf6" rx="2"/>
-    <text x="35" y="90" font-size="10" fill="#334155">Renang: 60°</text>
-
-    <rect x="15" y="102" width="12" height="12" fill="#f59e0b" rx="2"/>
-    <text x="35" y="112" font-size="10" font-weight="bold" fill="#d97706">Basket: [ ${escapeXml(labelChar)} ]°</text>
+  <g transform="translate(245, 56)">
+    <rect width="195" height="${Math.max(125, 36 + data.length * 22)}" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="15" y="22" font-size="11" font-weight="bold" fill="#0f172a">Keterangan Data</text>
+    ${legendItemsSvg}
   </g>
 
-  <!-- Prompt Zero Spoiler -->
-  <text x="230" y="232" text-anchor="middle" font-size="11" font-weight="600" fill="#0369a1">Berapakah besar sudut juring untuk cabang Basket [ ${escapeXml(labelChar)} ]?</text>
+  <text x="230" y="232" text-anchor="middle" font-size="11" font-weight="600" fill="#0369a1">Berapakah besar sudut juring untuk ${escapeXml(targetName)} [ ${escapeXml(labelChar)} ]?</text>
 </svg>`;
 }
 
@@ -2648,50 +2729,56 @@ export function renderTabelKontingensiSvg(params: { label?: string }): string {
 }
 
 /** 15. Diagram Batang Mendatar (Horizontal Bar Chart) */
-export function renderDiagramBatangHorizontalSvg(params: { label?: string }): string {
-  const cats = ['Singkong', 'Kedelai', 'Jagung', 'Padi'];
-  const vals = [25, 40, 60, 85];
-  const maxVal = 100;
+export function renderDiagramBatangHorizontalSvg(params: {
+  judul?: string;
+  labels?: string[];
+  data?: number[];
+  unit?: string;
+  label?: string;
+}): string {
+  const judul = params.judul || 'Diagram Batang Mendatar: Hasil Panen Desa';
+  const unit = params.unit || 'Ton';
+  const cats = Array.isArray(params.labels) && params.labels.length >= 2
+    ? params.labels.slice(0, 5).map(String)
+    : ['Singkong', 'Kedelai', 'Jagung', 'Padi'];
+  const vals = Array.isArray(params.data) && params.data.length >= cats.length
+    ? params.data.slice(0, cats.length).map(n => Math.max(0, Number(n) || 0))
+    : [25, 40, 60, 85].slice(0, cats.length);
 
-  const startY = 55;
-  const barH = 22;
-  const rowSpacing = 38;
-  const startX = 95;
-  const maxBarW = 310;
+  const rawMax = Math.max(10, ...vals);
+  const maxVal = Math.ceil(rawMax / 20) * 20;
+  const startY = 52;
+  const barH = cats.length >= 5 ? 18 : 22;
+  const rowSpacing = cats.length >= 5 ? 30 : 38;
+  const startX = 98;
+  const maxBarW = 300;
 
   let barsSvg = '';
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < cats.length; i++) {
     const y = startY + i * rowSpacing;
-    const w = (vals[i] / maxVal) * maxBarW;
+    const w = Math.max(6, (vals[i] / maxVal) * maxBarW);
 
-    // Category Label
-    barsSvg += `<text x="${startX - 12}" y="${y + 15}" text-anchor="end" font-size="11" font-weight="bold" fill="#0f172a">${cats[i]}</text>`;
-    // Bar
-    barsSvg += `<rect x="${startX}" y="${y}" width="${w}" height="${barH}" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2" rx="3"/>`;
-    // Value Label
-    barsSvg += `<text x="${startX + w + 8}" y="${y + 15}" font-size="11" font-weight="bold" fill="#0369a1">${vals[i]} Ton</text>`;
+    barsSvg += `<text x="${startX - 10}" y="${y + barH * 0.7}" text-anchor="end" font-size="10.5" font-weight="bold" fill="#0f172a">${escapeXml(cats[i])}</text>`;
+    barsSvg += `<rect x="${startX}" y="${y}" width="${w.toFixed(1)}" height="${barH}" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2" rx="3"/>`;
+    barsSvg += `<text x="${(startX + w + 8).toFixed(1)}" y="${y + barH * 0.7}" font-size="10.5" font-weight="bold" fill="#0369a1">${vals[i]} ${escapeXml(unit)}</text>`;
   }
+
+  const ticksSvg = [0.25, 0.5, 0.75, 1].map((frac) => {
+    const x = startX + maxBarW * frac;
+    const v = Math.round(maxVal * frac);
+    return `<line x1="${x.toFixed(1)}" y1="45" x2="${x.toFixed(1)}" y2="200" stroke="#f1f5f9" stroke-width="1"/><text x="${x.toFixed(1)}" y="214" text-anchor="middle" font-size="9" fill="#94a3b8">${v}</text>`;
+  }).join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 250" width="480" height="250" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="480" height="250" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
-  <text x="240" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Diagram Batang Mendatar: Hasil Panen Desa (Ton)</text>
+  <text x="240" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">${escapeXml(judul)} (${escapeXml(unit)})</text>
 
-  <!-- Vertical Gridlines -->
   <line x1="${startX}" y1="45" x2="${startX}" y2="200" stroke="#0f172a" stroke-width="1.5"/>
-  <line x1="${startX + maxBarW * 0.25}" y1="45" x2="${startX + maxBarW * 0.25}" y2="200" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="${startX + maxBarW * 0.25}" y="214" text-anchor="middle" font-size="9" fill="#94a3b8">25</text>
-  <line x1="${startX + maxBarW * 0.5}" y1="45" x2="${startX + maxBarW * 0.5}" y2="200" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="${startX + maxBarW * 0.5}" y="214" text-anchor="middle" font-size="9" fill="#94a3b8">50</text>
-  <line x1="${startX + maxBarW * 0.75}" y1="45" x2="${startX + maxBarW * 0.75}" y2="200" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="${startX + maxBarW * 0.75}" y="214" text-anchor="middle" font-size="9" fill="#94a3b8">75</text>
-  <line x1="${startX + maxBarW}" y1="45" x2="${startX + maxBarW}" y2="200" stroke="#f1f5f9" stroke-width="1"/>
-  <text x="${startX + maxBarW}" y="214" text-anchor="middle" font-size="9" fill="#94a3b8">100</text>
+  ${ticksSvg}
 
-  <!-- Horizontal Bars & Labels -->
   <g>${barsSvg}</g>
 
-  <!-- Prompt Zero Spoiler -->
-  <text x="240" y="238" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Berapa ton selisih hasil panen antara komoditas Padi dan Jagung?</text>
+  <text x="240" y="238" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Perhatikan diagram batang mendatar di atas untuk menjawab pertanyaan!</text>
 </svg>`;
 }
 
@@ -3326,8 +3413,20 @@ export function renderPecahanDesimalPersenSenilaiSvg(params: PecahanDesimalPerse
 
 // 43. Komparasi Jam Digital (Selisih Waktu & Durasi)
 export function renderJamDigitalKomparasiSvg(params: JamDigitalKomparasiParams): string {
-  const jamAwal = params.jamAwal || '07:30';
-  const jamAkhir = params.jamAkhir || '09:15';
+  const pad2 = (n: number) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+  let jamAwal = params.jamAwal || '';
+  let jamAkhir = params.jamAkhir || '';
+  if (!jamAwal && params.jam != null) {
+    const h = Math.max(0, Math.min(23, Math.floor(Number(params.jam) || 0)));
+    const m = Math.max(0, Math.min(59, Math.floor(Number(params.menit ?? 0) || 0)));
+    jamAwal = `${pad2(h)}:${pad2(m)}`;
+    if (!jamAkhir) {
+      const endTotal = (h * 60 + m + 90) % (24 * 60);
+      jamAkhir = `${pad2(Math.floor(endTotal / 60))}:${pad2(endTotal % 60)}`;
+    }
+  }
+  jamAwal = jamAwal || '07:30';
+  jamAkhir = jamAkhir || '09:15';
   const labelChar = params.label || 'X';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 200" width="380" height="200" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif;">

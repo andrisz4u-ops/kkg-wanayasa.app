@@ -151,6 +151,15 @@ export function renderPosterPengumumanSdSvg(params: Record<string, any> = {}): s
 // 37. Koding Unplugged SD: Peta Panah Algoritma
 export function renderKodingPanahSdSvg(params: Record<string, any> = {}): string {
   const label = String(params.label || 'X');
+  const polaNum = Math.max(1, Math.min(4, Math.round(Number(params.pola || 1))));
+  const presets = [
+    { start: [3, 0], goal: [0, 3], walls: [[1, 1], [2, 2]], steps: ['↑', '↑', '→', '→', '↑', '→'], defaultMissing: 5 },
+    { start: [0, 0], goal: [3, 3], walls: [[0, 2], [2, 1]], steps: ['↓', '↓', '→', '→', '↓', '→'], defaultMissing: 4 },
+    { start: [3, 3], goal: [0, 0], walls: [[2, 2], [1, 1]], steps: ['←', '←', '↑', '↑', '←', '↑'], defaultMissing: 3 },
+    { start: [3, 0], goal: [0, 2], walls: [[2, 0], [1, 2]], steps: ['→', '↑', '↑', '↑', '→', '✓'], defaultMissing: 2 },
+  ];
+  const preset = presets[polaNum - 1] || presets[0];
+  const missingIdx = Math.max(1, Math.min(preset.steps.length, Math.round(Number(params.missingStep || preset.defaultMissing)))) - 1;
   const cell = 30;
   const gx = 36;
   const gy = 68;
@@ -158,9 +167,9 @@ export function renderKodingPanahSdSvg(params: Record<string, any> = {}): string
   let grid = '';
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) {
-      const isWall = (r === 1 && c === 1) || (r === 2 && c === 2);
-      const isStart = r === 3 && c === 0;
-      const isGoal = r === 0 && c === 3;
+      const isWall = preset.walls.some(([wr, wc]) => wr === r && wc === c);
+      const isStart = r === preset.start[0] && c === preset.start[1];
+      const isGoal = r === preset.goal[0] && c === preset.goal[1];
       const fill = isWall ? '#475569' : isStart ? '#dbeafe' : isGoal ? '#fef08a' : '#ffffff';
       grid += `<rect x="${gx + c * cell}" y="${gy + r * cell}" width="${cell}" height="${cell}" fill="${fill}" stroke="#0f172a" stroke-width="1.4"/>`;
       if (isStart) grid += `<text x="${gx + c * cell + 15}" y="${gy + r * cell + 19}" text-anchor="middle" font-size="9" font-weight="bold" fill="#0369a1">Start</text>`;
@@ -168,7 +177,7 @@ export function renderKodingPanahSdSvg(params: Record<string, any> = {}): string
     }
   }
 
-  const arrows = ['↑', '↑', '→', '→', `[${label}]`, '→'];
+  const arrows = preset.steps.map((step, i) => (i === missingIdx ? `[${label}]` : step));
   let seq = '';
   arrows.forEach((a, i) => {
     const ax = 188 + (i % 3) * 68;
@@ -179,7 +188,7 @@ export function renderKodingPanahSdSvg(params: Record<string, any> = {}): string
   });
 
   const content = `
-    ${svgHeader({ title: 'Koding Unplugged: Peta Panah Algoritma', subtitle: 'Susun langkah panah dari Start menuju Goal menghindari kotak gelap', badge: 'KODING & KA SD', cx: 210, startY: 12 })}
+    ${svgHeader({ title: 'Koding Unplugged: Peta Panah Algoritma', subtitle: 'Susun langkah panah dari Start menuju Goal menghindari kotak gelap', badge: `KODING & KA SD • P${polaNum}`, cx: 210, startY: 12 })}
     ${grid}
     <text x="290" y="76" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#334155">Urutan Kode Langkah:</text>
     ${seq}

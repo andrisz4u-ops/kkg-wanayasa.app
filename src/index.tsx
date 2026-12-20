@@ -36,10 +36,11 @@ import pengawasRoutes from './routes/pengawas';
 import { renderHTML } from './templates/layout';
 import { rateLimitMiddleware, RATE_LIMITS } from './lib/ratelimit';
 import { successResponse, Errors } from './lib/response';
-import { hashPassword, getCurrentUser, getCookie } from './lib/auth';
+import { getCurrentUser, getCookie } from './lib/auth';
 import { requireAIAdmission } from './lib/ai-admission';
 import { getSentryOptions, withSentryRequest, captureError } from './lib/sentry';
-import { loggingMiddleware, logger, initLoggerEnv } from './lib/logger';
+import { loggingMiddleware, logger, initLoggerEnv, resolveRequestId, sanitizeLogPath } from './lib/logger';
+import { getImageCacheSummary } from './lib/image-cache';
 import { csrfMiddleware, getOrCreateCSRFToken } from './lib/csrf';
 import { allowedCorsOrigin } from './lib/cors-origin';
 import { DEFAULT_TENANT_ID } from './lib/tenant';
@@ -52,7 +53,7 @@ const app = new Hono<{ Bindings: AppBindings, Variables: AppVariables }>();
 
 // Fail-safe configuration; production is the default unless explicitly selected.
 app.use('*', async (c, next) => {
-  if (['/api/init-db', '/api/db-patch/fix-notifications'].includes(c.req.path) && c.env.ENVIRONMENT !== 'development') return c.notFound();
+  if (['/api/init-db', '/api/db-patch/fix-notifications'].includes(c.req.path)) return c.notFound();
   const validation = validateEnv(c.env as Record<string, unknown>);
   if (!validation.ok) {
     reportEnvIssue(`Konfigurasi tidak valid: ${validation.errors.join(', ')}`);
@@ -81,13 +82,23 @@ app.use('*', async (c, next) => {
   });
 });
 
-// Global error handler with Sentry
+// Global error handler with structured logging, X-Request-Id & Sentry
 app.onError((err, c) => {
-  console.error('Global error:', err);
+  const requestId = resolveRequestId(c);
+  c.set('requestId', requestId);
+  c.header('X-Request-Id', requestId);
 
-  // Capture error in Sentry
+  logger.error('Global unhandled error', err instanceof Error ? err : new Error(String(err)), {
+    requestId,
+    path: sanitizeLogPath(c.req.path),
+    method: c.req.method,
+    userId: c.get('user')?.id,
+  });
+
+  // Capture error in Sentry with correlation ID
   captureError(err, {
-    path: c.req.path,
+    requestId,
+    path: sanitizeLogPath(c.req.path),
     method: c.req.method,
     userAgent: c.req.header('user-agent')
   });
@@ -112,7 +123,8 @@ app.use('*', secureHeaders({
 app.use('/api/*', cors({
   origin: (origin, c) => allowedCorsOrigin(origin, c.req.url, c.env.ENVIRONMENT, c.env.CORS_ORIGINS),
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-AI-Job-Id', 'X-AI-Force-New', 'X-Assessment-Replay-Only'],
+  allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id', 'X-AI-Job-Id', 'X-AI-Force-New', 'X-Assessment-Replay-Only'],
+  exposeHeaders: ['X-Request-Id'],
   credentials: true,
   maxAge: 86400,
 }));
@@ -137,14 +149,6 @@ app.use('/api/*', async (c, next) => {
   }
   await next();
 });
-
-// Hide maintenance routes before CSRF and other request processing in production.
-const requireLocalMaintenance = async (c: any, next: () => Promise<void>) => {
-  if (c.env.ENVIRONMENT !== 'development') return c.notFound();
-  await next();
-};
-app.use('/api/init-db', requireLocalMaintenance);
-app.use('/api/db-patch/fix-notifications', requireLocalMaintenance);
 
 // General rate limiting for all API routes
 app.use('/api/*', rateLimitMiddleware(RATE_LIMITS.api));
@@ -217,7 +221,9 @@ app.get('/api/ai-providers/active', async (c) => {
     ).all();
     return successResponse(c, result.results || []);
   } catch (e: any) {
-    console.error('List active AI providers error:', e);
+    logger.error('List active AI providers error', e instanceof Error ? e : new Error(String(e)), {
+      requestId: c.get('requestId'),
+    });
     return Errors.internal(c);
   }
 });
@@ -238,19 +244,26 @@ const requireAdminOnly = async (c: any, next: () => Promise<void>) => {
 
 // Health check endpoint (for uptime monitoring)
 app.get('/api/health', async (c) => {
+  const dbStart = Date.now();
   const checks = {
     database: false,
+    db_latency_ms: 0,
+    storage_bound: Boolean(c.env.STORAGE),
     timestamp: new Date().toISOString(),
-    version: '2.0.0',
-    environment: c.env.ENVIRONMENT || 'production'
+    version: '2.1.0',
+    build_sha: c.env.CF_PAGES_COMMIT_SHA ? String(c.env.CF_PAGES_COMMIT_SHA).slice(0, 12) : undefined,
+    environment: c.env.ENVIRONMENT || 'production',
+    request_id: c.get('requestId') || resolveRequestId(c),
   };
 
   try {
-    // Check database connection
     await c.env.DB.prepare('SELECT 1').first();
     checks.database = true;
+    checks.db_latency_ms = Date.now() - dbStart;
   } catch (e) {
-    console.error('Database health check failed:', e);
+    logger.error('Database health check failed', e instanceof Error ? e : new Error(String(e)), {
+      requestId: checks.request_id,
+    });
   }
 
   const isHealthy = checks.database;
@@ -258,23 +271,32 @@ app.get('/api/health', async (c) => {
   return successResponse(c, {
     status: !isHealthy ? 'unhealthy' : hasEncryptionKey(c.env) ? 'healthy' : 'degraded',
     ...checks,
-    features: { credential_encryption: hasEncryptionKey(c.env) },
-    uptime: 'running' // Cloudflare Workers don't have traditional uptime
+    features: {
+      credential_encryption: hasEncryptionKey(c.env),
+      r2_storage: Boolean(c.env.STORAGE),
+    },
+    uptime: 'running'
   }, isHealthy ? 'OK' : 'Service unhealthy', isHealthy ? 200 : 503);
 });
 
 // Detailed health check (admin only)
 app.get('/api/health/detailed', requireAdminOnly, async (c) => {
   const startTime = Date.now();
-  const checks = {
+  const requestId = c.get('requestId') || resolveRequestId(c);
+  const checks: any = {
     database: { status: false, latency: 0 },
+    storage: { status: false, bound: Boolean(c.env.STORAGE), latency: 0 },
+    image_cache: { objects: 0, bytes: 0, truncated: false },
+    ai_providers: { active_count: 0 },
     sentry: { status: false, configured: false },
     credential_encryption: { configured: hasEncryptionKey(c.env) },
+    build_sha: c.env.CF_PAGES_COMMIT_SHA ? String(c.env.CF_PAGES_COMMIT_SHA).slice(0, 12) : null,
     timestamp: new Date().toISOString(),
-    version: '2.0.0'
+    version: '2.1.0',
+    request_id: requestId,
   };
 
-  // Database check
+  // Database probe
   try {
     const dbStart = Date.now();
     await c.env.DB.prepare('SELECT COUNT(*) as count FROM users').first();
@@ -282,8 +304,28 @@ app.get('/api/health/detailed', requireAdminOnly, async (c) => {
       status: true,
       latency: Date.now() - dbStart
     };
-  } catch (e: any) {
-    checks.database = { status: false, latency: 0, error: 'Connection failed' } as any;
+  } catch {
+    checks.database = { status: false, latency: 0, error: 'Connection failed' };
+  }
+
+  // Active AI providers count
+  try {
+    const aiRow: any = await c.env.DB.prepare('SELECT COUNT(*) as count FROM ai_providers WHERE is_active = 1').first();
+    checks.ai_providers = { active_count: Number(aiRow?.count || 0) };
+  } catch {
+    checks.ai_providers = { active_count: 0 };
+  }
+
+  // R2 Storage probe + semantic image cache metrics
+  if (c.env.STORAGE) {
+    try {
+      const r2Start = Date.now();
+      await c.env.STORAGE.head('__health_probe__');
+      checks.storage = { status: true, bound: true, latency: Date.now() - r2Start };
+      checks.image_cache = await getImageCacheSummary(c.env.STORAGE as any, 500);
+    } catch {
+      checks.storage = { status: false, bound: true, latency: 0, error: 'R2 probe failed' };
+    }
   }
 
   // Sentry check
@@ -293,12 +335,13 @@ app.get('/api/health/detailed', requireAdminOnly, async (c) => {
   };
 
   const totalLatency = Date.now() - startTime;
-  const allHealthy = checks.database.status;
+  const allHealthy = checks.database.status && (!c.env.STORAGE || checks.storage.status);
 
   return successResponse(c, {
     status: allHealthy ? 'healthy' : 'degraded',
     checks,
     totalLatency,
+    request_id: requestId,
     uptime: 'running'
   });
 });
@@ -394,483 +437,6 @@ app.get('/api/ai-diagnostic', requireAdminOnly, requireAIAdmission, async (c) =>
   results.mistral_test = mistralKey ? `✅ Key present (${String(mistralKey).length} chars)` : '❌ NOT SET';
 
   return successResponse(c, results);
-});
-
-// Fix Notifications Table (Admin Only - Temporary)
-app.post('/api/db-patch/fix-notifications', requireLocalMaintenance, requireAdminOnly, async (c) => {
-  try {
-    await c.env.DB.prepare(`
-            CREATE TABLE IF NOT EXISTS notifications (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              user_id INTEGER NOT NULL,
-              type TEXT NOT NULL DEFAULT 'info',
-              title TEXT NOT NULL,
-              message TEXT NOT NULL,
-              link TEXT,
-              is_read INTEGER DEFAULT 0,
-              created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            );
-        `).run();
-
-    // Add indexes separately
-    await c.env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);').run();
-    await c.env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(is_read);').run();
-
-    return c.text("Notifications table created successfully!");
-  } catch (e: any) {
-    return c.text("Error fixing notifications: " + e.message);
-  }
-});
-
-
-
-// DB init endpoint (Admin Only - for first setup)
-app.post('/api/init-db', requireLocalMaintenance, requireAdminOnly, async (c) => {
-  try {
-    // Read and execute migration
-    const schema = `
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  nama TEXT NOT NULL,
-  email TEXT UNIQUE NOT NULL,
-  password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin','user')),
-  nip TEXT, nik TEXT, mata_pelajaran TEXT, sekolah TEXT, no_hp TEXT, alamat TEXT, foto_url TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at DATETIME NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-CREATE TABLE IF NOT EXISTS settings (
-  key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS surat_undangan (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, nomor_surat TEXT,
-  jenis_kegiatan TEXT NOT NULL, tanggal_kegiatan TEXT NOT NULL, waktu_kegiatan TEXT NOT NULL,
-  tempat_kegiatan TEXT NOT NULL, agenda TEXT NOT NULL, peserta TEXT, penutup TEXT, 
-  penanggung_jawab TEXT, isi_surat TEXT, status TEXT DEFAULT 'draft',
-  tipe_surat TEXT DEFAULT 'undangan', metadata TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS program_kerja (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, tahun_ajaran TEXT NOT NULL,
-  visi TEXT, misi TEXT, kegiatan TEXT, analisis_kebutuhan TEXT, isi_dokumen TEXT, 
-  status TEXT DEFAULT 'draft',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS kegiatan (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, nama_kegiatan TEXT NOT NULL, tanggal TEXT NOT NULL,
-  waktu_mulai TEXT, waktu_selesai TEXT, tempat TEXT, deskripsi TEXT, created_by INTEGER,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (created_by) REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS absensi (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, kegiatan_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-  waktu_checkin DATETIME DEFAULT CURRENT_TIMESTAMP, keterangan TEXT,
-  FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id) ON DELETE CASCADE,
-  FOREIGN KEY (user_id) REFERENCES users(id), UNIQUE(kegiatan_id, user_id)
-);
-CREATE TABLE IF NOT EXISTS materi (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, judul TEXT NOT NULL, deskripsi TEXT, kategori TEXT,
-  jenjang TEXT, jenis TEXT, file_url TEXT, file_key TEXT, file_name TEXT, file_size INTEGER,
-  uploaded_by INTEGER NOT NULL, download_count INTEGER DEFAULT 0,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (uploaded_by) REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS materi_reviews (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  materi_id INTEGER NOT NULL,
-  user_id INTEGER NOT NULL,
-  rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
-  komentar TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (materi_id) REFERENCES materi(id) ON DELETE CASCADE,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  UNIQUE(materi_id, user_id)
-);
-CREATE TABLE IF NOT EXISTS pengumuman (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, judul TEXT NOT NULL, isi TEXT NOT NULL,
-  kategori TEXT DEFAULT 'umum', is_pinned INTEGER DEFAULT 0, created_by INTEGER NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (created_by) REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS forum_threads (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, judul TEXT NOT NULL, isi TEXT NOT NULL, kategori TEXT,
-  user_id INTEGER NOT NULL, is_pinned INTEGER DEFAULT 0, reply_count INTEGER DEFAULT 0,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS forum_replies (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-  isi TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (thread_id) REFERENCES forum_threads(id) ON DELETE CASCADE,
-  FOREIGN KEY (user_id) REFERENCES users(id)
-);
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
-CREATE INDEX IF NOT EXISTS idx_surat_user ON surat_undangan(user_id);
-CREATE INDEX IF NOT EXISTS idx_proker_user ON program_kerja(user_id);
-CREATE INDEX IF NOT EXISTS idx_absensi_kegiatan ON absensi(kegiatan_id);
-CREATE INDEX IF NOT EXISTS idx_absensi_user ON absensi(user_id);
-CREATE INDEX IF NOT EXISTS idx_materi_kategori ON materi(kategori);
-CREATE INDEX IF NOT EXISTS idx_forum_threads_user ON forum_threads(user_id);
-CREATE INDEX IF NOT EXISTS idx_forum_replies_thread ON forum_replies(thread_id);
-CREATE INDEX IF NOT EXISTS idx_materi_reviews_materi ON materi_reviews(materi_id);
-CREATE INDEX IF NOT EXISTS idx_pengumuman_pinned ON pengumuman(is_pinned);
-CREATE TABLE IF NOT EXISTS surat_templates (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  nama TEXT NOT NULL,
-  jenis TEXT NOT NULL,
-  deskripsi TEXT,
-  konten TEXT NOT NULL,
-  variables TEXT,
-  is_active INTEGER DEFAULT 1,
-  created_by INTEGER,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
-);
-CREATE INDEX IF NOT EXISTS idx_templates_jenis ON surat_templates(jenis);
-CREATE INDEX IF NOT EXISTS idx_templates_active ON surat_templates(is_active);
-CREATE TABLE IF NOT EXISTS sekolah (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  nama TEXT NOT NULL,
-  npsn TEXT UNIQUE,
-  tipe TEXT DEFAULT 'negeri' CHECK(tipe IN ('negeri', 'swasta')),
-  alamat TEXT,
-  kepala_sekolah TEXT,
-  jumlah_guru INTEGER,
-  is_sekretariat INTEGER DEFAULT 0,
-  is_sekolah_penggerak INTEGER DEFAULT 0,
-  keterangan TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_sekolah_nama ON sekolah(nama);
-CREATE INDEX IF NOT EXISTS idx_sekolah_tipe ON sekolah(tipe);
-CREATE TABLE IF NOT EXISTS notifications (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL,
-  type TEXT NOT NULL DEFAULT 'info',
-  title TEXT NOT NULL,
-  message TEXT NOT NULL,
-  link TEXT,
-  is_read INTEGER DEFAULT 0,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
-
-CREATE TABLE IF NOT EXISTS laporan_kegiatan (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL,
-  program_kerja_id INTEGER,
-  judul_laporan TEXT NOT NULL,
-  periode TEXT,
-  pendahuluan_latar_belakang TEXT,
-  pendahuluan_tujuan TEXT,
-  pendahuluan_manfaat TEXT,
-  pelaksanaan_waktu_tempat TEXT,
-  pelaksanaan_materi TEXT,
-  pelaksanaan_peserta TEXT,
-  hasil_uraian TEXT,
-  hasil_tindak_lanjut TEXT,
-  hasil_dampak TEXT,
-  penutup_simpulan TEXT,
-  penutup_saran TEXT,
-  lampiran_foto TEXT,
-  lampiran_daftar_hadir TEXT,
-  status TEXT DEFAULT 'draft',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (program_kerja_id) REFERENCES program_kerja(id)
-);
-CREATE INDEX IF NOT EXISTS idx_laporan_user ON laporan_kegiatan(user_id);
-
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER,
-  action TEXT NOT NULL,
-  entity_type TEXT,
-  entity_id INTEGER,
-  details TEXT,
-  ip_address TEXT,
-  user_agent TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
-);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action);
-
-CREATE TABLE IF NOT EXISTS tenants (
-  id TEXT PRIMARY KEY,
-  nama TEXT NOT NULL,
-  jenjang TEXT DEFAULT 'SD',
-  kecamatan TEXT NOT NULL,
-  kabupaten TEXT NOT NULL,
-  provinsi TEXT DEFAULT 'Jawa Barat',
-  alamat_sekretariat TEXT,
-  email TEXT,
-  no_kontak TEXT,
-  logo_url TEXT,
-  kop_surat_url TEXT,
-  is_active INTEGER DEFAULT 1,
-  max_users INTEGER DEFAULT 500,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_tenants_active ON tenants(is_active);
-`;
-    const stmts = schema.split(';').filter(s => s.trim());
-    for (const stmt of stmts) {
-      await c.env.DB.prepare(stmt).run();
-    }
-
-    // Migration: Add missing columns to absensi table if they don't exist
-    try {
-      await c.env.DB.prepare("ALTER TABLE absensi ADD COLUMN status TEXT DEFAULT 'hadir'").run();
-    } catch (e) { /* ignore if column exists */ }
-
-    try {
-      await c.env.DB.prepare("ALTER TABLE absensi ADD COLUMN latitude REAL").run();
-    } catch (e) { /* ignore */ }
-
-    try {
-      await c.env.DB.prepare("ALTER TABLE absensi ADD COLUMN longitude REAL").run();
-    } catch (e) { /* ignore */ }
-
-    try {
-      await c.env.DB.prepare("ALTER TABLE absensi ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP").run();
-    } catch (e) { /* ignore */ }
-
-    // Migration: Add missing file_key to materi table
-    try {
-      await c.env.DB.prepare("ALTER TABLE materi ADD COLUMN file_key TEXT").run();
-    } catch (e) { /* ignore */ }
-
-    // Migration: Add missing columns to materi_reviews table
-    try {
-      await c.env.DB.prepare("ALTER TABLE materi_reviews ADD COLUMN komentar TEXT").run();
-    } catch (e) { /* ignore */ }
-    try {
-      await c.env.DB.prepare("ALTER TABLE materi_reviews ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP").run();
-    } catch (e) { /* ignore */ }
-
-    // Migration: Add last_login_at to users table
-    try {
-      await c.env.DB.prepare("ALTER TABLE users ADD COLUMN last_login_at DATETIME").run();
-    } catch (e) { /* ignore if already exists */ }
-
-    // Migration: Multi-Tenancy support columns
-    try {
-      await c.env.DB.prepare("ALTER TABLE sekolah ADD COLUMN tenant_id TEXT DEFAULT 'kkg-gugus-3-wanayasa'").run();
-    } catch (e) { /* ignore if already exists */ }
-    try {
-      await c.env.DB.prepare("ALTER TABLE users ADD COLUMN tenant_id TEXT DEFAULT 'kkg-gugus-3-wanayasa'").run();
-    } catch (e) { /* ignore if already exists */ }
-    try {
-      await c.env.DB.prepare("ALTER TABLE audit_logs ADD COLUMN tenant_id TEXT DEFAULT 'kkg-gugus-3-wanayasa'").run();
-    } catch (e) { /* ignore if already exists */ }
-
-    // Migration: Surat Tugas & SPPD columns
-    try {
-      await c.env.DB.prepare("ALTER TABLE surat_undangan ADD COLUMN tipe_surat TEXT DEFAULT 'undangan'").run();
-    } catch (e) { /* ignore if already exists */ }
-    try {
-      await c.env.DB.prepare("ALTER TABLE surat_undangan ADD COLUMN metadata TEXT").run();
-    } catch (e) { /* ignore if already exists */ }
-
-    // Seed default tenant (KKG Gugus 3 Wanayasa)
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO tenants (id, nama, jenjang, kecamatan, kabupaten, provinsi, alamat_sekretariat, email, is_active)
-      VALUES ('kkg-gugus-3-wanayasa', 'KKG Gugus 3 Wanayasa', 'SD', 'Wanayasa', 'Purwakarta', 'Jawa Barat', 'SDN 1 Wanayasa, Kec. Wanayasa, Kab. Purwakarta', 'admin@kkg-wanayasa.id', 1)`).run();
-
-    // Hash password with new PBKDF2 method
-    const adminPasswordHash = await hashPassword('admin123');
-
-    // Seed default admin with secure password hash
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO users (id, nama, email, password_hash, role, nip, sekolah, mata_pelajaran, no_hp)
-      VALUES (1, 'Admin KKG Gugus 3', 'admin@kkg-wanayasa.id', ?, 'admin', '198501012010011001', 'SDN 1 Wanayasa', 'Guru Kelas', '081234567890')`)
-      .bind(adminPasswordHash).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('mistral_api_key', '')`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('nama_ketua', 'Admin KKG Gugus 3')`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('logo_url', '/static/img/logo-kkg.png')`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('alamat_sekretariat', 'SDN 1 Wanayasa, Jl. Raya Wanayasa No. 1, Kec. Wanayasa, Kab. Purwakarta')`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('tahun_ajaran', '2026/2027')`).run();
-
-    // Seed sample users with secure password hash
-    const userPasswordHash = await hashPassword('admin123');
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO users (id, nama, email, password_hash, role, nip, sekolah, mata_pelajaran, no_hp)
-      VALUES (2, 'Siti Nurhaliza', 'siti@kkg-wanayasa.id', ?, 'user', '198602022011012002', 'SDN 2 Wanayasa', 'Matematika', '081234567891')`)
-      .bind(userPasswordHash).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO users (id, nama, email, password_hash, role, nip, sekolah, mata_pelajaran, no_hp)
-      VALUES (3, 'Budi Santoso', 'budi@kkg-wanayasa.id', ?, 'user', '198703032012011003', 'SDN 3 Wanayasa', 'IPA', '081234567892')`)
-      .bind(userPasswordHash).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO users (id, nama, email, password_hash, role, nip, sekolah, mata_pelajaran, no_hp)
-      VALUES (4, 'Dewi Lestari', 'dewi@kkg-wanayasa.id', ?, 'user', '198804042013012004', 'SDN 1 Wanayasa', 'Bahasa Indonesia', '081234567893')`)
-      .bind(userPasswordHash).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO users (id, nama, email, password_hash, role, nip, sekolah, mata_pelajaran, no_hp)
-      VALUES (5, 'Ahmad Fauzi', 'ahmad@kkg-wanayasa.id', ?, 'user', '198905052014011005', 'SDN 4 Wanayasa', 'IPS', '081234567894')`)
-      .bind(userPasswordHash).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO pengumuman (id, judul, isi, kategori, is_pinned, created_by)
-      VALUES (1, 'Selamat Datang di Portal Digital KKG Gugus 3 Wanayasa', 'Assalamualaikum Wr. Wb.\n\nDengan penuh rasa syukur, kami meluncurkan Portal Digital KKG Gugus 3 Kecamatan Wanayasa, Kabupaten Purwakarta.\n\nPortal ini dirancang untuk memudahkan koordinasi, komunikasi, dan kolaborasi antar guru.\n\nWassalamualaikum Wr. Wb.', 'umum', 1, 1)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO pengumuman (id, judul, isi, kategori, is_pinned, created_by)
-      VALUES (2, 'Jadwal Rapat Rutin KKG Bulan Februari 2026', 'Rapat rutin bulanan:\n\nHari/Tanggal: Sabtu, 14 Februari 2026\nWaktu: 09.00 - 12.00 WIB\nTempat: SDN 1 Wanayasa\nAgenda: Evaluasi Program Semester Ganjil', 'jadwal', 1, 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO kegiatan (id, nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, created_by)
-      VALUES (1, 'Rapat Rutin KKG Februari 2026', '2026-02-14', '09:00', '12:00', 'SDN 1 Wanayasa', 'Evaluasi Program Semester Ganjil', 1)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO kegiatan (id, nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, created_by)
-      VALUES (2, 'Workshop Kurikulum Merdeka', '2026-02-28', '08:00', '16:00', 'SDN 1 Wanayasa', 'Workshop implementasi Kurikulum Merdeka Belajar', 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO forum_threads (id, judul, isi, kategori, user_id, reply_count)
-      VALUES (1, 'Sharing Best Practice: Pembelajaran Diferensiasi di SD', 'Saya ingin berbagi pengalaman tentang penerapan pembelajaran diferensiasi di kelas saya. Bagaimana pengalaman rekan-rekan?', 'best-practice', 2, 1)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO forum_replies (id, thread_id, user_id, isi)
-      VALUES (1, 1, 3, 'Saya sudah mencoba pembelajaran diferensiasi dengan membagi murid berdasarkan gaya belajar. Hasilnya cukup positif!')`).run();
-
-    // Seed sekolah data (9 sekolah anggota KKG Gugus 3 Wanayasa)
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (1, 'SDN 2 Nangerang', 'negeri', 1, 0, 'Sekretariat KKG Gugus 3')`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (2, 'SDN 1 Nangerang', 'negeri', 0, 0, NULL)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (3, 'SDN Nagrog', 'negeri', 0, 0, NULL)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (4, 'SDN Raharja', 'negeri', 0, 1, 'Sekolah Penggerak')`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (5, 'SDN 1 Cibuntu', 'negeri', 0, 0, NULL)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (6, 'SDN 2 Cibuntu', 'negeri', 0, 0, NULL)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (7, 'SDN Sumurugul', 'negeri', 0, 0, NULL)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (8, 'SDN Sakambang', 'negeri', 0, 0, NULL)`).run();
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO sekolah (id, nama, tipe, is_sekretariat, is_sekolah_penggerak, keterangan)
-      VALUES (9, 'SDIT Al-Qalam', 'swasta', 0, 0, 'Sekolah Swasta')`).run();
-
-    // Seed formal letter templates
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO surat_templates (id, nama, jenis, deskripsi, konten, variables, is_active, created_by)
-      VALUES (1, 'Undangan Rapat Rutin KKG', 'undangan', 'Template undangan untuk rapat rutin bulanan KKG Gugus 3 Wanayasa',
-'Dengan hormat,
-
-Sehubungan dengan agenda kegiatan Kelompok Kerja Guru (KKG) Gugus 3 Kecamatan Wanayasa, Kabupaten Purwakarta, dengan ini kami mengundang Bapak/Ibu Guru untuk menghadiri:
-
-Hari/Tanggal  : {{tanggal}}
-Waktu         : {{waktu}}
-Tempat        : {{tempat}}
-Acara         : {{acara}}
-
-Mengingat pentingnya acara ini, kami mohon kehadiran Bapak/Ibu tepat pada waktunya. Dimohon untuk membawa berkas-berkas yang diperlukan.
-
-Demikian undangan ini kami sampaikan. Atas perhatian dan kehadirannya, kami ucapkan terima kasih.', '["tanggal", "waktu", "tempat", "acara"]', 1, 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO surat_templates (id, nama, jenis, deskripsi, konten, variables, is_active, created_by)
-      VALUES (2, 'Undangan Workshop/Pelatihan', 'undangan', 'Template undangan untuk workshop, pelatihan, atau seminar KKG',
-'Dengan hormat,
-
-Dalam rangka meningkatkan kompetensi dan profesionalisme guru di lingkungan KKG Gugus 3 Kecamatan Wanayasa, kami akan menyelenggarakan:
-
-Kegiatan      : {{nama_kegiatan}}
-Tema          : {{tema}}
-Hari/Tanggal  : {{tanggal}}
-Waktu         : {{waktu}}
-Tempat        : {{tempat}}
-Narasumber    : {{narasumber}}
-
-Sehubungan dengan hal tersebut, kami mengundang Bapak/Ibu Guru untuk berpartisipasi dalam kegiatan dimaksud.
-
-Peserta diwajibkan untuk:
-1. Hadir tepat waktu
-2. Membawa laptop/gadget (jika diperlukan)
-3. Mengikuti kegiatan sampai selesai
-
-Demikian undangan ini kami sampaikan. Atas perhatian dan partisipasinya, kami ucapkan terima kasih.', '["nama_kegiatan", "tema", "tanggal", "waktu", "tempat", "narasumber"]', 1, 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO surat_templates (id, nama, jenis, deskripsi, konten, variables, is_active, created_by)
-      VALUES (3, 'Surat Tugas Kegiatan', 'tugas', 'Template surat tugas untuk menugaskan guru dalam kegiatan resmi',
-'Yang bertanda tangan di bawah ini, Ketua KKG Gugus 3 Kecamatan Wanayasa, Kabupaten Purwakarta, dengan ini menugaskan kepada:
-
-Nama          : {{nama_guru}}
-NIP           : {{nip}}
-Pangkat/Gol.  : {{pangkat}}
-Jabatan       : {{jabatan}}
-Unit Kerja    : {{unit_kerja}}
-
-Untuk melaksanakan tugas sebagai {{tugas}} dalam kegiatan:
-
-Nama Kegiatan : {{nama_kegiatan}}
-Hari/Tanggal  : {{tanggal}}
-Waktu         : {{waktu}}
-Tempat        : {{tempat}}
-
-Demikian surat tugas ini dibuat untuk dapat dipergunakan sebagaimana mestinya.', '["nama_guru", "nip", "pangkat", "jabatan", "unit_kerja", "tugas", "nama_kegiatan", "tanggal", "waktu", "tempat"]', 1, 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO surat_templates (id, nama, jenis, deskripsi, konten, variables, is_active, created_by)
-      VALUES (4, 'Surat Keterangan Aktif Anggota', 'keterangan', 'Template surat keterangan keaktifan anggota KKG',
-'Yang bertanda tangan di bawah ini, Ketua KKG Gugus 3 Kecamatan Wanayasa, Kabupaten Purwakarta, menerangkan bahwa:
-
-Nama          : {{nama_guru}}
-NIP           : {{nip}}
-Pangkat/Gol.  : {{pangkat}}
-Jabatan       : {{jabatan}}
-Unit Kerja    : {{unit_kerja}}
-
-Adalah benar-benar anggota aktif Kelompok Kerja Guru (KKG) Gugus 3 Kecamatan Wanayasa dan telah mengikuti kegiatan-kegiatan yang diselenggarakan oleh KKG sejak tahun {{tahun_bergabung}}.
-
-Surat keterangan ini dibuat untuk keperluan {{keperluan}}.
-
-Demikian surat keterangan ini dibuat dengan sebenarnya untuk dapat dipergunakan sebagaimana mestinya.', '["nama_guru", "nip", "pangkat", "jabatan", "unit_kerja", "tahun_bergabung", "keperluan"]', 1, 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO surat_templates (id, nama, jenis, deskripsi, konten, variables, is_active, created_by)
-      VALUES (5, 'Surat Edaran Umum', 'edaran', 'Template surat edaran untuk pemberitahuan umum kepada anggota KKG',
-'Kepada Yth.
-{{tujuan}}
-di Tempat
-
-Dengan hormat,
-
-Berdasarkan {{dasar_surat}}, dengan ini kami sampaikan hal-hal sebagai berikut:
-
-{{isi_edaran}}
-
-Demikian surat edaran ini kami sampaikan. Atas perhatian dan kerjasamanya, kami ucapkan terima kasih.', '["tujuan", "dasar_surat", "isi_edaran"]', 1, 1)`).run();
-
-    await c.env.DB.prepare(`INSERT OR IGNORE INTO surat_templates (id, nama, jenis, deskripsi, konten, variables, is_active, created_by)
-      VALUES (6, 'Permohonan Narasumber', 'permohonan', 'Template surat permohonan narasumber untuk kegiatan KKG',
-'Kepada Yth.
-{{nama_tujuan}}
-{{jabatan_tujuan}}
-di {{alamat_tujuan}}
-
-Dengan hormat,
-
-Dalam rangka meningkatkan kompetensi dan profesionalisme guru di lingkungan KKG Gugus 3 Kecamatan Wanayasa, kami bermaksud menyelenggarakan kegiatan:
-
-Nama Kegiatan : {{nama_kegiatan}}
-Tema          : {{tema}}
-Hari/Tanggal  : {{tanggal}}
-Waktu         : {{waktu}}
-Tempat        : {{tempat}}
-
-Sehubungan dengan hal tersebut, kami mohon kesediaan Bapak/Ibu untuk menjadi narasumber dalam kegiatan dimaksud dengan materi: {{materi}}.
-
-Besar harapan kami atas kesediaan Bapak/Ibu dan kami siap menyediakan akomodasi yang diperlukan.
-
-Demikian permohonan ini kami sampaikan. Atas perhatian dan kesediaannya, kami ucapkan terima kasih.', '["nama_tujuan", "jabatan_tujuan", "alamat_tujuan", "nama_kegiatan", "tema", "tanggal", "waktu", "tempat", "materi"]', 1, 1)`).run();
-
-    return successResponse(c, null, 'Database berhasil diinisialisasi!');
-  } catch (e: any) {
-    console.error('Init DB error:', e);
-    return Errors.internal(c, e.message);
-  }
 });
 
 // Public cluster logo endpoint for Open Graph and browser favicons

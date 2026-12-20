@@ -13,6 +13,21 @@ export interface StimulusDetectionRule {
 }
 
 /**
+ * Ekstrak segmen teks kunci jawaban ("jawaban: ...") dari konteks gabungan soal+opsi+kunci
+ * agar ekstraksi alat ukur tidak salah mengambil angka dari opsi A.
+ */
+function extractAnswerSegment(text: string): string {
+  const m = text.match(/\bjawaban\s*:\s*([\s\S]*?)(?=\bpembahasan\s*:|$)/i);
+  return m ? m[1].trim() : '';
+}
+
+function normalizeAnalogHour(rawHour: number): number | null {
+  if (!Number.isFinite(rawHour) || rawHour < 0 || rawHour > 23) return null;
+  if (rawHour === 0) return 12;
+  return rawHour > 12 ? rawHour - 12 : rawHour;
+}
+
+/**
  * Registry aturan NLP heuristik terurut untuk mendeteksi stimulus visual secara otomatis.
  */
 export const DETECTION_RULES: StimulusDetectionRule[] = [
@@ -1376,9 +1391,10 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     id: 'stopwatch_analog',
     match: (text, stemText, mapel) => text.includes('stopwatch') || text.includes('stop watch'),
     extract: (text, stemText, mapel) => {
-      const sMatch = stemText.match(/(\d+)\s*(?:detik|sekon)/i);
-    const mMatch = stemText.match(/(\d+)\s*menit/i);
-    return { type: 'stopwatch_analog', params: { detik: sMatch ? parseInt(sMatch[1]) : 35, menit: mMatch ? parseInt(mMatch[1]) : 2 } };
+      const answerSeg = extractAnswerSegment(text);
+      const sMatch = stemText.match(/(\d+)\s*(?:detik|sekon)/i) || answerSeg.match(/(\d+)\s*(?:detik|sekon)/i);
+      const mMatch = stemText.match(/(\d+)\s*menit/i) || answerSeg.match(/(\d+)\s*menit/i);
+      return { type: 'stopwatch_analog', params: { detik: sMatch ? parseInt(sMatch[1]) : 35, menit: mMatch ? parseInt(mMatch[1]) : 2 } };
     }
   },
 
@@ -1933,12 +1949,17 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     id: 'busur_derajat',
     match: (text, stemText, mapel) => text.includes('busur') || (text.includes('sudut') && (text.includes('derajat') || text.includes('°') || text.includes('lancip') || text.includes('tumpul'))),
     extract: (text, stemText, mapel) => {
-      const degMatch = text.match(/(\d+)\s*(?:derajat|°)/i);
-    const deg = degMatch ? parseInt(degMatch[1]) : 60;
-    if (text.includes('busur derajat') || text.includes('busur')) {
-      return { type: 'busur_derajat', params: { derajat: deg, label: 'X' } };
-    }
-    return { type: 'sudut', params: { derajat: deg } };
+      const answerSeg = extractAnswerSegment(text);
+      const degMatch = stemText.match(/(\d{1,3})\s*(?:derajat|°)/i)
+        || answerSeg.match(/(\d{1,3})\s*(?:derajat|°)/i)
+        || (!answerSeg ? text.match(/(\d{1,3})\s*(?:derajat|°)/i) : null);
+      const rawDeg = degMatch ? parseInt(degMatch[1], 10) : 60;
+      const deg = Number.isFinite(rawDeg) && rawDeg >= 5 && rawDeg <= 180 ? rawDeg : 60;
+      if (text.includes('busur derajat') || text.includes('busur')) {
+        const clamped = Math.max(10, Math.min(170, deg));
+        return { type: 'busur_derajat', params: { derajat: clamped, label: 'X' } };
+      }
+      return { type: 'sudut', params: { derajat: deg } };
     }
   },
 
@@ -2095,15 +2116,17 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     id: 'jam_analog',
     match: (text, stemText, mapel) => text.includes('jam') && (text.includes('pukul') || text.includes('menit') || text.includes('o\'clock') || text.includes('half past')),
     extract: (text, stemText, mapel) => {
-      const timeMatch = text.match(/pukul\s*(\d{1,2})[.:](\d{2})/i) || text.match(/(\d{1,2})[.:](\d{2})/);
-    if (timeMatch) {
-      const jam = parseInt(timeMatch[1]);
-      const menit = parseInt(timeMatch[2]);
-      if (jam >= 1 && jam <= 12 && menit >= 0 && menit <= 59) {
-        return { type: 'jam_analog', params: { jam, menit } };
+      const answerSeg = extractAnswerSegment(text);
+      const matchTime = (src: string) => src.match(/pukul\s*(\d{1,2})[.:](\d{2})/i) || src.match(/\b(\d{1,2})[.:](\d{2})\b/);
+      const timeMatch = matchTime(stemText) || matchTime(answerSeg) || (!answerSeg ? matchTime(text) : null);
+      if (timeMatch) {
+        const jam = normalizeAnalogHour(parseInt(timeMatch[1], 10));
+        const menit = parseInt(timeMatch[2], 10);
+        if (jam !== null && menit >= 0 && menit <= 59) {
+          return { type: 'jam_analog', params: { jam, menit } };
+        }
       }
-    }
-    return null;
+      return null;
     }
   },
 
@@ -2413,8 +2436,9 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     id: 'timbangan_digital',
     match: (text, stemText, mapel) => text.includes('timbangan digital') || text.includes('neraca digital'),
     extract: (text, stemText, mapel) => {
-      const gMatch = stemText.match(/(\d+)\s*(?:gram|g\b)/i);
-    return { type: 'timbangan_digital', params: { massa: gMatch ? parseInt(gMatch[1]) : 450, unit: 'g' } };
+      const answerSeg = extractAnswerSegment(text);
+      const gMatch = stemText.match(/(\d+)\s*(?:gram|g\b)/i) || answerSeg.match(/(\d+)\s*(?:gram|g\b)/i);
+      return { type: 'timbangan_digital', params: { massa: gMatch ? parseInt(gMatch[1]) : 450, unit: 'g' } };
     }
   },
 
@@ -2507,9 +2531,10 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
     id: 'termometer',
     match: (text, stemText, mapel) => text.includes('termometer') || (text.includes('suhu') && (text.includes('celsius') || text.includes('raksa') || text.includes('titik didih') || text.includes('skala') || text.includes('°c'))),
     extract: (text, stemText, mapel) => {
-      const suhuMatch = stemText.match(/(-?\d+)\s*(?:°\s*c?|celsius|derajat)/i);
-    const suhu = suhuMatch ? parseInt(suhuMatch[1]) : 35;
-    return { type: 'termometer', params: { suhu, unit: '°C', label: 'X' } };
+      const answerSeg = extractAnswerSegment(text);
+      const suhuMatch = stemText.match(/(-?\d+)\s*(?:°\s*c?|celsius|derajat)/i) || answerSeg.match(/(-?\d+)\s*(?:°\s*c?|celsius|derajat)/i);
+      const suhu = suhuMatch ? parseInt(suhuMatch[1]) : 35;
+      return { type: 'termometer', params: { suhu, unit: '°C', label: 'X' } };
     }
   },
 
@@ -3288,10 +3313,10 @@ export function reconcileStimulusWithSoalText(
   spec: VisualStimulusConfig | null,
   soalText: string,
   mapel: string,
+  answerText?: string,
 ): VisualStimulusConfig | null {
   if (!spec || !spec.type) return spec;
   const detected = detectStimulusFromSoalText(soalText, mapel);
-  if (!detected) return spec;
 
   // Upgrade otomatis: jika AI malas memilih pecahan_lingkaran generik padahal teks soal
   // jelas menanyakan perbandingan 2 pecahan, operasi 2 pecahan, persegi/grid, garis bilangan, atau desimal/persen
@@ -3303,24 +3328,87 @@ export function reconcileStimulusWithSoalText(
     'pita_pecahan',
     'pecahan_desimal_persen_senilai'
   ]);
-  if (spec.type === 'pecahan_lingkaran' && specificFractionTypes.has(detected.type)) {
+  if (detected && spec.type === 'pecahan_lingkaran' && specificFractionTypes.has(detected.type)) {
     return detected;
   }
 
-  if (detected.type !== spec.type) return spec;
-
-  const stemNumbers = new Set(
-    (String(soalText || '').match(/\d+(?:[.,]\d+)?/g) || []).map(value => Number(value.replace(',', '.'))),
-  );
   const params: Record<string, any> = { ...(spec.params || {}) };
   let changed = false;
 
-  for (const [key, value] of Object.entries(detected.params || {})) {
-    if (typeof value !== 'number' || !stemNumbers.has(value)) continue;
-    const current = params[key];
-    if (typeof current === 'number' && stemNumbers.has(current)) continue;
-    params[key] = value;
-    changed = true;
+  if (detected && detected.type === spec.type) {
+    const stemNumbers = new Set(
+      (String(soalText || '').match(/\d+(?:[.,]\d+)?/g) || []).map(value => Number(value.replace(',', '.'))),
+    );
+
+    for (const [key, value] of Object.entries(detected.params || {})) {
+      if (typeof value !== 'number' || !stemNumbers.has(value)) continue;
+      const current = params[key];
+      if (typeof current === 'number' && stemNumbers.has(current)) continue;
+      params[key] = value;
+      changed = true;
+    }
+  }
+
+  // Rekonsiliasi kunci jawaban untuk soal membaca alat ukur (anti-spoiler):
+  // jika batang soal sengaja tidak menyebut angka ukur, selaraskan parameter SVG
+  // dengan nilai pada kunci jawaban agar tidak terkunci di nilai contoh default (mis. 60°).
+  const cleanAnswer = String(answerText || '').trim();
+  const stemRaw = String(soalText || '');
+  if (cleanAnswer) {
+    const specType = String(spec.type).toLowerCase();
+    if ((specType === 'busur_derajat' || specType === 'sudut') && !/\d+\s*(?:°|derajat)/i.test(stemRaw)) {
+      const m = cleanAnswer.match(/\b(\d{1,3})\s*(?:°|derajat)/i);
+      if (m) {
+        const val = parseInt(m[1], 10);
+        const minDeg = specType === 'busur_derajat' ? 10 : 5;
+        const maxDeg = specType === 'busur_derajat' ? 170 : 180;
+        if (val >= minDeg && val <= maxDeg && params.derajat !== val) {
+          params.derajat = val;
+          changed = true;
+        }
+      }
+    } else if (specType === 'jam_analog' && !/\b\d{1,2}[.:]\d{2}\b/.test(stemRaw)) {
+      const m = cleanAnswer.match(/\b(\d{1,2})[.:](\d{2})\b/);
+      if (m) {
+        const jam = normalizeAnalogHour(parseInt(m[1], 10));
+        const menit = parseInt(m[2], 10);
+        if (jam !== null && menit >= 0 && menit <= 59 && (params.jam !== jam || params.menit !== menit)) {
+          params.jam = jam;
+          params.menit = menit;
+          changed = true;
+        }
+      }
+    } else if (specType === 'termometer' && !/-?\d+\s*(?:°\s*c?|celsius|derajat)/i.test(stemRaw)) {
+      const m = cleanAnswer.match(/(-?\d+)\s*(?:°\s*c?|celsius|derajat)/i);
+      if (m) {
+        const val = parseInt(m[1], 10);
+        if (Number.isFinite(val) && val >= -40 && val <= 120 && params.suhu !== val) {
+          params.suhu = val;
+          changed = true;
+        }
+      }
+    } else if (specType === 'timbangan_digital' && !/\d+\s*(?:gram|kg|g\b)/i.test(stemRaw)) {
+      const m = cleanAnswer.match(/(\d+)\s*(?:gram|g\b)/i);
+      if (m) {
+        const val = parseInt(m[1], 10);
+        if (Number.isFinite(val) && val > 0 && val <= 10000 && params.massa !== val) {
+          params.massa = val;
+          changed = true;
+        }
+      }
+    } else if (specType === 'stopwatch_analog' && !/\d+\s*(?:detik|sekon|menit)/i.test(stemRaw)) {
+      const sMatch = cleanAnswer.match(/(\d+)\s*(?:detik|sekon)/i);
+      const mMatch = cleanAnswer.match(/(\d+)\s*menit/i);
+      if (sMatch || mMatch) {
+        const detik = sMatch ? parseInt(sMatch[1], 10) : (typeof params.detik === 'number' ? params.detik : 0);
+        const menit = mMatch ? parseInt(mMatch[1], 10) : (typeof params.menit === 'number' ? params.menit : 0);
+        if (detik >= 0 && detik <= 59 && menit >= 0 && menit <= 59 && (params.detik !== detik || params.menit !== menit)) {
+          params.detik = detik;
+          params.menit = menit;
+          changed = true;
+        }
+      }
+    }
   }
 
   return changed ? { ...spec, params } : spec;

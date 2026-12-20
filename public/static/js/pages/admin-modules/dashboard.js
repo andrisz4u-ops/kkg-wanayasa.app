@@ -1141,9 +1141,11 @@ window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = fa
     const storageBox = document.getElementById('storage-summary-box');
     const st = storageRes?.data;
     if (storageBox && st) {
+      const cacheInfo = st.image_cache || { objects: 0, bytes: 0 };
       storageBox.innerHTML = `
         <div class="flex justify-between"><span>Di R2 (Hemat D1):</span><strong class="text-sky-700">${st.r2_assets} aset (${formatBytesShort(st.r2_bytes)})</strong></div>
         <div class="flex justify-between"><span>BLOB Lama di D1:</span><strong class="${st.d1_blob_assets > 0 ? 'text-amber-700' : 'text-emerald-700'}">${st.d1_blob_assets} aset (${formatBytesShort(st.d1_blob_bytes)})</strong></div>
+        <div class="flex justify-between"><span>Cache Gambar AI R2:</span><strong class="text-teal-700">${cacheInfo.objects || 0} topik (${formatBytesShort(cacheInfo.bytes || 0)})</strong></div>
         <div class="flex justify-between"><span>Aset Yatim (GC):</span><strong>${st.orphan_assets} aset (${formatBytesShort(st.orphan_bytes)})</strong></div>
       `;
     }

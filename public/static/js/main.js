@@ -215,23 +215,6 @@ window.handleAdminTabClick = function (tabId) {
   }
 };
 
-// Initialize database (first-time setup)
-window.initDb = async function () {
-  if (!await confirm('Ini akan menginisialisasi database. Lanjutkan?')) return;
-
-  showLoading('Menginisialisasi database...');
-  try {
-    const res = await api('/init-db');
-    showToast(res.message || 'Database berhasil diinisialisasi!', 'success');
-    // Refresh the page to reload user data
-    window.location.reload();
-  } catch (e) {
-    showToast(e.message, 'error');
-  } finally {
-    hideLoading();
-  }
-};
-
 // Page registry
 // Page registry with Dynamic Imports
 // Tambahkan cache-bust khusus untuk modul yang pernah error agar tidak cache lama

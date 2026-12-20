@@ -116,7 +116,12 @@ export const logger = {
 
     error(message: string, error?: Error, context?: LogContext) {
         if (shouldLog('error')) {
-            console.error(formatLog(createEntry('error', message, context, error)));
+            const formatted = formatLog(createEntry('error', message, context, error));
+            if (error instanceof Error) {
+                console.error(formatted, error);
+            } else {
+                console.error(formatted);
+            }
         }
     },
 
@@ -178,6 +183,28 @@ export function generateRequestId(): string {
     return `req_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`;
 }
 
+const SAFE_INBOUND_REQUEST_ID_RE = /^[a-zA-Z0-9._-]{8,64}$/;
+
+/**
+ * Resolve correlation ID from sanitized inbound X-Request-Id, Cloudflare cf-ray, or fresh ID.
+ */
+export function resolveRequestId(c: any): string {
+    const existing = c?.get?.('requestId');
+    if (typeof existing === 'string' && existing) return existing;
+
+    const inbound = c?.req?.header?.('x-request-id')?.trim();
+    if (inbound && SAFE_INBOUND_REQUEST_ID_RE.test(inbound)) {
+        return inbound;
+    }
+
+    const cfRay = c?.req?.header?.('cf-ray')?.trim();
+    if (cfRay && SAFE_INBOUND_REQUEST_ID_RE.test(cfRay)) {
+        return `ray_${cfRay}`;
+    }
+
+    return generateRequestId();
+}
+
 /**
  * Create request context from Hono context
  */
@@ -197,7 +224,7 @@ export function createRequestContext(c: any): LogContext {
 /**
  * Redact bearer/magic/reset tokens embedded inside URL paths before emitting request logs.
  */
-function sanitizeLogPath(path: string): string {
+export function sanitizeLogPath(path: string): string {
     return path
         .replace(/(\/api\/auth\/verify-reset-token\/)[^/]+/i, '$1[REDACTED]')
         .replace(/(\/api\/sertifikat\/approve\/)[^/]+/i, '$1[REDACTED]')
@@ -209,7 +236,7 @@ function sanitizeLogPath(path: string): string {
  */
 export function loggingMiddleware() {
     return async (c: any, next: () => Promise<void>) => {
-        const requestId = generateRequestId();
+        const requestId = resolveRequestId(c);
         c.set('requestId', requestId);
 
         const start = Date.now();

@@ -338,6 +338,70 @@ function normalizeMapelBucket(mapel?: string): string {
   return m.trim();
 }
 
+const SD_TOPIC_STOPWORDS = new Set([
+  'dan', 'yang', 'untuk', 'pada', 'dari', 'dalam', 'kelas', 'sd', 'bab', 'tema',
+  'materi', 'tentang', 'dengan', 'atau', 'serta', 'secara', 'siswa', 'murid',
+  'sekitar', 'kita', 'hidup', 'sehari', 'hari', 'dasar', 'sederhana'
+]);
+
+const SD_SHORT_TOKENS = new Set(['ai', 'ka', 'b3', '2d', '3d', 'rt', 'rw']);
+
+/**
+ * Kamus ekspansi konsep & sinonim Kurikulum Merdeka SD agar topik/bab nyata guru
+ * tetap menjangkau seluruh 200 template SVG SD tanpa bias ke urutan atas katalog.
+ */
+const SD_TOPIC_SYNONYMS: Record<string, string[]> = {
+  ekosistem: ['rantai', 'jaring', 'simbiosis', 'piramida', 'makanan', 'trofik'],
+  tumbuhan: ['akar', 'batang', 'daun', 'bunga', 'fotosintesis', 'vegetatif', 'tulang'],
+  tanaman: ['tumbuhan', 'akar', 'daun', 'bunga', 'fotosintesis', 'vegetatif'],
+  hewan: ['metamorfosis', 'daur', 'paruh', 'kaki', 'pernapasan', 'herbivora', 'karnivora', 'omnivora'],
+  adaptasi: ['paruh', 'kaki', 'burung', 'kaktus', 'xerofit', 'hidrofit'],
+  pancaindra: ['indra', 'mata', 'telinga', 'lidah', 'hidung', 'pengecap', 'pembau'],
+  indra: ['pancaindra', 'mata', 'telinga', 'lidah', 'hidung', 'pengecap', 'pembau'],
+  panas: ['kalor', 'konduksi', 'konveksi', 'radiasi', 'termos', 'suhu', 'termometer'],
+  kalor: ['panas', 'konduksi', 'konveksi', 'radiasi', 'termos', 'suhu', 'wujud'],
+  energi: ['listrik', 'plta', 'plts', 'pltb', 'surya', 'angin', 'panas', 'termos', 'konduksi', 'baterai'],
+  surya: ['planet', 'bumi', 'bulan', 'gerhana', 'rotasi', 'revolusi', 'fase', 'lapisan'],
+  antariksa: ['tata', 'surya', 'planet', 'bulan', 'fase', 'gerhana', 'rotasi', 'revolusi'],
+  bumi: ['lapisan', 'rotasi', 'revolusi', 'musim', 'gerhana', 'fase', 'bulan', 'khatulistiwa', 'lintang'],
+  geografis: ['peta', 'indonesia', 'kartografi', 'legenda', 'simbol', 'lintang', 'bujur', 'wallace', 'zona', 'skala'],
+  peta: ['indonesia', 'kartografi', 'legenda', 'simbol', 'skala', 'denah', 'kompas', 'lintang', 'zona'],
+  gaya: ['otot', 'pegas', 'gesek', 'gravitasi', 'magnet', 'pesawat', 'tuas', 'katrol', 'miring', 'poros'],
+  datar: ['persegi', 'segitiga', 'trapesium', 'jajar', 'belah', 'layang', 'lingkaran', 'heksagon', 'gabungan', 'simetri', 'petak'],
+  ruang: ['kubus', 'balok', 'tabung', 'kerucut', 'bola', 'prisma', 'limas', 'jaring', 'satuan'],
+  jaring: ['kubus', 'balok', 'limas', 'prisma', 'kerucut', 'tabung'],
+  pecahan: ['desimal', 'persen', 'pita', 'operasi', 'perbandingan', 'grid', 'garis'],
+  bilangan: ['ten', 'bond', 'dienes', 'tempat', 'bersusun', 'porogapit', 'faktor', 'garis', 'uang'],
+  operasi: ['bersusun', 'perkalian', 'pembagian', 'porogapit', 'pecahan', 'bulat', 'garis'],
+  perkalian: ['kelompok', 'bersusun', 'faktor'],
+  pembagian: ['porogapit', 'faktor'],
+  pengukuran: ['mistar', 'meteran', 'timbangan', 'neraca', 'gelas', 'literan', 'jam', 'kalender', 'stopwatch', 'busur', 'tangga', 'satuan', 'baku'],
+  waktu: ['jam', 'digital', 'selisih', 'kalender', 'stopwatch', 'kecepatan'],
+  data: ['diagram', 'batang', 'garis', 'lingkaran', 'pictogram', 'turus', 'tabel'],
+  statistik: ['diagram', 'batang', 'garis', 'lingkaran', 'pictogram', 'turus'],
+  peluang: ['spinner', 'skala', 'kelereng'],
+  paragraf: ['mindmap', 'gagasan', 'ide', 'deduktif', 'induktif'],
+  ide: ['pokok', 'gagasan', 'mindmap', 'paragraf'],
+  gagasan: ['pokok', 'mindmap', 'paragraf', 'deduktif', 'induktif'],
+  cerita: ['fabel', 'alur', 'orientasi', 'komplikasi', 'resolusi'],
+  fabel: ['alur', 'cerita', 'narasi'],
+  iklan: ['poster', 'pengumuman', 'media', 'cetak'],
+  poster: ['iklan', 'pengumuman'],
+  budaya: ['rumah', 'adat', 'musik', 'batik', 'senjata', 'tarian', 'candi'],
+  seni: ['tangga', 'nada', 'warna', 'musik', 'batik', 'tarian', 'rumah'],
+  pemerintahan: ['pemda', 'desa', 'kelas', 'struktur', 'koperasi'],
+  organisasi: ['kelas', 'desa', 'koperasi', 'pemda', 'struktur'],
+  algoritma: ['koding', 'panah', 'dekomposisi', 'maze', 'flowchart', 'percabangan', 'perulangan', 'variabel'],
+  komputasional: ['dekomposisi', 'koding', 'panah', 'maze', 'flowchart'],
+  scratch: ['percabangan', 'perulangan', 'variabel', 'blok', 'koding'],
+  lingkungan: ['sampah', 'sda', 'siklus', 'ekosistem', 'tumbuhan'],
+  olahraga: ['lapangan', 'atletik', 'aktivitas', 'fisik', 'piramida', 'gizi'],
+  kesehatan: ['gizi', 'piring', 'aktivitas', 'fisik', 'rambu', 'gigi', 'organ'],
+  house: ['rumah', 'rooms', 'kitchen', 'bedroom'],
+  preposition: ['place', 'posisi', 'under', 'between'],
+  time: ['jam', 'analog', 'clock']
+};
+
 /**
  * Routing Top-K dinamis: pilih K kandidat SVG SD paling relevan dari seluruh 200 katalog
  * berdasarkan mata pelajaran, kelas/fase (A/B/C), dan topik/materi soal.
@@ -351,41 +415,99 @@ export function selectTopKVisualTemplatesForPrompt(
   const catalog = getVisualCatalog();
   const bucket = normalizeMapelBucket(mapel);
   const fase = kelasToVisualFase(kelas);
-  const tokens = (topik || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 3 && !['dan', 'yang', 'untuk', 'pada', 'dari', 'dalam', 'kelas', 'sd', 'bab', 'tema', 'materi', 'tentang'].includes(w));
+  const rawTokens = Array.from(new Set(
+    (topik || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => (w.length >= 3 || SD_SHORT_TOKENS.has(w)) && !SD_TOPIC_STOPWORDS.has(w))
+  ));
+
+  const synonymTokens = new Set<string>();
+  for (const tok of rawTokens) {
+    const syns = SD_TOPIC_SYNONYMS[tok];
+    if (!syns) continue;
+    for (const s of syns) {
+      if (!rawTokens.includes(s)) synonymTokens.add(s);
+    }
+  }
+  const expandedTokens = Array.from(synonymTokens);
 
   const scored = catalog.map((item) => {
     let score = 0;
+    let directHits = 0;
+    let synonymHits = 0;
     const itemMapels = (item.mapel || []).map((x) => normalizeMapelBucket(x));
-    const mapelMatched = bucket ? itemMapels.some((im) => im === bucket || im.includes(bucket) || bucket.includes(im)) : false;
+    const primaryMatched = bucket
+      ? (itemMapels[0] === bucket || (itemMapels[0] && (itemMapels[0].includes(bucket) || bucket.includes(itemMapels[0]))))
+      : false;
+    const secondaryMatched = !primaryMatched && bucket
+      ? itemMapels.slice(1).some((im) => im === bucket || im.includes(bucket) || bucket.includes(im))
+      : false;
 
     if (bucket === 'matematika') {
-      score += mapelMatched ? 12 : -25;
+      if (primaryMatched) score += 14;
+      else if (secondaryMatched) score += 9;
+      else score -= 30;
     } else if (bucket) {
-      score += mapelMatched ? 10 : -4;
+      if (primaryMatched) score += 12;
+      else if (secondaryMatched) score += 8;
+      else score -= 5;
     }
 
     if (fase && item.fase) {
-      if (item.fase.includes(fase)) score += 6;
-      else if (fase === 'A' && item.fase.includes('B')) score += 1;
-      else if (fase === 'B') score += 2;
-      else if (fase === 'C' && item.fase.includes('B')) score += 2;
-    }
-
-    if (tokens.length > 0) {
-      const haystack = `${item.id.replace(/_/g, ' ')} ${item.name} ${item.description} ${item.category}`.toLowerCase();
-      for (const tok of tokens) {
-        if (haystack.includes(tok)) score += 7;
+      if (item.fase.includes(fase)) {
+        score += 6;
+        if (fase === 'A' && item.fase.length === 1) score += 2;
+      } else if (fase === 'A' && item.fase.includes('B')) {
+        score += 1;
+      } else if (fase === 'B') {
+        score += 1;
+      } else if (fase === 'C' && item.fase.includes('B')) {
+        score += 1;
       }
     }
 
-    return { item, score };
+    const idNameHaystack = `${item.id.replace(/_/g, ' ')} ${item.name}`.toLowerCase();
+    const descHaystack = `${item.description} ${item.category}`.toLowerCase();
+
+    for (const tok of rawTokens) {
+      if (idNameHaystack.includes(tok)) {
+        score += 12;
+        directHits++;
+      } else if (descHaystack.includes(tok)) {
+        score += 7;
+        directHits++;
+      }
+    }
+
+    let synonymBoost = 0;
+    for (const syn of expandedTokens) {
+      if (idNameHaystack.includes(syn)) {
+        synonymBoost += 5;
+        synonymHits++;
+      } else if (descHaystack.includes(syn)) {
+        synonymBoost += 3;
+        synonymHits++;
+      }
+    }
+    score += Math.min(15, synonymBoost);
+
+    if (rawTokens.includes('datar') && !rawTokens.includes('ruang') && item.category === 'Geometri 3D') {
+      score -= 8;
+    } else if (rawTokens.includes('ruang') && !rawTokens.includes('datar') && item.category === 'Geometri 2D') {
+      score -= 8;
+    }
+
+    return { item, score, directHits, synonymHits, mapelSpan: item.mapel?.length || 1 };
   });
 
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) =>
+    (b.score - a.score)
+    || (b.directHits - a.directHits)
+    || (b.synonymHits - a.synonymHits)
+    || (a.mapelSpan - b.mapelSpan)
+  );
   const positive = scored.filter((s) => s.score > 0);
   const picked = (positive.length >= Math.min(6, k) ? positive : scored).slice(0, Math.max(1, k));
   return picked.map((s) => s.item);
@@ -403,7 +525,7 @@ export function formatTopKVisualPromptBlock(
   const top = selectTopKVisualTemplatesForPrompt(mapel, kelas, topik, k);
   if (top.length === 0) return '';
   const faseLabel = kelasToVisualFase(kelas);
-  const header = `REKOMENDASI TOP-${top.length} TEMPLATE SVG SD PALING RELEVAN${faseLabel ? ` (FASE ${faseLabel})` : ''}${topik ? ` UNTUK TOPIK "${topik.slice(0, 80)}"` : ''}:`;
+  const header = `REKOMENDASI TOP-${top.length} TEMPLATE SVG SD PALING RELEVAN${faseLabel ? ` (FASE ${faseLabel})` : ''}${topik ? ` UNTUK TOPIK "${topik.slice(0, 80)}"` : ''} (IKUTI NAMA "type" & FIELD "params", TETAPI WAJIB VARIASIKAN NILAI ANGKA/TARGETNYA — JANGAN COPY-PASTE ANGKA CONTOH!):`;
   const lines = top.map((it) => `            - ${it.name}: { "type": "${it.id}", "params": ${JSON.stringify(it.sampleParams || {})} }`);
   return `\n          * ${header}\n${lines.join('\n')}`;
 }

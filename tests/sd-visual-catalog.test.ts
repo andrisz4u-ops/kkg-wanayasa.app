@@ -7,7 +7,7 @@ import {
   selectTopKVisualTemplatesForPrompt,
   formatTopKVisualPromptBlock
 } from '../src/lib/visual-engine';
-import { getSubjectImagePromptGuideline, resolveQuestionVisualStimulus } from '../src/routes/kisi';
+import { getSubjectImagePromptGuideline, resolveQuestionVisualStimulus, shouldEnableVisualStimulusForTopic } from '../src/routes/kisi';
 import { sanitizeAssessmentSvg } from '../src/lib/assessment-package-svg';
 
 const NEW_SD_IDS = [
@@ -230,5 +230,121 @@ describe('100% Kurikulum Merdeka SD Visual Catalog (Stage 1)', () => {
     await resolveQuestionVisualStimulus(q4, 'Matematika', 'Pecahan', null, usedSigs);
     expect(q4.visual_stimulus?.type).toBe('pecahan_persegi');
     expect(q4.gambar?.svg).toContain('diagonalHatch');
+  });
+
+  it('surfaces previously under-selected SD templates via synonym expansion and keeps prompts slim without SMP leaks', () => {
+    const ekosistem = selectTopKVisualTemplatesForPrompt('IPAS', 'Kelas 5', 'Harmoni dalam Ekosistem dan Rantai Makanan', 16).map(x => x.id);
+    expect(ekosistem).toContain('simbiosis');
+
+    const pancaindra = selectTopKVisualTemplatesForPrompt('IPAS', 'Kelas 4', 'Cahaya dan Pancaindra', 16).map(x => x.id);
+    expect(pancaindra).toContain('indra_pengecap_lidah');
+    expect(pancaindra).toContain('indra_pembau_hidung');
+
+    const kalor = selectTopKVisualTemplatesForPrompt('IPAS', 'Kelas 5', 'Perpindahan Kalor dan Panas', 16).map(x => x.id);
+    expect(kalor).toContain('perpindahan_panas_konduksi_konveksi_radiasi');
+    expect(kalor).toContain('termos_air_panas');
+
+    const tataSurya = selectTopKVisualTemplatesForPrompt('IPAS', 'Kelas 6', 'Tata Surya Rotasi Revolusi dan Gerhana', 16).map(x => x.id);
+    expect(tataSurya).toContain('fase_bulan');
+    expect(tataSurya).toContain('lapisan_bumi');
+
+    const bangunDatar = selectTopKVisualTemplatesForPrompt('Matematika', 'Kelas 4', 'Luas dan Keliling Bangun Datar', 16).map(x => x.id);
+    expect(bangunDatar).toContain('trapesium');
+    expect(bangunDatar).toContain('jajar_genjang');
+
+    const bangunRuang = selectTopKVisualTemplatesForPrompt('Matematika', 'Kelas 6', 'Kubus Balok dan Bangun Ruang', 16).map(x => x.id);
+    expect(bangunRuang).toContain('balok');
+    expect(bangunRuang).toContain('kubus');
+
+    const mathGuideline = getSubjectImagePromptGuideline('Matematika', 'Kelas 5', 'Pecahan dan Bangun Ruang');
+    expect(mathGuideline).not.toContain('diagram_venn');
+    expect(mathGuideline).toContain('REKOMENDASI TOP-16');
+    expect(mathGuideline.length).toBeLessThan(4200);
+
+    const ipasGuideline = getSubjectImagePromptGuideline('IPAS', 'Kelas 5', 'Ekosistem dan Organ Manusia');
+    expect(ipasGuideline).toContain('REKOMENDASI TOP-16');
+    expect(ipasGuideline.length).toBeLessThan(4200);
+  });
+
+  it('unlocks visual stimulus for Bahasa Indonesia structural literacy topics and PPKn organisasi kelas/koperasi while guarding normative topics', async () => {
+    expect(shouldEnableVisualStimulusForTopic('Bahasa Indonesia', 'Ide Pokok dan Gagasan Pendukung Paragraf', true)).toBe(true);
+    expect(shouldEnableVisualStimulusForTopic('Bahasa Indonesia', 'Unsur Intrinsik Cerita Fabel', true)).toBe(true);
+    expect(shouldEnableVisualStimulusForTopic('Bahasa Indonesia', 'Membaca Tabel Jadwal Piket Kelas', true)).toBe(true);
+    expect(shouldEnableVisualStimulusForTopic('Bahasa Indonesia', 'Majas Metafora dan Hiperbola', true)).toBe(false);
+    expect(shouldEnableVisualStimulusForTopic('Bahasa Indonesia', 'Kalimat Efektif dan Tanda Baca', true)).toBe(false);
+
+    const pknOrg: any = {
+      no: 1,
+      soal: 'Perhatikan bagan struktur organisasi kelas dan pengurus kelas berikut! Siapakah yang bertugas mengelola uang kas kelas?'
+    };
+    await resolveQuestionVisualStimulus(pknOrg, 'Pendidikan Pancasila', 'Struktur Organisasi Kelas', null);
+    expect(pknOrg.visual_stimulus?.type).toBe('struktur_kelas_desa');
+
+    const pknNormative: any = {
+      no: 2,
+      soal: 'Manakah contoh perilaku gotong royong yang mencerminkan persatuan di lingkungan sekolah?'
+    };
+    await resolveQuestionVisualStimulus(pknNormative, 'Pendidikan Pancasila', 'Gotong Royong', null);
+    expect(pknNormative.visual_stimulus).toBeUndefined();
+  });
+
+  it('enforces anti-copas variation in prompt and reconciles measurement SVGs to the answer key instead of staying stuck on sample defaults', async () => {
+    const mathPrompt = getSubjectImagePromptGuideline('Matematika', 'Kelas 4', 'Pengukuran Sudut Busur Derajat');
+    expect(mathPrompt).toContain('WAJIB VARIASIKAN NILAI');
+    expect(mathPrompt).toContain('ANTI-SPOILER ALAT UKUR');
+
+    // Auto-detection on fullContext must read "jawaban: 135°", NOT option A "30°" and NOT fallback 60°
+    const det = detectStimulusFromSoalText(
+      'Perhatikan busur derajat berikut! Besar sudut X adalah ... A. 30° B. 45° C. 120° D. 135° kunci: D jawaban: 135°',
+      'Matematika'
+    );
+    expect(det?.type).toBe('busur_derajat');
+    expect(det?.params?.derajat).toBe(135);
+
+    // Even if AI lazily copied sampleParams { derajat: 60 } while making kunci C = 120°, reconciliation fixes the SVG to 120°
+    const qBusur: any = {
+      no: 1,
+      soal: 'Perhatikan gambar busur derajat berikut! Besar sudut X yang ditunjukkan adalah ....',
+      opsi: { A: '30°', B: '45°', C: '120°', D: '135°' },
+      kunci: 'C',
+      visual_stimulus: { type: 'busur_derajat', params: { derajat: 60, label: 'X' } }
+    };
+    await resolveQuestionVisualStimulus(qBusur, 'Matematika', 'Pengukuran Sudut', null);
+    expect(qBusur.visual_stimulus?.params?.derajat).toBe(120);
+    const svg60 = generateVisualStimulus({ type: 'busur_derajat', params: { derajat: 60, label: 'X' } })?.svg;
+    expect(qBusur.gambar?.svg).not.toBe(svg60);
+
+    // Clock & thermometer spoiler-free reading questions also reconcile to answer key
+    const qJam: any = {
+      no: 2,
+      soal: 'Perhatikan jam dinding analog berikut! Pukul berapakah yang ditunjukkan jarum jam?',
+      opsi: { A: '07.30', B: '09.15', C: '10.45', D: '11.20' },
+      kunci: 'B',
+      visual_stimulus: { type: 'jam_analog', params: { jam: 7, menit: 30 } }
+    };
+    await resolveQuestionVisualStimulus(qJam, 'Matematika', 'Waktu Jam Analog', null);
+    expect(qJam.visual_stimulus?.params?.jam).toBe(9);
+    expect(qJam.visual_stimulus?.params?.menit).toBe(15);
+
+    const qSuhu: any = {
+      no: 3,
+      soal: 'Perhatikan termometer berikut! Berapakah suhu air yang ditunjukkan tanda X?',
+      opsi: { A: '20°C', B: '28°C', C: '35°C', D: '42°C' },
+      kunci: 'B',
+      visual_stimulus: { type: 'termometer', params: { suhu: 35, unit: '°C', label: 'X' } }
+    };
+    await resolveQuestionVisualStimulus(qSuhu, 'IPAS', 'Suhu Termometer', null);
+    expect(qSuhu.visual_stimulus?.params?.suhu).toBe(28);
+
+    // Explicit stem angle must NOT be overwritten by a calculated answer key
+    const qCalc: any = {
+      no: 4,
+      soal: 'Perhatikan sudut 45° pada busur berikut! Jika besar sudut ditambah 30°, hasil sudut barunya adalah ....',
+      opsi: { A: '60°', B: '75°', C: '90°', D: '105°' },
+      kunci: 'B',
+      visual_stimulus: { type: 'busur_derajat', params: { derajat: 45, label: 'X' } }
+    };
+    await resolveQuestionVisualStimulus(qCalc, 'Matematika', 'Pengukuran Sudut', null);
+    expect(qCalc.visual_stimulus?.params?.derajat).toBe(45);
   });
 });

@@ -1,6 +1,8 @@
 // Standardized API Response Utilities
 // Ensures consistent response format across all endpoints
 
+import { logger } from './logger';
+
 /**
  * Standard API Response Format
  */
@@ -12,6 +14,7 @@ export interface ApiResponse<T = any> {
         code: string;
         message: string;
         details?: any;
+        requestId?: string;
     };
     meta?: {
         page?: number;
@@ -113,12 +116,17 @@ export function errorResponse(
     statusCode: number = 400,
     details?: any
 ) {
+    const requestId = typeof c?.get === 'function' ? c.get('requestId') : undefined;
+    if (requestId && typeof c?.header === 'function') {
+        try { c.header('X-Request-Id', requestId); } catch {}
+    }
     const response: ApiResponse = {
         success: false,
         error: {
             code,
             message,
-            ...(details && { details })
+            ...(details && { details }),
+            ...(statusCode >= 500 && requestId ? { requestId } : {}),
         }
     };
     return c.json(response, statusCode);
@@ -166,9 +174,11 @@ export function asyncHandler(handler: (c: any) => Promise<Response>) {
         try {
             return await handler(c);
         } catch (error: any) {
-            // Log error (console is available in Workers)
-            // eslint-disable-next-line no-console
-            console.error('Unhandled error:', error);
+            logger.error('Unhandled route handler error', error instanceof Error ? error : new Error(String(error)), {
+                requestId: typeof c?.get === 'function' ? c.get('requestId') : undefined,
+                path: c?.req?.path,
+                method: c?.req?.method,
+            });
 
             // Don't expose internal errors
             return Errors.internal(c);

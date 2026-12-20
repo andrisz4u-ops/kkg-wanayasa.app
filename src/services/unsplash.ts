@@ -1,6 +1,8 @@
 import { decrypt, isEncrypted } from '../lib/crypto';
-import { ASSESSMENT_ASSET_MAX_BYTES } from '../lib/assessment-assets';
+import { ASSESSMENT_ASSET_MAX_BYTES, type R2StorageLike } from '../lib/assessment-assets';
+import { readSemanticImageCache, writeSemanticImageCache } from '../lib/image-cache';
 import { validateOutboundAiUrl, fetchNoRedirect, fetchSafeRasterImage } from '../lib/url-safety';
+import { logger } from '../lib/logger';
 import { parseKeyPool } from './ai';
 
 type UnsplashEnv = {
@@ -11,6 +13,7 @@ type UnsplashEnv = {
     MODELSCOPE_BASE_URL?: string;
     MODELSCOPE_IMAGE_MODEL?: string;
     DB?: any;
+    STORAGE?: R2StorageLike;
     [key: string]: any;
 };
 
@@ -28,6 +31,7 @@ export interface ImageProviderConfig {
 export interface UnsplashImagePayload {
     source: 'unsplash' | 'wikimedia' | 'vultr-ai' | 'modelscope-ai';
     provider?: ImageProviderTag;
+    cached?: boolean;
     url: string;
     alt: string;
     query: string;
@@ -147,8 +151,15 @@ export async function generateModelScopeImageFromEndpoint(options: {
         throw new Error(taskCheck.reason || 'Endpoint task ModelScope tidak valid');
     }
 
-    while (Date.now() - start < maxTotalMs) {
-        await new Promise(resolve => setTimeout(resolve, 1200));
+    // Bounded adaptive exponential backoff: max 8 polls (~26s) instead of 23+ fixed 1.2s subrequests
+    const pollDelaysMs = [1000, 1500, 2200, 3000, 4000, 5000, 5000, 5000];
+    let pollAttempt = 0;
+
+    while (Date.now() - start < maxTotalMs && pollAttempt < pollDelaysMs.length) {
+        const delayMs = pollDelaysMs[pollAttempt++];
+        const elapsedBeforeWait = Date.now() - start;
+        const sleepMs = Math.min(delayMs, Math.max(250, maxTotalMs - elapsedBeforeWait));
+        await new Promise(resolve => setTimeout(resolve, sleepMs));
         const remaining = Math.max(3000, maxTotalMs - (Date.now() - start));
         const pollRes = await fetchNoRedirect(taskEndpoint, {
             method: 'GET',
@@ -343,10 +354,12 @@ function isHistoricalFigureOrPlace(query: string, subjectContext?: string): bool
 export class UnsplashService {
     private env: any;
     private db?: any;
+    private storage?: R2StorageLike;
 
     constructor(env: UnsplashEnv, db?: any) {
         this.env = env || {};
         this.db = db || env?.DB;
+        this.storage = env?.STORAGE;
     }
 
     isConfigured(): boolean {
@@ -484,7 +497,7 @@ export class UnsplashService {
                         timeoutMs: 28000
                     });
                     if (generated.url && (!excludeUrls || !excludeUrls.has(generated.url))) {
-                        console.log(`[MODELSCOPE-AI] ✓ Berhasil generate gambar (${generated.model}) dalam ${generated.latencyMs}ms`);
+                        logger.info('[MODELSCOPE-AI] generated image', { model: generated.model, latencyMs: generated.latencyMs });
                         return {
                             source: 'modelscope-ai',
                             provider: 'scope',
@@ -497,7 +510,7 @@ export class UnsplashService {
                         };
                     }
                 } catch (err: any) {
-                    console.warn(`[MODELSCOPE-AI] Key failover (${config.slug || 'scope'}):`, err?.message || 'failed');
+                    logger.warn('[MODELSCOPE-AI] key failover', { slug: config.slug || 'scope', reason: err?.message || 'failed' });
                 }
             }
             return null;
@@ -547,7 +560,7 @@ export class UnsplashService {
 
                 const durationMs = Date.now() - startTime;
                 if (finalUrl && (!excludeUrls || !excludeUrls.has(finalUrl))) {
-                    console.log(`[VULTR-AI] ✓ Berhasil generate stimulus gambar (${config.model}) dalam ${durationMs}ms`);
+                    logger.info('[VULTR-AI] generated image', { model: config.model, durationMs });
                     return {
                         source: 'vultr-ai',
                         provider: 'vultr',
@@ -560,7 +573,7 @@ export class UnsplashService {
                     };
                 }
             } catch {
-                console.warn('[VULTR-IMAGE] Exception: key generation failed');
+                logger.warn('[VULTR-IMAGE] key generation failed', { slug: config.slug || 'vultr' });
             }
         }
         return null;
@@ -634,11 +647,29 @@ export class UnsplashService {
 
         const isHistoryOrHero = isHistoricalFigureOrPlace(cleanQuery, subjectContext);
 
+        // 0. R2 Semantic Image Cache (isolated per-gugus bucket under private/image-cache/v1/*)
+        // Saves AI image quota/credits & latency when teachers generate similar topics/subjects.
+        // Automatically bypassed if excludeUrls rejects the cached variant (e.g., "Ganti Gambar").
+        const cached = await readSemanticImageCache(this.storage, cleanQuery, subjectContext, excludeUrls);
+        if (cached) {
+            return {
+                source: cached.source,
+                provider: cached.provider,
+                cached: true,
+                url: cached.url,
+                alt: fallbackAlt || cached.alt || cleanQuery,
+                query: cleanQuery,
+                creditName: cached.creditName,
+                creditUrl: cached.creditUrl,
+                unsplashId: `cache_${Date.now()}`
+            };
+        }
+
         // Jika pahlawan/tokoh sejarah/candi: utamakan foto arsip otentik Wikimedia agar wajah tokoh 100% akurat & tidak terdistorsi AI generatif
         if (isHistoryOrHero) {
             const wikiImg = await searchWikimediaImage(cleanQuery, excludeUrls);
             if (wikiImg) {
-                return {
+                const payload: UnsplashImagePayload = {
                     source: 'unsplash',
                     provider: 'wiki',
                     url: wikiImg.url,
@@ -648,19 +679,22 @@ export class UnsplashService {
                     creditUrl: 'https://commons.wikimedia.org',
                     unsplashId: `wiki_${Date.now()}`
                 };
+                await writeSemanticImageCache(this.storage, cleanQuery, subjectContext, payload);
+                return payload;
             }
         }
 
         // 1. Prioritas Utama: Generasi AI Gambar aktif (ModelScope Z-Image-Turbo / Vultr Serverless sesuai priority)
         const aiImg = await this.generateAiStimulusImage(cleanQuery, visualPrompt, fallbackAlt, excludeUrls);
         if (aiImg) {
+            await writeSemanticImageCache(this.storage, cleanQuery, subjectContext, aiImg);
             return aiImg;
         }
 
         // 2. Prioritas Kedua: Wikimedia Commons & Wikipedia (Foto/Diagram Otentik Resmi)
         const wikiImg = await searchWikimediaImage(cleanQuery, excludeUrls);
         if (wikiImg) {
-            return {
+            const payload: UnsplashImagePayload = {
                 source: 'unsplash',
                 provider: 'wiki',
                 url: wikiImg.url,
@@ -670,6 +704,8 @@ export class UnsplashService {
                 creditUrl: 'https://commons.wikimedia.org',
                 unsplashId: `wiki_${Date.now()}`
             };
+            await writeSemanticImageCache(this.storage, cleanQuery, subjectContext, payload);
+            return payload;
         }
 
         // Cloudflare FLUX & Unsplash dihapus — hasilnya sering tidak relevan untuk konteks pendidikan Indonesia.

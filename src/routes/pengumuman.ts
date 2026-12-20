@@ -8,6 +8,15 @@ type Bindings = { DB: D1Database };
 
 const pengumuman = new Hono<{ Bindings: Bindings }>();
 
+async function resolvePengumumanUser(c: any): Promise<any> {
+  const existing = c.get?.('user');
+  if (existing) return existing;
+  const authHeader = c.req.header('Authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
+  const sessionId = getCookie(c.req.header('Cookie'), 'session') || bearerToken;
+  return await getCurrentUser(c.env.DB, sessionId);
+}
+
 // Get all pengumuman (public)
 pengumuman.get('/', async (c) => {
   try {
@@ -42,8 +51,7 @@ pengumuman.get('/', async (c) => {
 
 // Create pengumuman (admin only)
 pengumuman.post('/', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolvePengumumanUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -75,10 +83,32 @@ pengumuman.post('/', async (c) => {
       pinned: Boolean(is_pinned),
     });
 
-    // Delivery is best-effort for this response. Each committed chunk has a
-    // durable cursor; failures leave the event available to the admin retry API.
+    // Delivery is best-effort for this response. Drain first chunk synchronously;
+    // when more than CHUNK_SIZE (40) members exist, schedule remaining chunks via waitUntil
+    // so members #41+ still receive notifications automatically.
+    let notificationsComplete = false;
     try {
-      await drainAnnouncementOutbox(c.env.DB, announcementId);
+      const firstDrain = await drainAnnouncementOutbox(c.env.DB, announcementId);
+      notificationsComplete = Boolean(firstDrain?.complete);
+      if (firstDrain && !firstDrain.complete) {
+        let execCtx: ExecutionContext | undefined;
+        try { execCtx = c.executionCtx; } catch {}
+        if (execCtx && typeof execCtx.waitUntil === 'function') {
+          execCtx.waitUntil((async () => {
+            let step: Awaited<ReturnType<typeof drainAnnouncementOutbox>> = firstDrain;
+            let guard = 0;
+            while (step && !step.complete && guard < 50) {
+              guard++;
+              try {
+                step = await drainAnnouncementOutbox(c.env.DB, announcementId);
+              } catch (loopErr) {
+                console.error('Pengumuman background outbox drain paused:', loopErr);
+                break;
+              }
+            }
+          })());
+        }
+      }
     } catch (err) {
       console.error('Pengumuman notification delivery deferred:', err);
     }
@@ -87,7 +117,8 @@ pengumuman.post('/', async (c) => {
       id: announcementId,
       judul,
       kategori: finalKategori,
-      is_pinned: Boolean(is_pinned)
+      is_pinned: Boolean(is_pinned),
+      notifications_complete: notificationsComplete,
     }, 'Pengumuman berhasil dibuat', 201);
   } catch (e: any) {
     console.error('Create pengumuman error:', e);
@@ -97,8 +128,7 @@ pengumuman.post('/', async (c) => {
 
 // Request-driven retry only; matching announcement creation privileges (admin).
 pengumuman.post('/:id/notifications/retry', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolvePengumumanUser(c);
   if (!user) return Errors.unauthorized(c);
   if (!isAdminRole(user)) return Errors.forbidden(c, 'Hanya admin yang dapat memproses notifikasi pengumuman');
 
@@ -147,8 +177,7 @@ pengumuman.get('/:id', async (c) => {
 
 // Update pengumuman (admin only)
 pengumuman.put('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolvePengumumanUser(c);
 
   if (!user || !isAdminRole(user)) {
     return Errors.forbidden(c);
@@ -193,8 +222,7 @@ pengumuman.put('/:id', async (c) => {
 
 // Delete pengumuman (admin only)
 pengumuman.delete('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolvePengumumanUser(c);
 
   if (!user || !isAdminRole(user)) {
     return Errors.forbidden(c);

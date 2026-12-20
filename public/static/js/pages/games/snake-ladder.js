@@ -166,7 +166,7 @@ export function renderSnakeLadder() {
           </div>
         </div>
 
-        <!-- DADU RAKSASA DIGITAL INTERAKTIF (ZONA JANGKAUAN SISWA) -->
+        <!-- DADU RAKSASA DIGITAL INTERAKTIF (ZONA JANGKAUAN MURID) -->
         <div class="flex flex-col items-center justify-center my-auto py-2">
           <button 
             id="btn-snake-roll-dice"
@@ -802,7 +802,7 @@ function showChallengeModal(team) {
         btn.classList.remove('bg-slate-800', 'hover:bg-slate-700', 'border-slate-700');
         btn.classList.add('!bg-rose-600', '!text-white', '!border-rose-400', 'scale-[1.02]', 'shadow-lg');
 
-        // Tampilkan kunci jawaban yang benar kepada siswa
+        // Tampilkan kunci jawaban yang benar kepada murid
         optsEl.querySelectorAll('.snake-opt-btn').forEach(b => {
           if (b.getAttribute('data-ans') === item.a) {
             b.classList.remove('bg-slate-800', 'border-slate-700');

@@ -1,6 +1,15 @@
 import { api } from './api.js';
 import { state } from './state.js';
-import { showToast, escapeHtml } from './utils.js';
+import { showToast, escapeHtml, formatRelativeTime } from './utils.js';
+
+function sanitizeNotificationLink(link) {
+    if (!link || typeof link !== 'string') return '';
+    const trimmed = link.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return '';
+}
 
 // Fetch unread notification count
 export async function fetchUnreadCount() {
@@ -19,13 +28,13 @@ export async function fetchUnreadCount() {
 // Update the badge in the UI
 function updateNotificationBadge() {
     const badge = document.getElementById('notification-badge');
-    if (!badge) return;
-
-    if (state.unreadNotifications > 0) {
-        badge.textContent = state.unreadNotifications > 99 ? '99+' : state.unreadNotifications;
-        badge.classList.remove('hidden');
-    } else {
-        badge.classList.add('hidden');
+    if (badge) {
+        if (state.unreadNotifications > 0) {
+            badge.textContent = state.unreadNotifications > 99 ? '99+' : state.unreadNotifications;
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
     }
 
     // Notify other components (e.g. sidebar)
@@ -44,23 +53,23 @@ export function renderNotificationBell() {
                 ${state.unreadNotifications > 99 ? '99+' : state.unreadNotifications}
             </span>
         </button>
-        
+
         <!-- Dropdown Menu -->
         <div id="notification-dropdown" class="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-[var(--color-bg-elevated)] border border-[var(--color-border-subtle)] rounded-xl shadow-xl py-2 opacity-0 invisible transition-all transform origin-top-right scale-95 z-50">
             <div class="px-4 py-3 border-b border-[var(--color-border-subtle)] flex justify-between items-center">
                 <h3 class="font-bold text-[var(--color-text-primary)]">Notifikasi</h3>
-                <button onclick="markAllNotificationsRead()" class="text-xs text-primary-600 hover:text-primary-700 font-medium">Tandai semua dibaca</button>
+                <button type="button" onclick="markAllNotificationsRead()" class="text-xs text-primary-600 hover:text-primary-700 font-medium">Tandai semua dibaca</button>
             </div>
-            
+
             <div id="notification-list" class="max-h-96 overflow-y-auto divide-y divide-[var(--color-border-subtle)]">
                 <div class="p-8 text-center text-[var(--color-text-tertiary)]">
                     <i class="fas fa-spinner fa-spin mb-2"></i>
                     <p class="text-xs">Memuat...</p>
                 </div>
             </div>
-            
+
             <div class="px-4 py-2 border-t border-[var(--color-border-subtle)] text-center">
-                <button onclick="viewAllNotifications()" class="text-xs text-[var(--color-text-secondary)] hover:text-primary-600 font-medium">Lihat Semua</button>
+                <button type="button" onclick="viewAllNotifications()" class="text-xs text-[var(--color-text-secondary)] hover:text-primary-600 font-medium">Lihat Semua</button>
             </div>
         </div>
     </div>
@@ -72,24 +81,19 @@ window.toggleNotifications = async function () {
     const dropdown = document.getElementById('notification-dropdown');
     if (!dropdown) return;
 
-    // Toggle visibility
     if (dropdown.classList.contains('invisible')) {
-        // Show
         dropdown.classList.remove('invisible', 'opacity-0', 'scale-95');
         dropdown.classList.add('visible', 'opacity-100', 'scale-100');
 
-        // Load notifications
         await loadNotifications();
 
-        // Click outside to close
         setTimeout(() => {
             document.addEventListener('click', closeNotificationsOutside);
         }, 0);
     } else {
-        // Hide
         closeNotifications();
     }
-}
+};
 
 function closeNotifications() {
     const dropdown = document.getElementById('notification-dropdown');
@@ -102,9 +106,9 @@ function closeNotifications() {
 
 function closeNotificationsOutside(e) {
     const dropdown = document.getElementById('notification-dropdown');
-    const button = dropdown?.previousElementSibling; // The bell button
+    const button = dropdown?.previousElementSibling;
 
-    if (dropdown && !dropdown.contains(e.target) && !button.contains(e.target)) {
+    if (dropdown && !dropdown.contains(e.target) && !button?.contains(e.target)) {
         closeNotifications();
     }
 }
@@ -135,9 +139,10 @@ async function loadNotifications() {
                 warning: 'text-yellow-500 fa-exclamation-triangle',
                 error: 'text-red-500 fa-exclamation-circle'
             };
+            const safeLink = sanitizeNotificationLink(n.link);
 
             return `
-                <div class="p-4 hover:bg-[var(--color-bg-tertiary)] transition-colors cursor-pointer ${n.is_read ? 'opacity-60' : 'bg-primary-50/30'}" onclick="handleNotificationClick(${n.id}, '${n.link || ''}')">
+                <div class="p-4 hover:bg-[var(--color-bg-tertiary)] transition-colors cursor-pointer ${n.is_read ? 'opacity-60' : 'bg-primary-50/30'}" data-notif-id="${Number(n.id)}" data-notif-link="${escapeHtml(safeLink)}" onclick="handleNotificationClick(Number(this.dataset.notifId), this.dataset.notifLink)">
                     <div class="flex gap-3">
                         <div class="mt-1 flex-shrink-0">
                             <i class="fas ${iconMap[n.type] || iconMap.info}"></i>
@@ -161,60 +166,44 @@ async function loadNotifications() {
 // Handle notification click
 window.handleNotificationClick = async function (id, link) {
     try {
-        // Mark as read API call (background)
-        api(`/notifications/${id}/read`, { method: 'PUT' }).then(() => {
+        api(`/notifications/${Number(id)}/read`, { method: 'PUT' }).then(() => {
             fetchUnreadCount();
         });
 
         closeNotifications();
 
-        if (link) {
-            // If internal link
-            if (link.startsWith('/')) {
-                const page = link.substring(1);
+        const safeLink = sanitizeNotificationLink(link);
+        if (safeLink) {
+            if (safeLink.startsWith('/')) {
+                const page = safeLink.replace(/^\/+/, '').split(/[?#]/)[0] || 'home';
                 window.navigate(page);
             } else {
-                window.open(link, '_blank');
+                window.open(safeLink, '_blank', 'noopener,noreferrer');
             }
         }
     } catch (e) {
         console.error(e);
     }
-}
+};
 
 // Mark all as read
 window.markAllNotificationsRead = async function () {
     try {
         await api('/notifications/read-all', { method: 'PUT' });
         fetchUnreadCount();
-        loadNotifications(); // Reload list to show read status
+        loadNotifications();
     } catch (e) {
         showToast('Gagal menandai dibaca', 'error');
     }
-}
+};
 
-// View all (redirect to a full page if we had one, for now just show toast)
+// View all
 window.viewAllNotifications = function () {
     window.navigate('notifications');
     closeNotifications();
-}
+};
 
-// Helper: Format time ago
+// Helper: Format time ago (WIB-safe via utils.js)
 function formatTimeAgo(dateString) {
-    const date = new Date(dateString);
-    const now = new Date();
-    const seconds = Math.floor((now - date) / 1000);
-
-    if (seconds < 60) return 'Baru saja';
-
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes} menit yang lalu`;
-
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} jam yang lalu`;
-
-    const days = Math.floor(hours / 24);
-    if (days < 7) return `${days} hari yang lalu`;
-
-    return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    return formatRelativeTime(dateString);
 }

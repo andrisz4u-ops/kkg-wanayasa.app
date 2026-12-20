@@ -13,6 +13,7 @@ import { normalizeGeneratedDeck, normalizeSlide, normalizeVisual, deckIssues, sl
 import { buildScene } from '../../public/static/js/slides/scene.js';
 import { getTemplate } from '../../public/static/js/slides/templates.js';
 import { formatTopKVisualPromptBlock, generateVisualStimulus, detectStimulusFromSoalText } from '../lib/visual-engine';
+import { sanitizeMuridTerminology } from '../lib/terminology';
 
 const presentation = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 presentation.use('*', requireSession);
@@ -21,7 +22,7 @@ export function resolveProviderSlug(provider?: string) {
     return provider ? aliases[provider] || provider : undefined;
 }
 const brief = (input: any) => JSON.stringify({ topik: input.topik, mataPelajaran: input.mataPelajaran, jenjangKelas: input.jenjangKelas, semester: input.semester, alokasiWaktu: input.alokasiWaktu, capaianPembelajaran: input.capaianPembelajaran, strategi: input.strategi, instruksiGuru: input.extraInstructions, jumlahSlide: input.slideCount });
-const rules = `Anda menyusun media ajar untuk guru SD Indonesia (Kelas 1-6). Berikan materi yang mendalam, bermakna, dan tuntas sesuai tingkat kelas. Hindari menyederhanakan materi hingga dangkal atau memotong penjelasan penting. Siswa harus memahami konsep secara utuh, dengan bahasa Indonesia yang jelas, komunikatif, dan satu gagasan terpadu per slide.
+const rules = `Anda menyusun media ajar untuk guru SD Indonesia (Kelas 1-6). Berikan materi yang mendalam, bermakna, dan tuntas sesuai tingkat kelas. Hindari menyederhanakan materi hingga dangkal atau memotong penjelasan penting. Murid harus memahami konsep secara utuh, dengan bahasa Indonesia yang jelas, komunikatif, dan satu gagasan terpadu per slide.
 Pilih layout secara fleksibel dan adaptif dari: ${LAYOUTS.join(', ')}. Variasikan layout agar alur belajar hidup (pemantik, konsep mendalam, perbandingan/contoh konkret, aktivitas kelas, cek pemahaman, dan refleksi).
 Langsung masuk ke topik dan materi. Jangan membuat slide khusus tujuan pembelajaran atau daftar learning objectives.
 Field semua slide: layout, title, subtitle, content:string[], speakerNotes.
@@ -29,7 +30,7 @@ Field semua slide: layout, title, subtitle, content:string[], speakerNotes.
 - Untuk twoColumn/comparison: leftTitle, leftContent (2-4 poin jelas), rightTitle, rightContent (2-4 poin jelas).
 - Untuk timeline: timeline:[{title, desc}] 2-5 tahap kronologis/proses yang bermakna.
 - Untuk stats: stats:[{value, label, desc}] 1-4 data angka yang valid dari materi.
-- Untuk activity: instruction (instruksi kegiatan siswa yang konkret dan aplikatif), time, groupSize, materials.
+- Untuk activity: instruction (instruksi kegiatan murid yang konkret dan aplikatif), time, groupSize, materials.
 - Untuk quiz: question (pertanyaan pemahaman bernalar), quizOptions (2-4 pilihan), quizAnswer (huruf A-D), quizExplanation (pembahasan mendidik untuk guru).
 - Untuk flipcard: flipcards:[{front, back}] 1-4 kartu tanya-jawab ringkas.
 - Untuk quote: quote dan author (hanya jika ada sumber/tokoh valid).
@@ -47,7 +48,7 @@ Sistem Visual & Fleksibilitas Gambar:
    - {type:"numberLine",min:0,max:10,value:3,label:"Posisi bilangan"};
    - atau {type:"process"|"cycle"|"concept",nodes:[{label:"...",detail:"..."}]} sebanyak 2-5 label.
 5. Diagram Katalog Visual Engine SD (200 SVG Kurikulum Merdeka): Untuk konsep Matematika, IPAS, Koding, atau Tematik SD yang cocok dengan daftar ID katalog di bawah, sertakan svgStimulus: {type:"<id_katalog>", params:{...}, caption:"..."} pada 1-3 slide materi/kuis (tanpa perlu menulis URL gambar buatan).
-Jangan membuat URL gambar buatan di JSON. Semua jawaban kuis berada pada field quizAnswer/speakerNotes, jangan menuliskan kunci di teks siswa. Berikan JSON saja.`;
+Jangan membuat URL gambar buatan di JSON. Semua jawaban kuis berada pada field quizAnswer/speakerNotes, jangan menuliskan kunci di teks murid. Gunakan istilah "murid" (bukan "peserta didik" atau "siswa"). Berikan JSON saja.`;
 export function presentationPrompt(input: any) {
     const outline = input.customOutline?.filter((slide: any) => !isLearningObjectivesSlide(slide));
     const isMath = /matematika|pecahan|bilangan|sudut|bangun|luas|keliling|angka/i.test(`${input.mataPelajaran} ${input.topik}`);
@@ -195,7 +196,7 @@ presentation.post('/outline', requireAIAdmission, async c => {
         const validated = validate(presentationOutlineResponseSchema, { title: normalizeOutlineText(root.title) ?? input.topik, subtitle: normalizeOutlineText(root.subtitle), outline });
         if (!validated.success) return Errors.validation(c, 'Kerangka belum sesuai struktur.', validated.errors);
         if (validated.data.outline.length !== input.slideCount || validated.data.outline.some((item: any) => !item.title || !item.focus)) return Errors.validation(c, 'Kerangka belum lengkap. Perjelas topik atau kurangi jumlah slide.');
-        return successResponse(c, validated.data);
+        return successResponse(c, sanitizeMuridTerminology(validated.data));
     } catch (error: any) { return generationError(c, error); }
 });
 presentation.post('/generate', requireAIAdmission, async c => {
@@ -203,7 +204,7 @@ presentation.post('/generate', requireAIAdmission, async c => {
         const parsed = validate(presentationGenerateSchema, await c.req.json());
         if (!parsed.success) return Errors.validation(c, 'Brief slide belum lengkap.', parsed.errors);
         const ai = await service(c), input = parsed.data;
-        const deck = await generate(ai, input, async () => {});
+        const deck = sanitizeMuridTerminology(await generate(ai, input, async () => {}));
         await attachPhotos(c, deck, input);
         updateLayoutReview(deck, input);
         await telemetry(c, deck, input); return successResponse(c, deck);
@@ -219,7 +220,7 @@ presentation.post('/generate-stream', requireAIAdmission, async c => {
         return streamSSE(c, async rawStream => {
             const stream = job.attach(rawStream, ai);
             try {
-                const deck = await generate(ai, parsed.data, async (step, message) => { await stream.writeSSE({ event: 'step', data: JSON.stringify({ step, totalSteps: 4, message }) }); }, text => { void stream.writeSSE({ event: 'token', data: JSON.stringify({ text }) }).catch(() => {}); }, async () => { await stream.writeSSE({ event: 'reset', data: JSON.stringify({ message: 'Memperbaiki draf berdasarkan pemeriksaan struktur.' }) }); });
+                const deck = sanitizeMuridTerminology(await generate(ai, parsed.data, async (step, message) => { await stream.writeSSE({ event: 'step', data: JSON.stringify({ step, totalSteps: 4, message }) }); }, text => { void stream.writeSSE({ event: 'token', data: JSON.stringify({ text }) }).catch(() => {}); }, async () => { await stream.writeSSE({ event: 'reset', data: JSON.stringify({ message: 'Memperbaiki draf berdasarkan pemeriksaan struktur.' }) }); }));
                 job.signal.throwIfAborted(); await attachPhotos(c, deck, parsed.data); job.signal.throwIfAborted(); updateLayoutReview(deck, parsed.data); await telemetry(c, deck, parsed.data);
                 const quality = deck.meta.quality;
                 const warnings = [...(quality?.contentIssues || []), quality?.countWarning, ...(quality?.layoutWarnings || [])].filter(Boolean);
@@ -300,7 +301,7 @@ presentation.post('/patch-slide', requireAIAdmission, async c => {
         if (!parsed.success) return Errors.validation(c, 'Instruksi revisi belum lengkap.', parsed.errors);
         const input = parsed.data, ai = await service(c);
         const raw = await ai.generateJSON(`${rules}\nKonteks: ${JSON.stringify({ topik: input.topik, kelas: input.jenjangKelas, mapel: input.mataPelajaran })}\nSlide: ${JSON.stringify(input.currentSlide)}\nInstruksi guru: ${input.instruction}\nKembalikan satu objek slide lengkap.`, resolveProviderSlug(input.aiProvider));
-        const slide = normalizeSlide(raw?.slide || raw?.data || raw);
+        const slide = sanitizeMuridTerminology(normalizeSlide(raw?.slide || raw?.data || raw));
         hydrateSlideCatalogSvgs({ slides: [slide] }, input);
         const issues = slideIssues(slide);
         if (issues.length) return Errors.validation(c, 'Revisi perlu diperbaiki sebelum digunakan.', issues);

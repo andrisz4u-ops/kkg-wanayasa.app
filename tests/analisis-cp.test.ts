@@ -20,6 +20,20 @@ import { getOfficialCpDocumentData } from '../src/lib/cp-document-data';
 import { getOfficialCP, cpElementsData } from '../src/lib/cp-data';
 import { arrayField, booleanField, readApiRecord, recordField } from './helpers/typed-api-response';
 
+const mockDocxAuthEnv: any = {
+  DB: {
+    prepare: (sql: string) => ({
+      bind: () => ({
+        first: async () => sql.includes('FROM sessions')
+          ? { id: 1, nama: 'Guru Uji', email: 'guru@test.id', role: 'user', sekolah: 'SDN 2 Nangerang', is_approved: 1, is_active: 1 }
+          : null,
+        all: async () => ({ results: [] }),
+        run: async () => ({ meta: { changes: 1 } }),
+      }),
+    }),
+  },
+};
+
 describe('Analisis CP - Standard Official Curriculum Presets', () => {
   it('retrieves complete 8 chapters for Bahasa Indonesia Kelas 5 (Bergerak Bersama)', () => {
     const data = getStandardCurriculumChapters('Bahasa Indonesia', 'Kelas 5');
@@ -488,14 +502,16 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
     expect(json.data.chapters[0].bab).toContain('Bunyi Apa?');
   });
 
-  it('supports liking a collaborative CP item via POST /:id/like', async () => {
+  it('supports liking a collaborative CP item via POST /:id/like and blocks private non-owner items', async () => {
     const user = { id: 10, nama: 'Guru 1', role: 'guru' };
+    let targetIsPublic = 1;
     const mockDb: any = {
       prepare: (query: string) => {
         const runner: any = {
           first: async () => {
             if (query.toLowerCase().includes('sessions')) return user;
             if (query.includes('SELECT like_count')) return { like_count: 5 };
+            if (query.includes('FROM analisis_cp_history')) return { id: 123, user_id: 99, is_public: targetIsPublic };
             return { 1: 1 };
           },
           run: async () => ({ success: true })
@@ -517,6 +533,15 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
     const json: any = await res.json();
     expect(json.success).toBe(true);
     expect(json.data.like_count).toBe(5);
+
+    targetIsPublic = 0;
+    const privateRes = await analisisCpRoutes.request('/123/like', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer test-session-token'
+      }
+    }, { DB: mockDb });
+    expect(privateRes.status).toBe(403);
   });
 
   it('strictly converts any variant of "peserta didik" to "Murid" via replacePesertaDidik', () => {
@@ -747,7 +772,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
 
     it('GET /book-profiles API endpoint returns HTTP 200 with profiles and default_profile', async () => {
       const req = new Request('http://localhost/book-profiles?mataPelajaran=Bahasa%20Indonesia&jenjangKelas=Kelas%205');
-      const res = await analisisCpRoutes.fetch(req, {} as any);
+      const res = await analisisCpRoutes.fetch(req, mockDocxAuthEnv);
       expect(res.status).toBe(200);
 
       const body = await readApiRecord(res);
@@ -905,7 +930,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
     it('POST /docx/atp-elemen returns HTTP 200 with Word attachment', async () => {
       const req = new Request('http://localhost/docx/atp-elemen', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-docx-session' },
         body: JSON.stringify({
           metadata: {
             satuan_pendidikan: 'SDN 2 Nangerang',
@@ -932,7 +957,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
         })
       });
 
-      const res = await analisisCpRoutes.fetch(req, {} as any);
+      const res = await analisisCpRoutes.fetch(req, mockDocxAuthEnv);
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Type')).toContain('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       expect(res.headers.get('Content-Disposition')).toContain('ATP_Elemen_Matematika_Kelas_1.docx');
@@ -1011,7 +1036,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
         method: 'GET'
       });
 
-      const res = await analisisCpRoutes.fetch(req, {} as any);
+      const res = await analisisCpRoutes.fetch(req, mockDocxAuthEnv);
       expect(res.status).toBe(200);
       const json: any = await res.json();
       expect(json.success).toBe(true);
@@ -1022,7 +1047,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
     it('POST /docx/data-cp returns HTTP 200 with Word attachment', async () => {
       const req = new Request('http://localhost/docx/data-cp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-docx-session' },
         body: JSON.stringify({
           metadata: {
             satuan_pendidikan: 'SDN 2 Nangerang',
@@ -1035,7 +1060,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
         })
       });
 
-      const res = await analisisCpRoutes.fetch(req, {} as any);
+      const res = await analisisCpRoutes.fetch(req, mockDocxAuthEnv);
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Type')).toContain('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       expect(res.headers.get('Content-Disposition')).toContain('Capaian_Pembelajaran_Ilmu_Pengetahuan_Alam_dan_Sosial_(IPAS)_Kelas_5.docx');
@@ -1043,7 +1068,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
 
     it('GET /official-cp returns revised Tatanen di Bale Atikan CP with 4 elements', async () => {
       const req = new Request('http://localhost/official-cp?mapel=Tatanen%20di%20Bale%20Atikan&kelas=Kelas%205');
-      const res = await analisisCpRoutes.fetch(req, {} as any);
+      const res = await analisisCpRoutes.fetch(req, mockDocxAuthEnv);
       expect(res.status).toBe(200);
       const json: any = await res.json();
       expect(json.success).toBe(true);
@@ -1168,7 +1193,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
     it('POST /docx/atp-elemen returns HTTP 200 with Word attachment containing Data element for Matematika Kelas 5', async () => {
       const req = new Request('http://localhost/docx/atp-elemen', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-docx-session' },
         body: JSON.stringify({
           metadata: {
             satuan_pendidikan: 'SDN 2 Cibuntu',
@@ -1198,7 +1223,7 @@ describe('Analisis CP - CP Kolaboratif & Self-Healing Tables', () => {
         })
       });
 
-      const res = await analisisCpRoutes.fetch(req, {} as any);
+      const res = await analisisCpRoutes.fetch(req, mockDocxAuthEnv);
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Disposition')).toContain('ATP_Elemen_Matematika_Kelas_5.docx');
       const arrayBuffer = await res.arrayBuffer();

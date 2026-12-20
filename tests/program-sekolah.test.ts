@@ -425,6 +425,7 @@ describe('Program Sekolah Universal (AI) Tests', () => {
           tahunAjaran: '2026/2027',
           penyusun: 'Siti Rahmawati, S.Pd.',
           kepalaSekolah: 'Hj. Nenden Laila, M.Pd.',
+          kota: 'Purwakarta',
         },
       });
 

@@ -137,10 +137,23 @@ describe('Kalender Pendidikan Purwakarta 2026/2027 & RPE Engine', () => {
     expect(bufferPromes[1]).toBe(0x4b);
   });
 
-  it('endpoint POST /docx/rpe harus mengembalikan berkas .docx dengan status 200', async () => {
+  it('endpoint POST /docx/rpe harus mengembalikan berkas .docx dengan status 200 (wajib autentikasi)', async () => {
+    const authEnv: any = {
+      DB: {
+        prepare: (sql: string) => ({
+          bind: () => ({
+            first: async () => sql.includes('FROM sessions')
+              ? { id: 1, nama: 'Guru Uji', email: 'guru@test.id', role: 'user', sekolah: 'SDN 1', is_approved: 1, is_active: 1 }
+              : null,
+            all: async () => ({ results: [] }),
+            run: async () => ({ meta: { changes: 1 } })
+          })
+        })
+      }
+    };
     const req = new Request('http://localhost/docx/rpe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-rpe-session' },
       body: JSON.stringify({
         metadata: sampleInput.metadata,
         semesters: sampleInput.semesters,
@@ -148,7 +161,7 @@ describe('Kalender Pendidikan Purwakarta 2026/2027 & RPE Engine', () => {
       })
     });
 
-    const res = await analisisCp.fetch(req, {} as any);
+    const res = await analisisCp.fetch(req, authEnv);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toContain('wordprocessingml.document');
     expect(res.headers.get('Content-Disposition')).toContain('RPE_Bahasa_Inggris_Kelas_5_Semester_1.docx');

@@ -1,25 +1,28 @@
 /**
  * =========================================================================
  * LEGAL & COMPLIANCE MODULE: PRIVACY POLICY & TERMS OF SERVICE
- * RuangKKG Digital - AI-Powered EdTech SaaS Platform
- * Selaras dengan UU No. 27/2022 (UU PDP) & Kriteria Audit AWS Activate
+ * Portal KKG Digital - Selaras dengan UU No. 27/2022 (UU PDP)
  * =========================================================================
  */
 
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, sanitizeSafeUrl } from '../utils.js';
 import { state } from '../state.js';
 import { organizationIdentity, renderOrganizationContact } from '../organization.js';
+
+const LEGAL_EFFECTIVE_DATE = 'April 2026';
+const LEGAL_DOC_VERSION = '2.2 (Selaras UU PDP No. 27/2022)';
 
 export async function renderPrivacyPolicy() {
   window.scrollTo(0, 0);
   const organization = organizationIdentity(state.settings);
+  const safeWebsite = sanitizeSafeUrl(organization.website);
   return `
     <div class="min-h-screen bg-slate-50 py-12 md:py-16 px-4 sm:px-6 lg:px-8 text-slate-800">
       <div class="max-w-4xl mx-auto">
         <!-- Top Back Nav -->
         <div class="mb-8 flex items-center justify-between">
-          <button 
-            onclick="navigate('home')" 
+          <button
+            onclick="navigate('home')"
             class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-400 font-bold text-xs transition-all shadow-2xs cursor-pointer"
           >
             <i class="fas fa-arrow-left"></i>
@@ -42,7 +45,7 @@ export async function renderPrivacyPolicy() {
               Kebijakan Privasi (Privacy Policy)
             </h1>
             <p class="text-sm text-slate-500">
-              Terakhir diperbarui: <strong>30 September 2026</strong> &bull; Versi Dokumen: 2.1 (AWS Compliance Ready)
+              Terakhir diperbarui: <strong>${LEGAL_EFFECTIVE_DATE}</strong> &bull; Versi Dokumen: ${LEGAL_DOC_VERSION}
             </p>
           </div>
 
@@ -53,10 +56,10 @@ export async function renderPrivacyPolicy() {
                 <span class="text-teal-600">1.</span> Pendahuluan &amp; Komitmen Kami
               </h2>
               <p>
-                Selamat datang di <strong>${escapeHtml(organization.appName)}</strong>, dikelola oleh <strong>${escapeHtml(organization.name)}</strong>${organization.website ? ` melalui portal <a href="${escapeHtml(organization.website)}" class="text-teal-600 underline font-semibold">${escapeHtml(organization.website)}</a>` : ''}. Kami berkomitmen untuk melindungi data pribadi pengguna layanan ini.
+                Selamat datang di <strong>${escapeHtml(organization.appName)}</strong>, dikelola oleh <strong>${escapeHtml(organization.name)}</strong>${safeWebsite ? ` melalui portal <a href="${escapeHtml(safeWebsite)}" class="text-teal-600 underline font-semibold">${escapeHtml(safeWebsite)}</a>` : ''}. Kami berkomitmen untuk melindungi data pribadi pengguna layanan ini.
               </p>
               <p class="mt-2">
-                Kebijakan Privasi ini disusun berdasarkan ketentuan <strong>Undang-Undang Republik Indonesia Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)</strong> serta standar keamanan komputasi awan bertaraf internasional.
+                Kebijakan Privasi ini disusun berdasarkan ketentuan <strong>Undang-Undang Republik Indonesia Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)</strong> serta praktik keamanan komputasi awan yang transparan dan akuntabel.
               </p>
             </section>
 
@@ -65,28 +68,28 @@ export async function renderPrivacyPolicy() {
               <h2 class="text-xl font-bold text-slate-900 mb-3 flex items-center gap-2">
                 <span class="text-teal-600">2.</span> Informasi &amp; Data yang Kami Kumpulkan
               </h2>
-              <p>Kami hanya mengumpulkan data yang diperlukan untuk penyelenggaraan layanan platform EdTech SaaS kami:</p>
+              <p>Kami hanya mengumpulkan data yang diperlukan untuk penyelenggaraan layanan portal KKG dan perangkat ajar digital:</p>
               <ul class="list-disc pl-6 mt-3 space-y-2 text-slate-700">
-                <li><strong>Data Identitas &amp; Kedinasan:</strong> Nama lengkap, gelar, NIP/NUPTK (opsional untuk kebutuhan kop surat), pangkat/golongan, dan unit kerja (satuan pendidikan).</li>
+                <li><strong>Data Identitas &amp; Kedinasan:</strong> Nama lengkap, gelar, NIP/NUPTK, NIK (opsional, khusus kebutuhan administrasi kedinasan, SPPD, dan penerbitan sertifikat), pangkat/golongan, alamat domisili (opsional), dan unit kerja (satuan pendidikan).</li>
                 <li><strong>Data Kontak &amp; Akun:</strong> Alamat email aktif, nomor WhatsApp/telepon (untuk keperluan verifikasi dan notifikasi kedinasan), dan kata sandi yang disimpan sebagai hash PBKDF2 dengan salt.</li>
                 <li><strong>Data Masukan Pembelajaran:</strong> Topik materi ajar, pilihan capaian pembelajaran (CP), tujuan pembelajaran (TP), dan parameter modul ajar yang dimasukkan ke dalam AI Generator.</li>
-                <li><strong>Data Teknis Log:</strong> Alamat protokol internet (IP Address), jenis peramban (browser), dan cap waktu akses untuk keperluan keamanan dan pencegahan serangan siber.</li>
+                <li><strong>Data Teknis Log:</strong> Alamat protokol internet (IP Address), jenis peramban (browser), dan cap waktu akses untuk keperluan keamanan, audit, dan pencegahan serangan siber.</li>
               </ul>
             </section>
 
-            <!-- 3. Kebijakan Khusus AI & Zero Data Training -->
+            <!-- 3. Kebijakan Khusus AI & Pemrosesan Pihak Ketiga -->
             <section class="p-6 rounded-2xl bg-teal-50/70 border border-teal-200">
               <h2 class="text-lg font-bold text-teal-950 mb-2 flex items-center gap-2">
                 <i class="fas fa-brain text-teal-600"></i>
-                <span>3. Kebijakan AI &amp; Jaminan Zero Data Training</span>
+                <span>3. Kebijakan AI &amp; Sub-Pemroses API Pihak Ketiga</span>
               </h2>
               <p class="text-slate-800 text-sm leading-relaxed mb-3">
-                Kami sangat memprioritaskan kerahasiaan materi ajar dan data instansi Anda. Kami menjamin bahwa:
+                Kami memprioritaskan kerahasiaan materi ajar dan data instansi Anda dalam pemanfaatan Asisten AI:
               </p>
               <ul class="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-slate-700 font-medium">
-                <li>Seluruh prompt, input silabus, dan data asesmen yang Anda berikan ke Asisten AI <strong>TIDAK PERNAH</strong> digunakan untuk melatih model kecerdasan buatan publik (<em>Zero Training Policy</em>).</li>
-                <li>Pemrosesan AI dilakukan melalui saluran API berenkripsi tingkat enterprise (Enterprise Ingestion API).</li>
-                <li>Hasil dokumen modul ajar yang dibuat sepenuhnya menjadi hak milik pengguna dan sekolah Anda.</li>
+                <li>Masukan prompt silabus, modul ajar, dan asesmen dikirimkan hanya untuk menghasilkan dokumen yang Anda minta; hindari memasukkan data pribadi sensitif murid ke dalam prompt AI.</li>
+                <li>Pemrosesan AI dilakukan melalui saluran API berenkripsi HTTPS ke penyedia layanan AI yang dikonfigurasi oleh pengurus KKG (seperti Google Gemini/Vertex AI, AWS Bedrock, Mistral, DeepSeek, ModelScope, dan/atau Vultr Inference).</li>
+                <li>Hasil dokumen perangkat ajar yang dibuat sepenuhnya menjadi hak milik pengguna dan satuan pendidikan Anda.</li>
               </ul>
             </section>
 
@@ -97,30 +100,30 @@ export async function renderPrivacyPolicy() {
               </h2>
               <p>Informasi yang kami himpun digunakan secara eksklusif untuk:</p>
               <ol class="list-decimal pl-6 mt-2 space-y-1.5 text-slate-700">
-                <li>Menyediakan layanan generator perangkat ajar berbasis AI (RPP, Kisi-kisi HOTS, LKPD, Slide Studio).</li>
+                <li>Menyediakan layanan generator perangkat ajar berbasis AI (RPP, Kisi-kisi &amp; Asesmen HOTS, LKM, Slide Studio, Program Sekolah).</li>
                 <li>Mengotentikasi hak akses pengguna ke ruang kerja pendidik dan data sekolah masing-masing.</li>
-                <li>Menghasilkan dokumen resmi berformat Microsoft Word (.docx) dengan kop surat sekolah yang akurat.</li>
+                <li>Menghasilkan dokumen resmi berformat Microsoft Word (.docx), Excel (.xlsx), dan sertifikat digital dengan kop surat yang akurat.</li>
                 <li>Memfasilitasi absensi digital kegiatan KKG, forum diskusi, dan berbagi materi ajar antar sekolah anggota.</li>
-                <li>Memastikan keandalan, pemantauan uptime, serta keamanan infrastruktur cloud kami.</li>
+                <li>Memastikan keandalan, pemantauan sistem, pencadangan berkala, serta keamanan infrastruktur cloud kami.</li>
               </ol>
             </section>
 
-            <!-- 5. Keamanan & Enkripsi Data -->
+            <!-- 5. Keamanan, Infrastruktur Cloud & Transfer Lintas Batas -->
             <section>
               <h2 class="text-xl font-bold text-slate-900 mb-3 flex items-center gap-2">
-                <span class="text-teal-600">5.</span> Keamanan &amp; Infrastruktur Komputasi Awan
+                <span class="text-teal-600">5.</span> Keamanan, Infrastruktur Cloud &amp; Sub-Pemroses Lintas Batas
               </h2>
               <p>
-                RuangKKG Digital menerapkan standar proteksi siber berlapis:
+                <strong>${escapeHtml(organization.appName)}</strong> menerapkan standar proteksi siber berlapis dan memanfaatkan sub-pemroses infrastruktur cloud lintas batas (sesuai Pasal 56 UU PDP No. 27 Tahun 2022):
               </p>
               <div class="grid sm:grid-cols-2 gap-4 mt-4 text-xs sm:text-sm">
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                  <h4 class="font-bold text-slate-900 mb-1"><i class="fas fa-lock text-teal-600 mr-2"></i>Enkripsi SSL/TLS 256-Bit</h4>
-                  <p class="text-slate-600">Seluruh lalu lintas transmisi data antara peramban pengguna dan server dienkripsi menggunakan protokol HTTPS termutakhir.</p>
+                  <h4 class="font-bold text-slate-900 mb-1"><i class="fas fa-lock text-teal-600 mr-2"></i>Enkripsi SSL/TLS &amp; Cloudflare Edge</h4>
+                  <p class="text-slate-600">Seluruh lalu lintas transmisi data dienkripsi HTTPS. Aplikasi, basis data, dan berkas berjalan pada Cloudflare Workers, Cloudflare D1, dan Cloudflare R2 dengan pencadangan terjadwal mingguan.</p>
                 </div>
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                  <h4 class="font-bold text-slate-900 mb-1"><i class="fas fa-shield-virus text-indigo-600 mr-2"></i>Proteksi CSRF &amp; Rate Limiting</h4>
-                  <p class="text-slate-600">Sistem dilengkapi perlindungan Cross-Site Request Forgery dan pembatas laju request untuk mencegah serangan bot dan scraping.</p>
+                  <h4 class="font-bold text-slate-900 mb-1"><i class="fas fa-shield-virus text-indigo-600 mr-2"></i>Proteksi CSRF, RBAC &amp; Sub-Pemroses AI</h4>
+                  <p class="text-slate-600">Dilengkapi kontrol akses berbasis peran (RBAC), perlindungan CSRF, pembatas laju request, dan komunikasi API terenkripsi dengan penyedia AI pihak ketiga yang dikonfigurasi pengelola.</p>
                 </div>
               </div>
             </section>
@@ -136,8 +139,8 @@ export async function renderPrivacyPolicy() {
               <ul class="list-disc pl-6 mt-2 space-y-1.5 text-slate-700">
                 <li>Mengakses, meninjau, dan memperoleh salinan data profil yang tersimpan di portal kami.</li>
                 <li>Memperbaiki atau memperbarui data akun dan informasi kedinasan yang tidak akurat.</li>
-                <li>Mengajukan penghapusan akun (<em>Right to be Forgotten</em>) dan pembersihan riwayat dokumen terkait.</li>
-                <li>Menarik kembali persetujuan pemrosesan data pribadi sewaktu-waktu.</li>
+                <li>Mengajukan penghapusan akun (<em>Right to be Forgotten</em>) dan pembersihan riwayat dokumen terkait melalui Pengelola Data / Admin KKG pada kontak resmi di bawah ini.</li>
+                <li>Menarik kembali persetujuan pemrosesan data pribadi sewaktu-waktu melalui Pengelola Data.</li>
               </ul>
             </section>
 
@@ -147,7 +150,7 @@ export async function renderPrivacyPolicy() {
                 7. Kontak Pengelola Data
               </h2>
               <p class="text-sm text-slate-600 mb-4">
-                Apabila Anda memiliki pertanyaan, keberatan, atau ingin menggunakan hak Anda terkait pelindungan data pribadi, silakan hubungi tim kepatuhan data kami:
+                Apabila Anda memiliki pertanyaan, keberatan, atau ingin menggunakan hak Anda terkait pelindungan data pribadi (termasuk permohonan penghapusan akun), silakan hubungi Pengelola Data resmi berikut:
               </p>
               <div class="p-5 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
@@ -182,8 +185,8 @@ export async function renderTermsOfService() {
       <div class="max-w-4xl mx-auto">
         <!-- Top Back Nav -->
         <div class="mb-8 flex items-center justify-between">
-          <button 
-            onclick="navigate('home')" 
+          <button
+            onclick="navigate('home')"
             class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-400 font-bold text-xs transition-all shadow-2xs cursor-pointer"
           >
             <i class="fas fa-arrow-left"></i>
@@ -192,7 +195,7 @@ export async function renderTermsOfService() {
 
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 text-teal-800 text-xs font-bold border border-teal-200">
             <i class="fas fa-scale-balanced text-teal-600"></i>
-            <span>Perjanjian SaaS Pengguna</span>
+            <span>Ketentuan Layanan Portal</span>
           </div>
         </div>
 
@@ -206,7 +209,7 @@ export async function renderTermsOfService() {
               Syarat &amp; Ketentuan Layanan (Terms of Service)
             </h1>
             <p class="text-sm text-slate-500">
-              Terakhir diperbarui: <strong>30 September 2026</strong> &bull; Versi Dokumen: 2.1 (SaaS Agreement)
+              Terakhir diperbarui: <strong>${LEGAL_EFFECTIVE_DATE}</strong> &bull; Versi Dokumen: ${LEGAL_DOC_VERSION}
             </p>
           </div>
 
@@ -217,10 +220,10 @@ export async function renderTermsOfService() {
                 <span class="text-teal-600">1.</span> Penerimaan &amp; Ruang Lingkup
               </h2>
               <p>
-                Dengan mengakses, mendaftar akun, atau menggunakan perangkat lunak berbasis web <strong>RuangKKG Digital</strong> ("Layanan" atau "Platform"), Anda menyatakan bahwa Anda telah membaca, memahami, dan menyetujui untuk terikat oleh Syarat dan Ketentuan ini.
+                Dengan mengakses, mendaftar akun, atau menggunakan perangkat lunak berbasis web <strong>${escapeHtml(organization.appName)}</strong> ("Layanan" atau "Platform") yang dikelola oleh <strong>${escapeHtml(organization.name)}</strong>, Anda menyatakan bahwa Anda telah membaca, memahami, dan menyetujui untuk terikat oleh Syarat dan Ketentuan ini.
               </p>
               <p class="mt-2">
-                Layanan ini ditujukan bagi para guru, kepala sekolah, tenaga kependidikan, serta instansi pendidikan yang menyelenggarakan Kurikulum Merdeka atau kurikulum nasional resmi lainnya di Indonesia.
+                Layanan ini ditujukan bagi para guru, kepala sekolah, pengawas, tenaga kependidikan, serta instansi pendidikan yang menyelenggarakan Kurikulum Merdeka atau kurikulum nasional resmi lainnya di Indonesia.
               </p>
             </section>
 
@@ -247,7 +250,7 @@ export async function renderTermsOfService() {
                 <strong>Kepemilikan Luaran Pengguna:</strong> Seluruh modul ajar, kisi-kisi asesmen, bahan presentasi, dan materi ajar yang dihasilkan melalui akun Anda merupakan hak milik Anda dan/atau satuan pendidikan Anda seutuhnya. Anda bebas mengunduh, mencetak, menggandakan, dan menggunakannya untuk kegiatan belajar mengajar resmi.
               </p>
               <p class="text-slate-800 text-sm leading-relaxed">
-                <strong>Hak Milik Platform:</strong> Kode sumber perangkat lunak, antarmuka grafis, algoritma integrasi kurikulum, dan merek dagang <em>RuangKKG Digital</em> adalah milik eksklusif pengembang RuangKKG Digital.
+                <strong>Hak Milik Platform:</strong> Kode sumber perangkat lunak, antarmuka grafis, algoritma integrasi kurikulum, dan identitas layanan <em>${escapeHtml(organization.appName)}</em> adalah milik pengelola dan pengembang portal terkait.
               </p>
             </section>
 
@@ -257,11 +260,11 @@ export async function renderTermsOfService() {
                 <span class="text-teal-600">4.</span> Pemanfaatan Asisten AI &amp; Tanggung Jawab Pedagogik
               </h2>
               <p>
-                Platform kami menggunakan model kecerdasan buatan mutakhir yang dirancang khusus untuk memandu penyusunan administrasi sesuai panduan BSKAP Kemendikbudristek. Namun demikian:
+                Platform kami menggunakan model kecerdasan buatan yang dirancang khusus untuk memandu penyusunan administrasi sesuai panduan BSKAP Kemendikdasmen. Namun demikian:
               </p>
               <ul class="list-disc pl-6 mt-2 space-y-1.5 text-slate-700">
                 <li>Asisten AI bertindak sebagai <strong>rekan kerja bantu (co-pilot)</strong> bagi pendidik dalam merancang pembelajaran.</li>
-                <li>Pengguna tetap berkewajiban melakukan penelaahan, penyesuaian konteks lokal kelas, serta validasi profesional sebelum mengimplementasikan perangkat ajar kepada peserta didik.</li>
+                <li>Pengguna tetap berkewajiban melakukan penelaahan, penyesuaian konteks lokal kelas, serta validasi profesional sebelum mengimplementasikan perangkat ajar kepada murid.</li>
               </ul>
             </section>
 
@@ -278,13 +281,13 @@ export async function renderTermsOfService() {
               </ul>
             </section>
 
-            <!-- 6. Ketersediaan Layanan & SLA -->
+            <!-- 6. Ketersediaan Layanan & Pencadangan -->
             <section>
               <h2 class="text-xl font-bold text-slate-900 mb-3 flex items-center gap-2">
-                <span class="text-teal-600">6.</span> Ketersediaan Layanan &amp; Jaminan Uptime (SLA)
+                <span class="text-teal-600">6.</span> Ketersediaan Layanan &amp; Pencadangan Berkala
               </h2>
               <p>
-                RuangKKG Digital berjalan di atas infrastruktur komputasi edge modern yang didesain untuk ketersediaan <strong>99.9% uptime</strong>. Pemeliharaan terjadwal akan diinformasikan sebelumnya melalui papan pengumuman resmi di portal.
+                <strong>${escapeHtml(organization.appName)}</strong> berjalan di atas infrastruktur komputasi edge Cloudflare dengan pencadangan basis data terjadwal secara mingguan. Layanan disediakan dengan upaya ketersediaan terbaik (<em>best-effort availability</em>), dan pemeliharaan terjadwal akan diinformasikan melalui papan pengumuman portal.
               </p>
             </section>
 
@@ -298,7 +301,7 @@ export async function renderTermsOfService() {
               </p>
               <div class="p-5 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                  <h4 class="font-bold text-white text-base">Pertanyaan Hukum &amp; Kemitraan SaaS</h4>
+                  <h4 class="font-bold text-white text-base">Pertanyaan Hukum &amp; Pengelolaan Portal</h4>
                   <p class="text-slate-400 text-xs mt-0.5">${escapeHtml(organization.name)} &bull; ${escapeHtml(organization.location || 'Lokasi belum diisi')}</p>
                 </div>
                 ${renderOrganizationContact(organization, 'px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-md transition-all inline-flex items-center gap-2')}

@@ -1,5 +1,6 @@
 export interface SuratData {
     nomor_surat: string;
+    lampiran?: string;
     jenis_kegiatan: string;
     tanggal_kegiatan: string;
     waktu_kegiatan: string;
@@ -21,9 +22,18 @@ export interface ProkerData {
     created_at: string;
 }
 
+export interface LaporanPhotoItem {
+    url: string;
+    caption?: string;
+}
+
 export interface LaporanData {
     judul_laporan: string;
     periode: string;
+    waktu?: string;
+    tempat?: string;
+    narasumber?: string;
+    tema?: string;
     pendahuluan_latar_belakang: string;
     pendahuluan_tujuan: string;
     pendahuluan_manfaat: string;
@@ -35,6 +45,7 @@ export interface LaporanData {
     hasil_dampak: string;
     penutup_simpulan: string;
     penutup_saran: string;
+    lampiran_foto?: Array<string | LaporanPhotoItem>;
     created_at?: string;
 }
 

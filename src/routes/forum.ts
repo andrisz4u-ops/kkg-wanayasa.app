@@ -8,8 +8,14 @@ type Bindings = { DB: D1Database };
 
 const forum = new Hono<{ Bindings: Bindings }>();
 
-// Get all threads
+// Get all threads (authenticated members only)
 forum.get('/threads', async (c) => {
+  const sessionId = getCookie(c.req.header('Cookie'), 'session');
+  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  if (!user) {
+    return Errors.unauthorized(c, 'Silakan login untuk mengakses Forum Diskusi');
+  }
+
   try {
     const kategori = c.req.query('kategori') || '';
     const search = c.req.query('search') || '';
@@ -89,8 +95,14 @@ forum.post('/threads', async (c) => {
   }
 });
 
-// Get thread detail with replies
+// Get thread detail with replies (authenticated members only)
 forum.get('/threads/:id', async (c) => {
+  const sessionId = getCookie(c.req.header('Cookie'), 'session');
+  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  if (!user) {
+    return Errors.unauthorized(c, 'Silakan login untuk membaca diskusi forum');
+  }
+
   try {
     const id = c.req.param('id');
 

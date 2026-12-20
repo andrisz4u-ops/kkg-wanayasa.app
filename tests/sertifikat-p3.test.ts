@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import sertifikatRoutes from '../src/routes/sertifikat';
 import { issueForActivity } from '../src/lib/certificate-issuance';
+import { hashSignerPin } from '../src/lib/certificate-crypto';
 import { resetRateLimits } from '../src/lib/ratelimit';
 import { migratedDatabase } from './helpers/migrated-db';
 
@@ -88,9 +89,24 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
     }, envObj());
     expect(blockedManualRes.status).toBe(403);
 
-    const manualRes = await app.request('/api/sertifikat/manual', {
+    // Admin alone WITHOUT an active Pengawas PIN must also be rejected (fail-closed SoD)
+    const adminNoPinRes = await app.request('/api/sertifikat/manual', {
       method: 'POST',
       headers: { Cookie: 'session=sess_admin', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: 904,
+        recipient_name: 'Ibu Rina, S.Pd',
+        judul_kegiatan: 'Berbagi Praktik Baik Literasi',
+        tanggal_mulai: '2025-11-20',
+        alokasi_jp: 8,
+      }),
+    }, envObj());
+    expect(adminNoPinRes.status).toBe(403);
+
+    // Pengawas directly authorized to issue instant dual-signed manual certificate
+    const manualRes = await app.request('/api/sertifikat/manual', {
+      method: 'POST',
+      headers: { Cookie: 'session=sess_pengawas', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         user_id: 904,
         recipient_name: 'Ibu Rina, S.Pd',
@@ -196,6 +212,23 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
     `);
     await issueForActivity(db as any, 720, envObj());
 
+    // Fail-closed SoD: Admin cannot bulk-issue when Pengawas PIN is unset
+    const bulkNoPinRes = await app.request('/api/sertifikat/bulk', {
+      method: 'POST',
+      headers: { Cookie: 'session=sess_admin', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        judul_kegiatan: 'Seminar Nasional Pendidikan Dasar',
+        tanggal_mulai: '2026-04-15',
+        alokasi_jp: 6,
+        recipients: [{ recipient_name: 'Dr. Narasumber Eksternal, M.Pd', recipient_role: 'NARASUMBER' }],
+      }),
+    }, envObj());
+    expect(bulkNoPinRes.status).toBe(403);
+
+    // Pengawas activates 6-digit PIN -> Admin can bulk-issue ONLY with valid Pengawas PIN
+    const pengawasPinHash = await hashSignerPin('654321');
+    db.sqlite.prepare(`UPDATE signer_profiles SET pin_hash = ? WHERE role_type = 'pengawas'`).run(pengawasPinHash);
+
     // Bulk issue 2 external recipients (Narasumber + Moderator) in 2026 -> must receive 002 and 003
     const bulkRes = await app.request('/api/sertifikat/bulk', {
       method: 'POST',
@@ -207,6 +240,7 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
         tempat: 'Aula Dinas Pendidikan',
         alokasi_jp: 6,
         cert_theme: 'modern_charcoal',
+        pin: '654321',
         recipients: [
           { recipient_name: 'Dr. Narasumber Eksternal, M.Pd', recipient_nip: '197001011995011001', recipient_school: 'UPI Bandung', recipient_role: 'NARASUMBER' },
           { recipient_name: 'Moderator Tamu, S.Pd', recipient_school: 'BBGP Jabar', recipient_role: 'MODERATOR' },

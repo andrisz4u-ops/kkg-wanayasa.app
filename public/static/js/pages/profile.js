@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { showToast, escapeHtml } from '../utils.js';
+import { showToast, escapeHtml, sanitizeSafeUrl } from '../utils.js';
 
 export async function renderProfile() {
   let profile = {};
@@ -37,6 +37,23 @@ export async function renderProfile() {
   const roleBadgeStyle = roleMeta.style;
   const roleIcon = roleMeta.icon;
 
+  const safePhotoUrl = sanitizeSafeUrl(profile.foto_url || '');
+  const initials = String(profile.nama || 'G')
+    .trim()
+    .split(/\s+/)
+    .map(w => w[0] || '')
+    .join('')
+    .toUpperCase()
+    .slice(0, 2) || 'G';
+  const hasCustomSchool = Boolean(
+    profile.sekolah &&
+    profile.sekolah !== 'Lainnya' &&
+    !sekolahList.some(s => s.nama === profile.sekolah)
+  );
+  const mulokJabatan = state.settings?.region_profile === 'purwakarta' ? 'Guru Bahasa Sunda' : 'Guru Muatan Lokal';
+  const standardJabatan = ['Kepala Sekolah', 'Guru Kelas 1', 'Guru Kelas 2', 'Guru Kelas 3', 'Guru Kelas 4', 'Guru Kelas 5', 'Guru Kelas 6', 'Guru PAI', 'Guru PJOK', 'Guru Bahasa Inggris', mulokJabatan, 'Operator Sekolah', 'Penjaga Sekolah'];
+  const isCustomMapel = Boolean(profile.mata_pelajaran && !standardJabatan.includes(profile.mata_pelajaran));
+
   return `
     <div class="max-w-5xl mx-auto py-6 px-2 sm:px-4 space-y-8 animate-fade-in">
         
@@ -69,9 +86,13 @@ export async function renderProfile() {
                     <div class="p-6 pt-0 text-center relative">
                         <!-- Avatar Photo with upload trigger -->
                         <div class="relative w-28 h-28 mx-auto -mt-14 mb-4 group">
-                            <img src="${profile.foto_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.nama)}&background=269494&color=fff&size=128`}" 
+                            ${safePhotoUrl
+                              ? `<img id="profile-avatar-preview" src="${escapeHtml(safePhotoUrl)}" 
                                  alt="Foto Profil" 
-                                 class="w-full h-full object-cover rounded-full border-4 border-white shadow-lg bg-slate-100 group-hover:brightness-95 transition-all">
+                                 class="w-full h-full object-cover rounded-full border-4 border-white shadow-lg bg-slate-100 group-hover:brightness-95 transition-all">`
+                              : `<div id="profile-avatar-fallback" class="w-full h-full rounded-full border-4 border-white shadow-lg bg-teal-600 text-white flex items-center justify-center font-extrabold text-3xl tracking-tight select-none">${escapeHtml(initials)}</div>
+                                 <img id="profile-avatar-preview" src="" alt="Foto Profil" class="hidden w-full h-full object-cover rounded-full border-4 border-white shadow-lg bg-slate-100 group-hover:brightness-95 transition-all">`
+                            }
                             <label class="absolute bottom-0 right-0 bg-teal-600 text-white w-9 h-9 rounded-full cursor-pointer hover:bg-teal-700 shadow-md transition-all hover:scale-110 flex items-center justify-center border-2 border-white" title="Ubah Foto">
                                 <i class="fas fa-camera text-xs"></i>
                                 <input type="file" accept="image/*" class="hidden" onchange="uploadProfilePhoto(this)">
@@ -174,6 +195,7 @@ export async function renderProfile() {
                                   <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Sekolah Induk</label>
                                   <select name="sekolah" class="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none bg-white text-sm font-medium text-slate-800">
                                       <option value="">-- Pilih Sekolah --</option>
+                                      ${hasCustomSchool ? `<option value="${escapeHtml(profile.sekolah)}" selected>${escapeHtml(profile.sekolah)}</option>` : ''}
                                       ${sekolahList.map(s => `
                                           <option value="${escapeHtml(s.nama)}" ${profile.sekolah === s.nama ? 'selected' : ''}>${escapeHtml(s.nama)}</option>
                                       `).join('')}
@@ -184,15 +206,15 @@ export async function renderProfile() {
                                   <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Mata Pelajaran / Jabatan</label>
                                   <select name="mata_pelajaran_select" onchange="toggleMapelInput(this)" class="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none bg-white text-sm font-medium text-slate-800 mb-2">
                                       <option value="">-- Pilih Jabatan --</option>
-                                      ${['Kepala Sekolah', 'Guru Kelas 1', 'Guru Kelas 2', 'Guru Kelas 3', 'Guru Kelas 4', 'Guru Kelas 5', 'Guru Kelas 6', 'Guru PAI', 'Guru PJOK', 'Guru Bahasa Inggris', 'Guru Bahasa Sunda', 'Operator Sekolah', 'Penjaga Sekolah'].map(jabatan => `
-                                          <option value="${jabatan}" ${profile.mata_pelajaran === jabatan ? 'selected' : ''}>${jabatan}</option>
+                                      ${standardJabatan.map(jabatan => `
+                                          <option value="${escapeHtml(jabatan)}" ${profile.mata_pelajaran === jabatan ? 'selected' : ''}>${escapeHtml(jabatan)}</option>
                                       `).join('')}
-                                      <option value="Lainnya" ${!['Kepala Sekolah', 'Guru Kelas 1', 'Guru Kelas 2', 'Guru Kelas 3', 'Guru Kelas 4', 'Guru Kelas 5', 'Guru Kelas 6', 'Guru PAI', 'Guru PJOK', 'Guru Bahasa Inggris', 'Guru Bahasa Sunda', 'Operator Sekolah', 'Penjaga Sekolah'].includes(profile.mata_pelajaran) && profile.mata_pelajaran ? 'selected' : ''}>Lainnya</option>
+                                      <option value="Lainnya" ${isCustomMapel ? 'selected' : ''}>Lainnya</option>
                                   </select>
                                   <input type="text" name="mata_pelajaran_custom" id="mapel-custom-input" 
-                                         value="${!['Kepala Sekolah', 'Guru Kelas 1', 'Guru Kelas 2', 'Guru Kelas 3', 'Guru Kelas 4', 'Guru Kelas 5', 'Guru Kelas 6', 'Guru PAI', 'Guru PJOK', 'Guru Bahasa Inggris', 'Guru Bahasa Sunda', 'Operator Sekolah', 'Penjaga Sekolah'].includes(profile.mata_pelajaran) ? (profile.mata_pelajaran || '') : ''}" 
+                                         value="${isCustomMapel ? escapeHtml(profile.mata_pelajaran || '') : ''}" 
                                          placeholder="Tuliskan jabatan lainnya..."
-                                         class="${!['Kepala Sekolah', 'Guru Kelas 1', 'Guru Kelas 2', 'Guru Kelas 3', 'Guru Kelas 4', 'Guru Kelas 5', 'Guru Kelas 6', 'Guru PAI', 'Guru PJOK', 'Guru Bahasa Inggris', 'Guru Bahasa Sunda', 'Operator Sekolah', 'Penjaga Sekolah'].includes(profile.mata_pelajaran) && profile.mata_pelajaran ? '' : 'hidden'} w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all text-sm font-medium text-slate-800">
+                                         class="${isCustomMapel ? '' : 'hidden'} w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all text-sm font-medium text-slate-800">
                               </div>
                           </div>
                         </div>
@@ -294,22 +316,10 @@ window.updateProfile = async function (e) {
   }
 
   try {
-    const headers = {};
-    const csrfMatch = document.cookie.match(/csrf_token=([^;]+)/);
-    if (csrfMatch) headers['X-CSRF-Token'] = csrfMatch[1];
-
-    const response = await fetch('/api/guru/profile', {
+    const res = await api('/profile', {
       method: 'PUT',
-      headers: headers,
       body: formData
     });
-
-    const res = await response.json();
-
-    if (!res.success) {
-      const errorMsg = res.error?.message || res.message || 'Gagal update profil';
-      throw new Error(errorMsg);
-    }
 
     state.user = { ...state.user, ...res.data };
     showToast('Profil berhasil diperbarui!', 'success');
@@ -331,8 +341,14 @@ window.uploadProfilePhoto = function (input) {
   if (input.files && input.files[0]) {
     const reader = new FileReader();
     reader.onload = function (e) {
-      const img = input.closest('.relative').querySelector('img');
-      if (img) img.src = e.target.result;
+      const wrapper = input.closest('.relative');
+      const img = wrapper?.querySelector('#profile-avatar-preview') || wrapper?.querySelector('img');
+      const fallback = wrapper?.querySelector('#profile-avatar-fallback');
+      if (img) {
+        img.src = e.target.result;
+        img.classList.remove('hidden');
+      }
+      if (fallback) fallback.classList.add('hidden');
     };
     reader.readAsDataURL(input.files[0]);
     showToast('Foto dipilih. Klik "Simpan Perubahan" untuk menyimpan.', 'info');

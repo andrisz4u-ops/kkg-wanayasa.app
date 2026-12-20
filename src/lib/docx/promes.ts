@@ -18,6 +18,7 @@ import { sanitizeText, generateKopSuratDocx, createSignatureTable, getKaldikTiti
 import type { AnalisisCpDocxInput } from './analisis-cp';
 import { getAlokasiWaktuResmi } from '../alokasi-waktu';
 import { calculateRpe } from '../kaldik-purwakarta';
+import { isPurwakartaRegion } from '../region-profile';
 
 export interface SemesterCpItem {
   element: string;
@@ -517,8 +518,17 @@ export async function generatePromesDocxBuffer(data: AnalisisCpDocxInput, target
     } else {
       tableRows.push(createAgendaRow('Libur Semester 1 (1 - 8 Jan 2027)', (w) => w === 1 ? 'LBR' : null, 'CBD5E1'));
       tableRows.push(createAgendaRow('Prakiraan Libur Awal Ramadhan 1448 H', (w) => w === 7 ? 'LBR' : null, 'CBD5E1'));
-      tableRows.push(createAgendaRow('Kegiatan Masantren di Sakola (Purwakarta)', (w) => (w === 8 || w === 9 || w === 11) ? 'SAN' : null, 'BBF7D0'));
+      const isPurwakarta = isPurwakartaRegion(
+        metadata.kabupaten,
+        metadata.region_profile || (!metadata.kabupaten ? 'purwakarta' : undefined)
+      );
+      tableRows.push(createAgendaRow(
+        isPurwakarta ? 'Kegiatan Masantren di Sakola (Purwakarta)' : 'Kegiatan Pembiasaan & Pesantren Kilat Ramadhan',
+        (w) => (w === 8 || w === 9 || w === 11) ? 'SAN' : null,
+        'BBF7D0'
+      ));
       tableRows.push(createAgendaRow('Prakiraan Libur Idul Fitri 1448 H & Nyepi', (w) => w === 12 ? 'LBR' : null, 'CBD5E1'));
+      tableRows.push(createAgendaRow('Sumatif Tengah Semester (STS) Genap', (w) => w === 15 ? 'STS' : null, 'FEF08A'));
       if (isKelas6) {
         tableRows.push(createAgendaRow('Penilaian Sumatif Akhir Jenjang (PSAJ Kelas 6)', (w) => (w === 22 || w === 23) ? 'PSAJ' : null, 'FED7AA'));
       }
@@ -533,7 +543,10 @@ export async function generatePromesDocxBuffer(data: AnalisisCpDocxInput, target
     });
 
     // Signature Block
-    const titimangsa = getKaldikTitimangsa(metadata.tahun_pembelajaran, isSem1 ? 1 : 2);
+    const titimangsa = getKaldikTitimangsa(metadata.tahun_pembelajaran, isSem1 ? 1 : 2, {
+      kabupaten: metadata.kabupaten,
+      regionProfile: metadata.region_profile,
+    });
     const sigTable = createSignatureTable({
       kepalaSekolah: metadata.kepala_sekolah,
       nipKepalaSekolah: metadata.nip_kepala_sekolah,
@@ -587,6 +600,33 @@ export async function generatePromesDocxBuffer(data: AnalisisCpDocxInput, target
         new Paragraph({ spacing: { after: 140 } }),
         sigTable,
       ]
+    });
+  }
+
+  if (docSections.length === 0) {
+    docSections.push({
+      properties: {
+        page: {
+          size: {
+            orientation: PageOrientation.LANDSCAPE,
+            width: 11906,
+            height: 16838,
+          },
+          margin: { top: 720, bottom: 720, left: 720, right: 720 }
+        }
+      },
+      children: [
+        ...kopSuratContent,
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 200, after: 120 },
+          children: [new TextRun({ text: 'PROGRAM SEMESTER (PROMES)', bold: true, size: 24, font: 'Times New Roman' })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: 'Belum ada data semester yang tersedia untuk mata pelajaran ini.', italics: true, size: 20, font: 'Times New Roman' })],
+        }),
+      ],
     });
   }
 

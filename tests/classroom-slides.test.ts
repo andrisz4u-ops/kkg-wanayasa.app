@@ -109,7 +109,7 @@ describe('Classroom presentation output contracts', () => {
     deck.slides[4].quizExplanation = 'penjelasan '.repeat(150);
     expect(() => exportScenes(deck, 'matematika-visual', { aspectRatio: '4:3' })).toThrow('Perbaiki slide');
     const noActivity = normalizeDeck(exampleDeck()); noActivity.slides[3] = normalizeSlide({ layout: 'content', title: 'Membaca pecahan', content: ['Pembilang menunjukkan bagian yang dipilih.'] });
-    expect(deckIssues(noActivity, 8)).toContain('Sertakan aktivitas konkret yang dapat dilakukan siswa.');
+    expect(deckIssues(noActivity, 8)).toContain('Sertakan aktivitas konkret yang dapat dilakukan murid.');
   });
   it('writes an actual editable PPTX with native diagrams, hidden quiz answers and stable teacher notes', async () => {
     const deck = normalizeDeck(exampleDeck()); const before = JSON.stringify(deck);

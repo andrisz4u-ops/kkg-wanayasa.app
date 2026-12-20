@@ -1,10 +1,19 @@
 import { Hono } from 'hono';
 import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
-import { successResponse, Errors, validateRequired } from '../lib/response';
+import { successResponse, Errors, errorResponse, ErrorCodes } from '../lib/response';
 import type { CreateMateriRequest, MateriWithUploader } from '../types';
 
-import { uploadFile, deleteFile, StorageBindings } from '../lib/storage';
-import { validateUpload } from '../lib/file-ownership';
+import { deleteFile, StorageBindings, validateAndNormalizeUpload } from '../lib/storage';
+import {
+  createObjectKey,
+  isManagedObjectKey,
+  removeFileMetadata,
+  saveFileMetadata,
+  validateUpload,
+} from '../lib/file-ownership';
+import { MULTIPART_OVERHEAD_LIMIT, parseBoundedMultipart } from '../lib/multipart';
+import { UPLOAD_CONFIG } from '../lib/upload';
+import { DEFAULT_TENANT_ID } from '../lib/tenant';
 import { createBulkNotifications } from '../lib/notification';
 
 type Bindings = {
@@ -13,8 +22,18 @@ type Bindings = {
 
 const materi = new Hono<{ Bindings: Bindings }>();
 
-// Get all materi
+async function requireMateriUser(c: any) {
+  const sessionId = getCookie(c.req.header('Cookie'), 'session');
+  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  return user;
+}
+
+// Get all materi (authenticated, tenant-scoped)
 materi.get('/', async (c) => {
+  const user = await requireMateriUser(c);
+  if (!user) return Errors.unauthorized(c, 'Silakan login untuk mengakses Pustaka Materi');
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+
   try {
     const jenis = c.req.query('jenis') || '';
     const jenjang = c.req.query('jenjang') || '';
@@ -28,9 +47,9 @@ materi.get('/', async (c) => {
       FROM materi m
       LEFT JOIN users u ON m.uploaded_by = u.id
       LEFT JOIN materi_reviews r ON m.id = r.materi_id
-      WHERE 1=1
+      WHERE COALESCE(m.tenant_id, ?) = ?
     `;
-    const params: any[] = [];
+    const params: any[] = [DEFAULT_TENANT_ID, tenantId];
 
     if (jenis) {
       query += ` AND m.jenis = ?`;
@@ -45,16 +64,14 @@ materi.get('/', async (c) => {
       params.push(`%${kategori}%`);
     }
     if (search) {
-      query += ` AND (m.judul LIKE ? OR m.deskripsi LIKE ?)`;
-      params.push(`%${search}%`, `%${search}%`);
+      query += ` AND (m.judul LIKE ? OR m.deskripsi LIKE ? OR m.kategori LIKE ? OR m.file_name LIKE ?)`;
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     query += ` GROUP BY m.id ORDER BY m.created_at DESC LIMIT 100`;
 
     const stmt = c.env.DB.prepare(query);
-    const results = params.length > 0
-      ? await stmt.bind(...params).all()
-      : await stmt.all();
+    const results = await stmt.bind(...params).all();
 
     return successResponse(c, results.results);
   } catch (e: any) {
@@ -63,27 +80,46 @@ materi.get('/', async (c) => {
   }
 });
 
-// Upload materi
+// Upload materi (stream-bounded multipart, UUID managed key, file_ownership & R2 rollback)
 materi.post('/', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user = await requireMateriUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
 
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+
   try {
-    const body = await c.req.parseBody();
+    const contentLengthHeader = c.req.header('content-length');
+    const contentLength = contentLengthHeader ? Number(contentLengthHeader) : NaN;
+    if (Number.isFinite(contentLength) && contentLength > UPLOAD_CONFIG.maxFileSize + MULTIPART_OVERHEAD_LIMIT) {
+      return errorResponse(c, ErrorCodes.VALIDATION_ERROR, `Ukuran file maksimal ${UPLOAD_CONFIG.maxFileSizeFormatted}`, 413);
+    }
 
-    const judul = body.judul as string;
-    const deskripsi = body.deskripsi as string;
-    const kategori = body.kategori as string;
-    const jenjang = body.jenjang as string;
-    const jenis = body.jenis as string;
-    const fileUrlInput = body.file_url as string;
-    const file = body.file instanceof File ? body.file : null;
+    let form: FormData;
+    try {
+      form = await parseBoundedMultipart(c.req.raw, UPLOAD_CONFIG.maxFileSize);
+    } catch (parseError) {
+      if (parseError instanceof RangeError) {
+        return errorResponse(c, ErrorCodes.VALIDATION_ERROR, `Ukuran file maksimal ${UPLOAD_CONFIG.maxFileSizeFormatted}`, 413);
+      }
+      if (parseError instanceof TypeError) {
+        return Errors.validation(c, 'Format upload multipart tidak valid');
+      }
+      throw parseError;
+    }
 
-    if (!judul) {
+    const judul = String(form.get('judul') ?? '');
+    const deskripsi = String(form.get('deskripsi') ?? '');
+    const kategori = String(form.get('kategori') ?? '');
+    const jenjang = String(form.get('jenjang') ?? '');
+    const jenis = String(form.get('jenis') ?? '');
+    const fileUrlInput = String(form.get('file_url') ?? '');
+    const rawFile = form.get('file');
+    const file = rawFile instanceof File && rawFile.name ? rawFile : null;
+
+    if (!judul.trim()) {
       return Errors.validation(c, 'Judul materi harus diisi');
     }
 
@@ -103,30 +139,58 @@ materi.post('/', async (c) => {
     let finalFileKey: string | null = null;
     let finalFileName: string | null = null;
     let fileSize: number = 0;
+    let storageEnv: StorageBindings | null = null;
+    let uploadedManagedKey: string | null = null;
 
-    // 1. Prioritas 1: Upload File Fisik (via R2)
+    // 1. Prioritas 1: Upload File Fisik (via R2 managed UUID key + file_ownership)
     if (file) {
-      // Limit size 10MB
-      if (file.size > 10 * 1024 * 1024) {
-        return Errors.validation(c, 'Ukuran file maksimal 10MB');
+      if (file.size > UPLOAD_CONFIG.maxFileSize) {
+        return Errors.validation(c, `Ukuran file maksimal ${UPLOAD_CONFIG.maxFileSizeFormatted}`);
       }
 
       const fileBytes = new Uint8Array(await file.arrayBuffer());
-      const uploadValidationError = validateUpload(file, fileBytes);
-      if (uploadValidationError) {
-        return Errors.validation(c, uploadValidationError);
-      }
-      const storageEnv = await import('../lib/storage').then(m => m.resolveStorageConfig(c.env.DB, c.env));
-      const uploadResult = await uploadFile(storageEnv, file, 'materi');
-      if (uploadResult.error) {
-        console.error('R2 upload failed:', uploadResult.error);
-        return Errors.internal(c, `Gagal upload file: ${uploadResult.error}`);
+      const validated = validateAndNormalizeUpload(file, fileBytes, validateUpload);
+      if (validated.error) {
+        return Errors.validation(c, validated.error);
       }
 
-      finalFileUrl = uploadResult.url;
-      finalFileKey = uploadResult.path;
-      finalFileName = file.name;
-      fileSize = file.size;
+      const resolvedStorage = await import('../lib/storage').then(m => m.resolveStorageConfig(c.env.DB, c.env));
+      storageEnv = resolvedStorage;
+      const r2Bucket = resolvedStorage.STORAGE;
+      if (!r2Bucket) {
+        return Errors.internal(c, 'Storage tidak dikonfigurasi (R2 missing)');
+      }
+
+      const key = createObjectKey();
+      const mimeType = validated.contentType;
+      const safeFileName = validated.filename;
+      await r2Bucket.put(key, fileBytes, {
+        httpMetadata: {
+          contentType: mimeType,
+          cacheControl: 'private, no-store',
+        },
+      });
+      uploadedManagedKey = key;
+
+      try {
+        await saveFileMetadata(c.env.DB, {
+          key,
+          ownerId: Number(user.id),
+          tenantId,
+          visibility: 'private',
+          contentType: mimeType,
+          size: fileBytes.byteLength,
+          filename: safeFileName,
+        });
+      } catch (metaErr) {
+        await r2Bucket.delete(key).catch(() => {});
+        throw metaErr;
+      }
+
+      finalFileKey = key;
+      finalFileUrl = `/api/files/${key}`;
+      finalFileName = safeFileName;
+      fileSize = fileBytes.byteLength;
     }
     // 2. Prioritas 2: External URL (jika tidak ada file fisik)
     else if (fileUrlInput) {
@@ -136,26 +200,42 @@ materi.post('/', async (c) => {
       finalFileUrl = fileUrlInput;
     }
 
-    // Insert to DB
-    const result = await c.env.DB.prepare(`
-        INSERT INTO materi (judul, deskripsi, kategori, jenjang, jenis, file_url, file_key, file_name, file_size, uploaded_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      judul.trim(),
-      deskripsi ? deskripsi.trim() : null,
-      kategori ? kategori.trim() : null,
-      jenjang || null,
-      jenis || null,
-      finalFileUrl,
-      finalFileKey,
-      finalFileName,
-      fileSize,
-      user.id
-    ).run();
-
-    // 🔔 Notify all users about new material
+    // Insert to DB (roll back R2 object & file_ownership if INSERT fails)
+    let result: any;
     try {
-      const { results } = await c.env.DB.prepare('SELECT id FROM users WHERE id != ?').bind(user.id).all();
+      result = await c.env.DB.prepare(`
+        INSERT INTO materi (judul, deskripsi, kategori, jenjang, jenis, file_url, file_key, file_name, file_size, uploaded_by, tenant_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        judul.trim(),
+        deskripsi ? deskripsi.trim() : null,
+        kategori ? kategori.trim() : null,
+        jenjang || null,
+        jenis || null,
+        finalFileUrl,
+        finalFileKey,
+        finalFileName,
+        fileSize,
+        user.id,
+        tenantId
+      ).run();
+    } catch (insertErr) {
+      if (uploadedManagedKey && storageEnv?.STORAGE) {
+        await storageEnv.STORAGE.delete(uploadedManagedKey).catch(() => {});
+        await removeFileMetadata(c.env.DB, uploadedManagedKey).catch(() => {});
+      }
+      throw insertErr;
+    }
+
+    // Notify active & approved users within the same tenant only
+    try {
+      const { results } = await c.env.DB.prepare(`
+        SELECT id FROM users
+        WHERE id != ?
+          AND (is_active = 1 OR is_active IS NULL)
+          AND is_approved = 1
+          AND COALESCE(tenant_id, ?) = ?
+      `).bind(user.id, DEFAULT_TENANT_ID, tenantId).all();
       const recipientIds = results.map((u: any) => u.id as number);
 
       if (recipientIds.length > 0) {
@@ -163,7 +243,7 @@ materi.post('/', async (c) => {
           c.env.DB,
           recipientIds,
           'Materi Baru 📚',
-          `"${judul}" (${jenjang || 'Umum'}) baru saja ditambahkan oleh ${user.nama}.`,
+          `"${judul.trim()}" (${jenjang || 'Umum'}) baru saja ditambahkan oleh ${user.nama}.`,
           'info',
           '/materi'
         );
@@ -174,7 +254,7 @@ materi.post('/', async (c) => {
 
     return successResponse(c, {
       id: result.meta.last_row_id,
-      judul,
+      judul: judul.trim(),
       file_url: finalFileUrl
     }, 'Materi berhasil diupload', 201);
 
@@ -185,8 +265,12 @@ materi.post('/', async (c) => {
 });
 
 
-// Get materi detail
+// Get materi detail (authenticated, tenant-scoped)
 materi.get('/:id', async (c) => {
+  const user = await requireMateriUser(c);
+  if (!user) return Errors.unauthorized(c, 'Silakan login untuk mengakses detail materi');
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+
   try {
     const id = c.req.param('id');
 
@@ -201,9 +285,9 @@ materi.get('/:id', async (c) => {
       FROM materi m
       LEFT JOIN users u ON m.uploaded_by = u.id
       LEFT JOIN materi_reviews r ON m.id = r.materi_id
-      WHERE m.id = ?
+      WHERE m.id = ? AND COALESCE(m.tenant_id, ?) = ?
       GROUP BY m.id
-    `).bind(id).first();
+    `).bind(id, DEFAULT_TENANT_ID, tenantId).first();
 
     if (!result) {
       return Errors.notFound(c, 'Materi');
@@ -216,14 +300,14 @@ materi.get('/:id', async (c) => {
   }
 });
 
-// Update materi (owner or admin)
+// Update materi (owner or admin, tenant-scoped)
 materi.put('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user = await requireMateriUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
 
   try {
     const id = c.req.param('id');
@@ -239,8 +323,8 @@ materi.put('/:id', async (c) => {
     }
 
     const existing: any = await c.env.DB.prepare(
-      'SELECT id, uploaded_by FROM materi WHERE id = ?'
-    ).bind(id).first();
+      'SELECT id, uploaded_by FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(id, DEFAULT_TENANT_ID, tenantId).first();
 
     if (!existing) {
       return Errors.notFound(c, 'Materi');
@@ -265,17 +349,24 @@ materi.put('/:id', async (c) => {
       return Errors.validation(c, 'Jenjang/Kelas tidak valid');
     }
 
+    const validJenis = ['RPP', 'Modul', 'Silabus', 'Media Ajar', 'Soal', 'Lainnya'];
+    if (jenis && !validJenis.includes(jenis)) {
+      return Errors.validation(c, 'Jenis materi tidak valid');
+    }
+
     await c.env.DB.prepare(`
         UPDATE materi 
         SET judul = ?, deskripsi = ?, kategori = ?, jenjang = ?, jenis = ?
-        WHERE id = ?
+        WHERE id = ? AND COALESCE(tenant_id, ?) = ?
     `).bind(
       judul.trim(),
       deskripsi?.trim() || null,
       kategori?.trim() || null,
       jenjang || null,
       jenis || null,
-      id
+      id,
+      DEFAULT_TENANT_ID,
+      tenantId
     ).run();
 
     return successResponse(c, { id }, 'Materi berhasil diperbarui');
@@ -285,8 +376,12 @@ materi.put('/:id', async (c) => {
   }
 });
 
-// Increment download count
+// Increment download count (authenticated, tenant-scoped)
 materi.post('/:id/download', async (c) => {
+  const user = await requireMateriUser(c);
+  if (!user) return Errors.unauthorized(c);
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+
   try {
     const id = c.req.param('id');
 
@@ -294,25 +389,37 @@ materi.post('/:id/download', async (c) => {
       return Errors.validation(c, 'ID materi tidak valid');
     }
 
-    await c.env.DB.prepare(`
-      UPDATE materi SET download_count = download_count + 1 WHERE id = ?
-    `).bind(id).run();
+    const updateRes = await c.env.DB.prepare(`
+      UPDATE materi SET download_count = download_count + 1
+      WHERE id = ? AND COALESCE(tenant_id, ?) = ?
+    `).bind(id, DEFAULT_TENANT_ID, tenantId).run();
 
-    return successResponse(c, null, 'Download count updated');
+    if (!updateRes.meta?.changes) {
+      return Errors.notFound(c, 'Materi');
+    }
+
+    const updated: any = await c.env.DB.prepare(
+      'SELECT download_count FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(id, DEFAULT_TENANT_ID, tenantId).first();
+
+    return successResponse(c, {
+      id: Number(id),
+      download_count: Number(updated?.download_count || 0),
+    }, 'Download count updated');
   } catch (e: any) {
     console.error('Update download count error:', e);
     return Errors.internal(c);
   }
 });
 
-// Delete materi (owner or admin)
+// Delete materi (owner or admin, tenant-scoped)
 materi.delete('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user = await requireMateriUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
 
   try {
     const id = c.req.param('id');
@@ -322,8 +429,8 @@ materi.delete('/:id', async (c) => {
     }
 
     const existing: any = await c.env.DB.prepare(
-      'SELECT id, uploaded_by, file_key FROM materi WHERE id = ?'
-    ).bind(id).first();
+      'SELECT id, uploaded_by, file_key FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(id, DEFAULT_TENANT_ID, tenantId).first();
 
     if (!existing) {
       return Errors.notFound(c, 'Materi');
@@ -334,13 +441,17 @@ materi.delete('/:id', async (c) => {
       return Errors.forbidden(c, 'Anda tidak memiliki akses untuk menghapus materi ini');
     }
 
-    // Delete from storage if key exists
+    // Delete from storage & managed file_ownership if key exists
     if (existing.file_key) {
       const storageEnv = await import('../lib/storage').then(m => m.resolveStorageConfig(c.env.DB, c.env));
       await deleteFile(storageEnv, existing.file_key);
+      if (isManagedObjectKey(existing.file_key)) {
+        await removeFileMetadata(c.env.DB, existing.file_key).catch(() => {});
+      }
     }
 
-    await c.env.DB.prepare('DELETE FROM materi WHERE id = ?').bind(id).run();
+    await c.env.DB.prepare('DELETE FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?')
+      .bind(id, DEFAULT_TENANT_ID, tenantId).run();
 
     return successResponse(c, null, 'Materi berhasil dihapus');
   } catch (e: any) {
@@ -353,8 +464,12 @@ materi.delete('/:id', async (c) => {
 // Rating & Review Endpoints
 // ============================================
 
-// Get reviews for a materi
+// Get reviews for a materi (authenticated, tenant-scoped)
 materi.get('/:id/reviews', async (c) => {
+  const user = await requireMateriUser(c);
+  if (!user) return Errors.unauthorized(c);
+  const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+
   try {
     const id = c.req.param('id');
 
@@ -363,6 +478,12 @@ materi.get('/:id/reviews', async (c) => {
     }
 
     const materiId = Number(id);
+    const parentMateri = await c.env.DB.prepare(
+      'SELECT id FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(materiId, DEFAULT_TENANT_ID, tenantId).first();
+    if (!parentMateri) {
+      return Errors.notFound(c, 'Materi');
+    }
 
     const results = await c.env.DB.prepare(`
       SELECT r.id, r.materi_id, r.user_id, r.rating, r.comment, r.comment as komentar, r.created_at, u.nama as user_name
@@ -426,10 +547,13 @@ materi.post('/:id/reviews', async (c) => {
       return Errors.validation(c, 'Rating harus antara 1-5');
     }
 
-    // Check if materi exists
+    // Check if materi exists in user's tenant
+    const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
     const materiId = Number(id);
-    const materi = await c.env.DB.prepare('SELECT id FROM materi WHERE id = ?').bind(materiId).first();
-    if (!materi) {
+    const materiRow = await c.env.DB.prepare(
+      'SELECT id FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(materiId, DEFAULT_TENANT_ID, tenantId).first();
+    if (!materiRow) {
       return Errors.notFound(c, 'Materi');
     }
 
@@ -484,8 +608,15 @@ materi.delete('/:id/reviews', async (c) => {
       return Errors.validation(c, 'ID materi tidak valid');
     }
 
-    // Delete user's own review
+    // Delete user's own review within tenant
+    const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
     const materiId = Number(id);
+    const parentMateri = await c.env.DB.prepare(
+      'SELECT id FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(materiId, DEFAULT_TENANT_ID, tenantId).first();
+    if (!parentMateri) {
+      return Errors.notFound(c, 'Materi');
+    }
     await c.env.DB.prepare(
       'DELETE FROM materi_reviews WHERE materi_id = ? AND user_id = ?'
     ).bind(materiId, user.id).run();
@@ -509,6 +640,13 @@ materi.get('/:id/my-review', async (c) => {
   try {
     const id = c.req.param('id');
     const materiId = Number(id);
+    const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+    const parentMateri = await c.env.DB.prepare(
+      'SELECT id FROM materi WHERE id = ? AND COALESCE(tenant_id, ?) = ?'
+    ).bind(materiId, DEFAULT_TENANT_ID, tenantId).first();
+    if (!parentMateri) {
+      return Errors.notFound(c, 'Materi');
+    }
 
     const review = await c.env.DB.prepare(
       'SELECT id, materi_id, user_id, rating, comment, comment as komentar, created_at FROM materi_reviews WHERE materi_id = ? AND user_id = ?'

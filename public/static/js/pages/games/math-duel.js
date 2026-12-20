@@ -42,6 +42,33 @@ const DIFF_CONFIG = {
   hebat: { name: 'Hebat', badge: 'bg-rose-500/20 text-rose-300' }
 };
 
+let mathAbortController = null;
+const _pendingMathTimeouts = new Set();
+
+function scheduleMathTimeout(fn, delayMs) {
+  const id = setTimeout(() => {
+    _pendingMathTimeouts.delete(id);
+    fn();
+  }, delayMs);
+  _pendingMathTimeouts.add(id);
+  return id;
+}
+
+export function cleanupMathDuel() {
+  for (const id of _pendingMathTimeouts) {
+    clearTimeout(id);
+  }
+  _pendingMathTimeouts.clear();
+  if (mathAbortController) {
+    mathAbortController.abort();
+    mathAbortController = null;
+  }
+  gameState.active = false;
+  gameState.isPaused = false;
+}
+
+export const cleanup = cleanupMathDuel;
+
 function generateQuestion(op, diff) {
   let activeOp = op;
   let expr = null;
@@ -122,7 +149,7 @@ function generateQuestion(op, diff) {
     a = b * correct; // bilangan yang dibagi
   }
 
-  // Generate 3 distractors cerdas berbasis kesalahan umum siswa
+  // Generate 3 distractors cerdas berbasis kesalahan umum murid
   const options = new Set([correct]);
   
   // Kandidat distractor berdasarkan jenis operasi (kesalahan kognitif umum)
@@ -232,7 +259,7 @@ function handleAnswer(team, selectedValue, btnElement) {
       return;
     }
 
-    setTimeout(() => {
+    scheduleMathTimeout(() => {
       nextQuestion(team);
     }, 180);
   } else {
@@ -240,7 +267,7 @@ function handleAnswer(team, selectedValue, btnElement) {
     gameState[team].streak = 0;
 
     btnElement.classList.add('!bg-rose-500', '!text-white', '!border-rose-400', 'animate-shake');
-    setTimeout(() => {
+    scheduleMathTimeout(() => {
       btnElement.classList.remove('!bg-rose-500', '!text-white', '!border-rose-400', 'animate-shake');
     }, 400);
   }
@@ -249,11 +276,15 @@ function handleAnswer(team, selectedValue, btnElement) {
 function updateScoreHeader() {
   const redScoreEl = document.getElementById('math-red-score');
   const blueScoreEl = document.getElementById('math-blue-score');
+  const redTargetEl = document.getElementById('math-red-target');
+  const blueTargetEl = document.getElementById('math-blue-target');
   const redCarEl = document.getElementById('math-red-car');
   const blueCarEl = document.getElementById('math-blue-car');
 
   if (redScoreEl) redScoreEl.textContent = gameState.red.score;
   if (blueScoreEl) blueScoreEl.textContent = gameState.blue.score;
+  if (redTargetEl) redTargetEl.textContent = `/ ${gameState.targetScore}`;
+  if (blueTargetEl) blueTargetEl.textContent = `/ ${gameState.targetScore}`;
 
   const redPct = Math.min(100, (gameState.red.score / gameState.targetScore) * 100);
   const bluePct = Math.min(100, (gameState.blue.score / gameState.targetScore) * 100);
@@ -294,7 +325,8 @@ function renderTeamBoard(team) {
             type="button"
             data-team="${team}"
             data-val="${opt}"
-            class="math-btn-${team} w-full h-full rounded-2xl sm:rounded-3xl font-black text-4xl sm:text-5xl lg:text-6xl xl:text-7xl transition-all active:scale-95 border-3 sm:border-4 select-none cursor-pointer flex items-center justify-center shadow-xl active:shadow-inner ${
+            data-pointerdown-only="true"
+            class="math-opt-btn math-btn-${team} w-full h-full rounded-2xl sm:rounded-3xl font-black text-4xl sm:text-5xl lg:text-6xl xl:text-7xl transition-all active:scale-95 border-2 sm:border-4 select-none cursor-pointer flex items-center justify-center shadow-xl active:shadow-inner ${
               isRed 
                 ? 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/60 text-rose-100 hover:border-rose-400' 
                 : 'bg-blue-950/80 hover:bg-blue-900 border-blue-500/60 text-blue-100 hover:border-blue-400'
@@ -309,13 +341,15 @@ function renderTeamBoard(team) {
     </div>
   `;
 
+  const signal = mathAbortController?.signal;
+  const listenerOpts = signal ? { signal } : undefined;
   const buttons = container.querySelectorAll(`.math-btn-${team}`);
   buttons.forEach(btn => {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const val = parseInt(btn.getAttribute('data-val'), 10);
       handleAnswer(team, val, btn);
-    });
+    }, listenerOpts);
   });
 }
 
@@ -367,11 +401,19 @@ function endGame(winnerTeam) {
     if (btnCopy) {
       btnCopy.onclick = () => {
         const text = `🏆 Rekap Si Jago Berhitung IFP (${window.state?.settings?.nama_kkg || 'Portal KKG'})\nJuara: ${isRed ? 'Tim Merah' : 'Tim Biru'}\nOperasi: ${opLabel}\nTingkat: ${diffLabel}\nTarget Skor: ${gameState.targetScore} Poin`;
-        navigator.clipboard.writeText(text);
-        btnCopy.innerHTML = '<i class="fas fa-check text-emerald-400 mr-1.5"></i> Tersalin!';
-        setTimeout(() => {
-          btnCopy.innerHTML = '<i class="fas fa-clipboard-check mr-1.5"></i> Salin Rekap';
-        }, 2000);
+        const showCopied = () => {
+          btnCopy.innerHTML = '<i class="fas fa-check text-emerald-400 mr-1.5"></i> Tersalin!';
+          scheduleMathTimeout(() => {
+            btnCopy.innerHTML = '<i class="fas fa-clipboard-check mr-1.5"></i> Salin Rekap';
+          }, 2000);
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(showCopied).catch(() => {
+            window.showToast?.('Gagal menyalin rekap ke clipboard.', 'error');
+          });
+        } else {
+          window.showToast?.('Clipboard tidak tersedia di browser ini.', 'warning');
+        }
       };
     }
   }
@@ -395,7 +437,7 @@ export function startGame() {
 
 export function renderMathDuel() {
   return `
-    <div class="flex flex-col w-full h-full bg-slate-950 text-white relative select-none overflow-hidden">
+    <div class="flex flex-col w-full h-full bg-slate-950 text-white relative select-none overflow-y-auto md:overflow-hidden">
       
       <!-- TOP BAR: SCORE & SETTINGS (Compact & Ergonomic) -->
       <div class="bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 z-20 shrink-0">
@@ -407,7 +449,7 @@ export function renderMathDuel() {
           </div>
           <div>
             <div class="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Tim Merah</div>
-            <div class="text-xl sm:text-2xl font-black font-display text-white leading-none"><span id="math-red-score">0</span> <span class="text-[11px] text-slate-500">/ ${gameState.targetScore}</span></div>
+            <div class="text-xl sm:text-2xl font-black font-display text-white leading-none"><span id="math-red-score">0</span> <span id="math-red-target" class="text-[11px] text-slate-500">/ ${gameState.targetScore}</span></div>
           </div>
         </div>
 
@@ -449,12 +491,12 @@ export function renderMathDuel() {
 
           <!-- Dual Race Track Bars -->
           <div class="space-y-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800/80 shadow-inner">
-            <div class="h-4 sm:h-4.5 bg-rose-950/40 rounded-full relative overflow-hidden border border-rose-900/40">
+            <div class="h-4 sm:h-[18px] bg-rose-950/40 rounded-full relative overflow-hidden border border-rose-900/40">
               <div id="math-red-car" class="absolute top-0 bottom-0 left-0 transition-all duration-300 flex items-center justify-end px-1" style="width: 32px;">
                 <span class="text-xs transform -scale-x-100">🏎️</span>
               </div>
             </div>
-            <div class="h-4 sm:h-4.5 bg-blue-950/40 rounded-full relative overflow-hidden border border-blue-900/40">
+            <div class="h-4 sm:h-[18px] bg-blue-950/40 rounded-full relative overflow-hidden border border-blue-900/40">
               <div id="math-blue-car" class="absolute top-0 bottom-0 left-0 transition-all duration-300 flex items-center justify-end px-1" style="width: 32px;">
                 <span class="text-xs transform -scale-x-100">🚙</span>
               </div>
@@ -466,7 +508,7 @@ export function renderMathDuel() {
         <div class="flex items-center gap-2.5">
           <div class="text-right">
             <div class="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Tim Biru</div>
-            <div class="text-xl sm:text-2xl font-black font-display text-white leading-none"><span id="math-blue-score">0</span> <span class="text-[11px] text-slate-500">/ ${gameState.targetScore}</span></div>
+            <div class="text-xl sm:text-2xl font-black font-display text-white leading-none"><span id="math-blue-score">0</span> <span id="math-blue-target" class="text-[11px] text-slate-500">/ ${gameState.targetScore}</span></div>
           </div>
           <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-500/20 border border-blue-500/50 flex items-center justify-center text-blue-400 font-bold text-base">
             🔵
@@ -476,7 +518,7 @@ export function renderMathDuel() {
       </div>
 
       <!-- MAIN SPLIT SCREEN BODY (Fit-to-Screen) -->
-      <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800/80 relative overflow-hidden">
+      <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800/80 relative overflow-y-auto md:overflow-hidden">
         <div id="math-red-zone" class="bg-gradient-to-b from-rose-950/20 to-rose-950/50 flex flex-col relative p-1.5 sm:p-3 h-full min-h-0 overflow-hidden"></div>
         <div id="math-blue-zone" class="bg-gradient-to-b from-blue-950/20 to-blue-950/50 flex flex-col relative p-1.5 sm:p-3 h-full min-h-0 overflow-hidden"></div>
 
@@ -492,7 +534,7 @@ export function renderMathDuel() {
         </div>
         <h3 class="text-2xl font-black font-display text-white mb-2">Mode Diskusi Guru Aktif</h3>
         <p class="text-sm text-slate-300 max-w-md mb-6">
-          Sesi berhitung dijeda sementara. Guru dapat menjelaskan cara konsep berhitung cepat kepada siswa.
+          Sesi berhitung dijeda sementara. Guru dapat menjelaskan cara konsep berhitung cepat kepada murid.
         </p>
         <button id="btn-math-resume" class="btn btn-primary px-6 py-3 rounded-2xl font-bold text-sm shadow-xl cursor-pointer">
           <i class="fas fa-play mr-2"></i> Lanjutkan Duel
@@ -510,6 +552,10 @@ export function renderMathDuel() {
 }
 
 export function initMathDuel() {
+  cleanupMathDuel();
+  mathAbortController = typeof AbortController === 'function' ? new AbortController() : null;
+  const listenerOpts = mathAbortController ? { signal: mathAbortController.signal } : undefined;
+
   const opSelect = document.getElementById('math-op-select');
   const diffSelect = document.getElementById('math-diff-select');
   const targetSelect = document.getElementById('math-target-select');
@@ -519,7 +565,7 @@ export function initMathDuel() {
     opSelect.addEventListener('change', (e) => {
       gameState.operation = e.target.value;
       startGame();
-    });
+    }, listenerOpts);
   }
 
   if (diffSelect) {
@@ -527,15 +573,18 @@ export function initMathDuel() {
     diffSelect.addEventListener('change', (e) => {
       gameState.difficulty = e.target.value;
       startGame();
-    });
+    }, listenerOpts);
   }
 
   if (targetSelect) {
     targetSelect.value = String(gameState.targetScore);
     targetSelect.addEventListener('change', (e) => {
-      gameState.targetScore = parseInt(e.target.value, 10);
+      const nextTarget = parseInt(e.target.value, 10);
+      if (Number.isFinite(nextTarget) && nextTarget > 0) {
+        gameState.targetScore = nextTarget;
+      }
       startGame();
-    });
+    }, listenerOpts);
   }
 
   const pauseBtn = document.getElementById('btn-math-pause');
@@ -547,7 +596,7 @@ export function initMathDuel() {
       gameState.isPaused = true;
       pauseOverlay.classList.remove('hidden');
       sfx.playClick();
-    });
+    }, listenerOpts);
   }
 
   if (resumeBtn && pauseOverlay) {
@@ -555,7 +604,7 @@ export function initMathDuel() {
       gameState.isPaused = false;
       pauseOverlay.classList.add('hidden');
       sfx.playClick();
-    });
+    }, listenerOpts);
   }
 
   startGame();

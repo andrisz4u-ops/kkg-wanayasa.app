@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { successResponse, Errors } from '../../lib/response';
 import { buildAuditStatement } from '../../lib/audit';
-import { cpData, cpElementsData, seedDefaultCPToDatabase, CP_DUPLICATE_ALIAS_KEYS } from '../../lib/cp-data';
+import { cpData, cpElementsData, seedDefaultCPToDatabase, CP_DUPLICATE_ALIAS_KEYS, PURWAKARTA_ONLY_CP_KEYS } from '../../lib/cp-data';
+import { getOrganizationSettings } from '../../lib/organization';
+import { resolveRegionalProfile } from '../../lib/region-profile';
 import { logger } from '../../lib/logger';
 import { requireStrictAdmin, writeRateLimit, bulkRateLimit } from './shared';
 import type { AppBindings, AppVariables } from '../../types/env';
@@ -12,7 +14,9 @@ const cpReference = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>
 cpReference.get('/cp', async (c) => {
   try {
     const db = c.env.DB;
-    await seedDefaultCPToDatabase(db);
+    const org = await getOrganizationSettings(db).catch(() => ({} as Record<string, string>));
+    const regional = resolveRegionalProfile(org);
+    await seedDefaultCPToDatabase(db, { regionProfile: regional.profile });
 
     const mapelFilter = c.req.query('mata_pelajaran');
     const faseFilter = c.req.query('fase');
@@ -291,8 +295,13 @@ cpReference.post('/cp/reset', requireStrictAdmin, bulkRateLimit, async (c) => {
     `;
 
     if (reset_all) {
+      const org = await getOrganizationSettings(c.env.DB).catch(() => ({} as Record<string, string>));
+      const regional = resolveRegionalProfile(org);
       const phases = ['Fase A', 'Fase B', 'Fase C'];
-      const subjects = Object.keys(cpData).filter((s) => !CP_DUPLICATE_ALIAS_KEYS.has(s));
+      const subjects = Object.keys(cpData).filter((s) =>
+        !CP_DUPLICATE_ALIAS_KEYS.has(s) &&
+        (regional.profile === 'purwakarta' || !PURWAKARTA_ONLY_CP_KEYS.has(s))
+      );
       const statements: D1PreparedStatement[] = [];
 
       for (const subject of subjects) {

@@ -8,6 +8,12 @@ import { formatPengumumanWhatsApp, copyBroadcastToClipboard } from '../lib/wa-br
 let currentPengumumanList = [];
 let lastFocusedElementBeforeModal = null;
 
+function isPengumumanAdminUser() {
+  const role = String(state.user?.role || '').toLowerCase();
+  const roleExt = String(state.user?.role_extended || '').toLowerCase();
+  return role === 'admin' || role === 'super_admin' || roleExt === 'admin' || roleExt === 'super_admin';
+}
+
 function getModalFocusableElements(modal) {
   if (!modal) return [];
   const selector = [
@@ -104,7 +110,7 @@ export async function renderPengumuman() {
           </h1>
           <p class="text-slate-600 mt-3 text-lg">Informasi terkini, agenda, dan berita seputar ${escapeHtml(state.settings?.nama_kkg || 'KKG')}.</p>
         </div>
-        ${state.user?.role === 'admin' ? `
+        ${isPengumumanAdminUser() ? `
           <button onclick="showAddPengumuman()" class="px-8 py-4 bg-teal-500 text-white rounded-full font-bold text-sm shadow-xl shadow-teal-500/20 hover:-translate-y-1 hover:shadow-2xl hover:shadow-teal-500/30 transition-all duration-300 focus:outline-none">
             <i class="fas fa-plus mr-2"></i>Buat Pengumuman
           </button>` : ''}
@@ -136,7 +142,7 @@ export async function renderPengumuman() {
                   ${p.is_pinned ? `<span class="px-4 py-1.5 bg-rose-50 border border-rose-100 text-rose-600 text-[11px] rounded-full font-black uppercase tracking-wider shadow-sm"><i class="fas fa-thumbtack mr-1.5"></i>Penting</span>` : ''}
                   <span class="px-4 py-1.5 bg-teal-50 border border-teal-100 text-teal-600 text-[11px] rounded-full font-black uppercase tracking-wider shadow-sm">${escapeHtml(p.kategori || 'umum')}</span>
                </div>
-               ${state.user?.role === 'admin' ? `
+               ${isPengumumanAdminUser() ? `
                 <div class="flex gap-2">
                    <button onclick="editPengumuman(${p.id})" class="p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all" title="Edit"><i class="fas fa-edit"></i></button>
                    <button onclick="deletePengumuman(${p.id})" class="p-2.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-2xl transition-all" title="Hapus"><i class="fas fa-trash"></i></button>
@@ -144,7 +150,7 @@ export async function renderPengumuman() {
             </div>
             
             <h2 class="font-display font-black text-teal-950 text-2xl md:text-3xl mb-5 leading-tight group-hover:text-teal-600 transition-colors uppercase tracking-tight">${escapeHtml(p.judul)}</h2>
-            <div class="text-slate-600 leading-relaxed whitespace-pre-wrap mb-8 text-lg">${nl2br(escapeHtml(p.isi))}</div>
+            <div class="text-slate-600 leading-relaxed whitespace-pre-wrap mb-8 text-lg">${nl2br(p.isi)}</div>
             
             <div class="flex flex-wrap items-center justify-between gap-y-4 gap-x-8 pt-8 border-t border-teal-500/10 text-sm text-slate-500 font-medium">
               <div class="flex flex-wrap items-center gap-y-3 gap-x-8">
@@ -302,6 +308,20 @@ window.handlePengumumanSubmit = async function (e, id) {
         method: 'POST',
         body: payload
       });
+      // Safety net: if announcement has >40 recipients and server couldn't finish draining in waitUntil
+      if (res?.data?.id && res?.data?.notifications_complete === false) {
+        let done = false;
+        let guard = 0;
+        while (!done && guard < 25) {
+          guard++;
+          try {
+            const retryRes = await api(`/pengumuman/${res.data.id}/notifications/retry`, { method: 'POST' });
+            done = Boolean(retryRes?.data?.complete);
+          } catch {
+            break;
+          }
+        }
+      }
       showToast('Pengumuman berhasil dibuat!', 'success');
     }
 

@@ -380,7 +380,10 @@ export async function generateCapaianPembelajaranDocxBuffer(data: AnalisisCpDocx
     nipKepalaSekolah: metadata.nip_kepala_sekolah,
     guru: metadata.guru,
     nipGuru: metadata.nip_guru,
-    titimangsa: getKaldikTitimangsa(metadata.tahun_pembelajaran, 1),
+    titimangsa: getKaldikTitimangsa(metadata.tahun_pembelajaran, 1, {
+      kabupaten: metadata.kabupaten,
+      regionProfile: metadata.region_profile,
+    }),
     jabatanGuru: 'Guru Kelas / Mata Pelajaran'
   });
 
@@ -389,6 +392,10 @@ export async function generateCapaianPembelajaranDocxBuffer(data: AnalisisCpDocx
       {
         properties: {
           page: {
+            size: {
+              width: 11906,
+              height: 16838,
+            },
             margin: {
               top: 720,
               right: 720,

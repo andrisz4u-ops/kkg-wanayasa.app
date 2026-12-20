@@ -32,7 +32,13 @@ describe('Forum Routes Integration (/api/forum)', () => {
     db.close();
   });
 
-  it('requires authentication on thread creation, reply, delete, and admin role on pin', async () => {
+  it('requires authentication on thread reads, creation, reply, delete, and admin role on pin', async () => {
+    const listAnon = await app.request('/api/forum/threads', {}, envObj());
+    expect(listAnon.status).toBe(401);
+
+    const detailAnon = await app.request('/api/forum/threads/1', {}, envObj());
+    expect(detailAnon.status).toBe(401);
+
     const createRes = await app.request('/api/forum/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -93,7 +99,9 @@ describe('Forum Routes Integration (/api/forum)', () => {
     const notifCount = db.sqlite.prepare('SELECT COUNT(*) as c FROM notifications WHERE user_id = 202').get() as any;
     expect(notifCount.c).toBe(1);
 
-    const detailRes = await app.request(`/api/forum/threads/${threadId}`, {}, envObj());
+    const detailRes = await app.request(`/api/forum/threads/${threadId}`, {
+      headers: { Cookie: 'session=sess_author' },
+    }, envObj());
     expect(detailRes.status).toBe(200);
     const detail: any = await detailRes.json();
     expect(detail.data.thread.reply_count).toBe(2);
@@ -127,7 +135,9 @@ describe('Forum Routes Integration (/api/forum)', () => {
     expect(saPin.status).toBe(200);
     expect(((await saPin.json()) as any).data.is_pinned).toBe(true);
 
-    const listed: any = await (await app.request('/api/forum/threads?kategori=kurikulum', {}, envObj())).json();
+    const listed: any = await (await app.request('/api/forum/threads?kategori=kurikulum', {
+      headers: { Cookie: 'session=sess_author' },
+    }, envObj())).json();
     expect(listed.data[0].id).toBe(t1.data.id);
 
     // Non-owner cannot delete

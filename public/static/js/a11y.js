@@ -73,7 +73,13 @@ let liveRegion = null;
  * Initialize live region for announcements
  */
 export function initLiveRegion() {
-    if (liveRegion) return;
+    const existing = document.getElementById('a11y-live-region');
+    if (existing) {
+        liveRegion = existing;
+        return;
+    }
+
+    if (liveRegion && liveRegion.isConnected) return;
 
     liveRegion = document.createElement('div');
     liveRegion.setAttribute('role', 'status');
@@ -88,7 +94,7 @@ export function initLiveRegion() {
  * Announce message to screen readers
  */
 export function announce(message, priority = 'polite') {
-    if (!liveRegion) initLiveRegion();
+    if (!liveRegion || !liveRegion.isConnected) initLiveRegion();
 
     liveRegion.setAttribute('aria-live', priority);
 

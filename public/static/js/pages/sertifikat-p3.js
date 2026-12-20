@@ -26,15 +26,19 @@ export function canAccessCertManage() {
 }
 
 function canIssueManualUi() {
-  return ['super_admin', 'admin', 'operator', 'ketua_kkg'].includes(getEffectiveRole());
+  return ['super_admin', 'admin', 'pengawas'].includes(getEffectiveRole());
 }
 
 function canRevokeCertUi() {
   return ['super_admin', 'admin', 'pengawas'].includes(getEffectiveRole());
 }
 
+function canCreateSeriesUi() {
+  return ['super_admin', 'admin', 'ketua_kkg', 'operator'].includes(getEffectiveRole());
+}
+
 function canIssueSeriesUi() {
-  return ['super_admin', 'admin', 'ketua_kkg', 'pengawas'].includes(getEffectiveRole());
+  return ['super_admin', 'admin', 'pengawas'].includes(getEffectiveRole());
 }
 
 function formatDateShort(dateStr) {
@@ -430,10 +434,7 @@ window.exportCertRecapCsv = function () {
     item.nomor_sertifikat,
     item.status,
     item.revoked_reason || '',
-  ].map((cell) => {
-    const s = sanitizeCsvCell(String(cell ?? ''));
-    return `"${s.replace(/"/g, '""')}"`;
-  }).join(','));
+  ].map((cell) => sanitizeCsvCell(String(cell ?? ''))).join(','));
 
   const csv = `\uFEFF${[headers.join(','), ...rows].join('\n')}`;
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -543,11 +544,19 @@ async function renderManualBulkSubTab(container) {
           </div>
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Tempat / Lokasi</label>
-            <input type="text" name="tempat" placeholder="Contoh: SDN 1 Wanayasa" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
+            <input type="text" name="tempat" placeholder="Contoh: SDN 1 Binaan / Aula KKG" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
           </div>
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Daftar Penerima (1 baris = 1 orang: <code>Nama | NIP | Unit Kerja | Peran</code>) *</label>
-            <textarea name="recipients_bulk" required rows="5" placeholder="Dr. Ahmad Fauzi, M.Pd | 197501012000011001 | Disdik Purwakarta | NARASUMBER&#10;Siti Aminah, S.Pd | 198602022011012003 | SDN 2 Nangerang | MODERATOR" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white"></textarea>
+            <textarea name="recipients_bulk" required rows="5" placeholder="Dr. Ahmad Fauzi, M.Pd | 197501012000011001 | Dinas Pendidikan | NARASUMBER&#10;Siti Aminah, S.Pd | 198602022011012003 | SDN 1 Binaan | MODERATOR" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white"></textarea>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">PIN Pengesahan Pengawas 6-Digit (Wajib bagi Admin; Pengawas isi jika PIN aktif)</label>
+            <input type="password" name="pin" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="•••••• (wajib 6 digit PIN Pengawas aktif)" autocomplete="one-time-code" class="w-full px-3 py-2 text-xs font-mono tracking-widest rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">PIN Pengesahan Ketua KKG 6-Digit (Wajib jika PIN Ketua aktif)</label>
+            <input type="password" name="ketua_pin" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="•••••• (isi jika PIN Ketua KKG aktif)" autocomplete="one-time-code" class="w-full px-3 py-2 text-xs font-mono tracking-widest rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
           </div>
         </div>
 
@@ -618,12 +627,16 @@ window.submitManualBulkCert = async function (e) {
   if (btn) btn.disabled = true;
   try {
     const endpoint = recipients.length === 1 ? '/sertifikat/manual' : '/sertifikat/bulk';
+    const pinVal = String(form.pin?.value || '').trim();
+    const ketuaPinVal = String(form.ketua_pin?.value || '').trim();
     const payload = {
       judul_kegiatan: form.judul_kegiatan.value.trim(),
       tanggal_mulai: form.tanggal_mulai.value,
       alokasi_jp: Number(form.alokasi_jp.value) || 4,
       cert_theme: form.cert_theme.value,
       tempat: form.tempat.value.trim(),
+      ...(pinVal ? { pin: pinVal } : {}),
+      ...(ketuaPinVal ? { ketua_pin: ketuaPinVal } : {}),
       ...(recipients.length === 1 ? recipients[0] : { recipients }),
     };
     const res = await api(endpoint, { method: 'POST', body: payload });
@@ -645,7 +658,7 @@ async function renderSeriesSubTab(container) {
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- Form Buat Program Seri (32 JP / Semester) -->
-      ${canIssueManualUi() ? `
+      ${canCreateSeriesUi() ? `
         <form onsubmit="window.submitCreateProgramSeri(event)" class="space-y-3.5 bg-slate-50 dark:bg-slate-900/40 p-5 rounded-2xl border border-slate-200 dark:border-slate-700">
           <div>
             <h4 class="font-bold text-slate-800 dark:text-white text-sm">Buat Program Seri Multi-Pertemuan (32 JP)</h4>
@@ -786,10 +799,81 @@ window.issueProgramSeri = async function (programId) {
   const ok = await confirm('Terbitkan sertifikat program seri untuk seluruh peserta yang memenuhi syarat minimal kehadiran?', 'Konfirmasi Penerbitan Program Seri');
   if (!ok) return;
   try {
-    const res = await api(`/sertifikat/programs/${Number(programId)}/issue`, { method: 'POST' });
+    const res = await api(`/sertifikat/programs/${Number(programId)}/issue`, { method: 'POST', body: {} });
     showToast(res.message || 'Sertifikat program seri berhasil diterbitkan!', 'success');
     await loadManageSubTabContent();
   } catch (err) {
+    if (err?.status === 403 && /PIN/i.test(String(err?.message || ''))) {
+      const errMsg = String(err?.message || '');
+      if (/belum disetel/i.test(errMsg)) {
+        showToast(errMsg, 'error');
+        return;
+      }
+      const needsKetuaOnly = /ketua/i.test(errMsg);
+      const retryBody = {};
+      if (needsKetuaOnly) {
+        const ketuaRes = await promptDialog({
+          title: 'Verifikasi PIN Ketua KKG',
+          message: 'Masukkan PIN Pengesahan 6-digit Ketua KKG untuk menerbitkan sertifikat program seri:',
+          fields: [
+            { name: 'ketua_pin', label: 'PIN 6 Digit Ketua KKG', type: 'password', placeholder: '6 digit angka', required: true },
+          ],
+          confirmText: 'Verifikasi & Terbitkan',
+        });
+        const ketuaPin = String(ketuaRes?.ketua_pin || '').trim();
+        if (!ketuaPin) return;
+        retryBody.ketua_pin = ketuaPin;
+      } else {
+        const res = await promptDialog({
+          title: 'Verifikasi PIN Pengawas',
+          message: 'Masukkan PIN Pengesahan 6-digit Pengawas Pembina untuk menerbitkan sertifikat program seri:',
+          fields: [
+            { name: 'pin', label: 'PIN 6 Digit Pengawas', type: 'password', placeholder: '6 digit angka', required: true },
+          ],
+          confirmText: 'Verifikasi & Terbitkan',
+        });
+        const pin = String(res?.pin || '').trim();
+        if (!pin) return;
+        retryBody.pin = pin;
+      }
+
+      try {
+        const retryRes = await api(`/sertifikat/programs/${Number(programId)}/issue`, {
+          method: 'POST',
+          body: retryBody,
+        });
+        showToast(retryRes.message || 'Sertifikat program seri berhasil diterbitkan!', 'success');
+        await loadManageSubTabContent();
+        return;
+      } catch (retryErr) {
+        if (!needsKetuaOnly && retryErr?.status === 403 && /ketua/i.test(String(retryErr?.message || ''))) {
+          const ketuaRes = await promptDialog({
+            title: 'Verifikasi PIN Ketua KKG',
+            message: 'Masukkan PIN Pengesahan 6-digit Ketua KKG untuk melengkapi pengesahan ganda:',
+            fields: [
+              { name: 'ketua_pin', label: 'PIN 6 Digit Ketua KKG', type: 'password', placeholder: '6 digit angka', required: true },
+            ],
+            confirmText: 'Verifikasi & Terbitkan',
+          });
+          const ketuaPin = String(ketuaRes?.ketua_pin || '').trim();
+          if (!ketuaPin) return;
+          try {
+            const finalRes = await api(`/sertifikat/programs/${Number(programId)}/issue`, {
+              method: 'POST',
+              body: { ...retryBody, ketua_pin: ketuaPin },
+            });
+            showToast(finalRes.message || 'Sertifikat program seri berhasil diterbitkan!', 'success');
+            await loadManageSubTabContent();
+            return;
+          } catch (finalErr) {
+            showToast(finalErr.message || 'PIN Ketua KKG tidak valid atau gagal menerbitkan sertifikat seri', 'error');
+            return;
+          }
+        }
+        showToast(retryErr.message || 'PIN tidak valid atau gagal menerbitkan sertifikat seri', 'error');
+        return;
+      }
+    }
     showToast(err.message || 'Gagal menerbitkan sertifikat seri', 'error');
   }
 };

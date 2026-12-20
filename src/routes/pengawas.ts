@@ -63,6 +63,53 @@ pengawas.get('/overview', async (c) => {
     const viewerRole = getEffectiveRole(user);
     const db = c.env.DB;
 
+    const rawLimit = parseInt(c.req.query('limit') || '50', 10);
+    const pageLimit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, rawLimit)) : 50;
+    const rawOffset = parseInt(c.req.query('offset') || '0', 10);
+    const pageOffset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+
+    // Dedicated full-table KPI aggregation (unbounded, NEVER truncated by LIMIT 50)
+    const queryKegiatanKpiTotals = async () => {
+      try {
+        return await db.prepare(`
+          SELECT
+            COUNT(*) as total_kegiatan,
+            COALESCE(SUM(CASE
+              WHEN ttd_ketua_at IS NOT NULL
+               AND ttd_pengawas_at IS NULL
+               AND COALESCE(approval_status, '') != 'ditolak'
+              THEN 1 ELSE 0
+            END), 0) as menunggu_ttd_pengawas,
+            COALESCE(SUM(CASE
+              WHEN ttd_ketua_at IS NULL
+               AND COALESCE(approval_status, '') != 'ditolak'
+              THEN 1 ELSE 0
+            END), 0) as menunggu_ttd_ketua,
+            COALESCE(SUM(CASE
+              WHEN ttd_ketua_at IS NOT NULL
+               AND ttd_pengawas_at IS NOT NULL
+              THEN 1 ELSE 0
+            END), 0) as disetujui_count,
+            COALESCE(SUM(CASE
+              WHEN COALESCE(approval_status, '') = 'ditolak'
+              THEN 1 ELSE 0
+            END), 0) as ditolak_count
+          FROM kegiatan
+        `).first();
+      } catch (err) {
+        if (!isMissingSchemaError(err)) throw err;
+        return await db.prepare(`
+          SELECT
+            COUNT(*) as total_kegiatan,
+            COALESCE(SUM(CASE WHEN ttd_ketua_at IS NOT NULL AND ttd_pengawas_at IS NULL THEN 1 ELSE 0 END), 0) as menunggu_ttd_pengawas,
+            COALESCE(SUM(CASE WHEN ttd_ketua_at IS NULL THEN 1 ELSE 0 END), 0) as menunggu_ttd_ketua,
+            COALESCE(SUM(CASE WHEN ttd_ketua_at IS NOT NULL AND ttd_pengawas_at IS NOT NULL THEN 1 ELSE 0 END), 0) as disetujui_count,
+            0 as ditolak_count
+          FROM kegiatan
+        `).first();
+      }
+    };
+
     const queryKegiatan = async () => {
       try {
         return await db.prepare(`
@@ -96,8 +143,8 @@ pengawas.get('/overview', async (c) => {
             ) as issued_count
           FROM kegiatan k
           ORDER BY k.tanggal DESC, k.id DESC
-          LIMIT 50
-        `).all();
+          LIMIT ? OFFSET ?
+        `).bind(pageLimit, pageOffset).all();
       } catch (err) {
         if (!isMissingSchemaError(err)) throw err;
         return await db.prepare(`
@@ -125,8 +172,8 @@ pengawas.get('/overview', async (c) => {
             ) as issued_count
           FROM kegiatan k
           ORDER BY k.tanggal DESC, k.id DESC
-          LIMIT 50
-        `).all();
+          LIMIT ? OFFSET ?
+        `).bind(pageLimit, pageOffset).all();
       }
     };
 
@@ -156,7 +203,7 @@ pengawas.get('/overview', async (c) => {
         db.prepare(`
           SELECT LOWER(TRIM(sekolah)) as k, COUNT(*) as cnt
           FROM users
-          WHERE (is_active = 1 OR is_active IS NULL) AND (is_approved = 1 OR is_approved IS NULL)
+          WHERE (is_active = 1 OR is_active IS NULL) AND is_approved = 1
             AND COALESCE(TRIM(sekolah), '') != ''
           GROUP BY LOWER(TRIM(sekolah))
         `).all().catch(() => ({ results: [] })),
@@ -202,10 +249,11 @@ pengawas.get('/overview', async (c) => {
       });
     };
 
-    const [kegiatanRes, certTotals, totalGuruRow, schoolsSummary, orgSettings, signerPengawasRow] = await Promise.all([
+    const [kegiatanKpi, kegiatanRes, certTotals, totalGuruRow, schoolsSummary, orgSettings, signerPengawasRow] = await Promise.all([
+      queryKegiatanKpiTotals(),
       queryKegiatan(),
       queryCertTotals(),
-      db.prepare(`SELECT COUNT(*) as cnt FROM users WHERE (is_active = 1 OR is_active IS NULL) AND (is_approved = 1 OR is_approved IS NULL)`).first() as Promise<any>,
+      db.prepare(`SELECT COUNT(*) as cnt FROM users WHERE (is_active = 1 OR is_active IS NULL) AND is_approved = 1`).first() as Promise<any>,
       querySchoolsDetail(),
       getOrganizationSettings(db),
       db.prepare(`SELECT pin_hash, signature_r2_key, nama_gelar, nip FROM signer_profiles WHERE role_type = 'pengawas'`).first().catch(() => null) as Promise<any>,
@@ -243,30 +291,42 @@ pengawas.get('/overview', async (c) => {
       };
     });
 
-    const waitingPengawasCount = activities.filter((a) => a.needs_pengawas_sign).length;
-    const waitingKetuaCount = activities.filter((a) => !a.ttd_ketua_at && a.approval_status !== 'ditolak').length;
-    const approvedCount = activities.filter((a) => Boolean(a.ttd_ketua_at && a.ttd_pengawas_at)).length;
+    const totalKegiatan = Number((kegiatanKpi as any)?.total_kegiatan || 0);
+    const waitingPengawasCount = Number((kegiatanKpi as any)?.menunggu_ttd_pengawas || 0);
+    const waitingKetuaCount = Number((kegiatanKpi as any)?.menunggu_ttd_ketua || 0);
+    const approvedCount = Number((kegiatanKpi as any)?.disetujui_count || 0);
+    const rejectedCount = Number((kegiatanKpi as any)?.ditolak_count || 0);
+    const hasPengawasSignature = Boolean(signerPengawasRow?.signature_r2_key && String(signerPengawasRow.signature_r2_key).trim());
 
     return successResponse(c, {
       viewer_role: viewerRole,
       can_sign_pengawas: viewerRole === 'pengawas',
       pengawas_signer_ready: {
         has_pin: Boolean(signerPengawasRow?.pin_hash && String(signerPengawasRow.pin_hash).trim()),
-        has_signature: Boolean(signerPengawasRow?.signature_r2_key && String(signerPengawasRow.signature_r2_key).trim()),
+        has_signature: hasPengawasSignature,
+        signature_preview_url: hasPengawasSignature ? '/api/sertifikat/signers/pengawas/preview/signature' : null,
         nama_gelar: String(signerPengawasRow?.nama_gelar || orgSettings.pengawas_nama || '').trim(),
         nip: String(signerPengawasRow?.nip || orgSettings.pengawas_nip || '').trim(),
       },
       summary: {
         total_sekolah: schoolsSummary.length,
         total_guru: Number(totalGuruRow?.cnt || 0),
-        total_kegiatan: activities.length,
+        total_kegiatan: totalKegiatan,
         total_sertifikat_terbit: Number((certTotals as any)?.total_terbit || 0),
         total_jp_terbit: Number((certTotals as any)?.total_jp || 0),
         menunggu_ttd_pengawas: waitingPengawasCount,
         menunggu_ttd_ketua: waitingKetuaCount,
         disetujui_count: approvedCount,
+        ditolak_count: rejectedCount,
       },
       activities,
+      activities_pagination: {
+        limit: pageLimit,
+        offset: pageOffset,
+        returned: activities.length,
+        total: totalKegiatan,
+        has_more: pageOffset + activities.length < totalKegiatan,
+      },
       schools_summary: schoolsSummary,
       organisasi: {
         nama_kkg: orgSettings.nama_kkg || 'KKG',

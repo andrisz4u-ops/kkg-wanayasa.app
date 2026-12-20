@@ -5,21 +5,27 @@ import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
 import { formatAgendaWhatsApp, copyBroadcastToClipboard } from '../lib/wa-broadcast.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
 import { previewSertifikat, copyVerifyLink } from './sertifikat.js';
+import { ensureExternalLib } from '../lib/cdn-loader.js';
+
+let _qrCameraStream = null;
+let _qrScanRafId = null;
+let _qrHtml5Instance = null;
+let _qrScanLocked = false;
 
 function getEffectiveRole() {
-  return String(state.user?.role_label || state.user?.role || '').toLowerCase();
+  return String(state.user?.role_extended || state.user?.role_label || state.user?.role || '').toLowerCase();
 }
 
 function canManageKegiatan() {
-  return ['super_admin', 'admin', 'operator'].includes(getEffectiveRole());
-}
-
-function canSignKetua() {
   return ['super_admin', 'admin', 'operator', 'ketua_kkg'].includes(getEffectiveRole());
 }
 
+function canSignKetua() {
+  return ['super_admin', 'admin', 'ketua_kkg'].includes(getEffectiveRole());
+}
+
 function canSignPengawas() {
-  return ['super_admin', 'admin', 'pengawas'].includes(getEffectiveRole());
+  return getEffectiveRole() === 'pengawas';
 }
 
 const APPROVAL_STATUS_META = {
@@ -83,6 +89,7 @@ export async function renderAbsensi() {
 
   const isManager = canManageKegiatan();
   const isSigner = canSignKetua() || canSignPengawas();
+  const canOpenPengesahan = isManager || isSigner;
 
   return `
   <div class="fade-in max-w-5xl mx-auto py-8 px-4">
@@ -169,7 +176,7 @@ export async function renderAbsensi() {
               ${isManager ? `<button type="button" onclick="showQRCode(${Number(k.id)})" class="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition" title="Tampilkan QR Code Absensi"><i class="fas fa-qrcode mr-1"></i>QR</button>` : ''}
               ${state.user ? `<button type="button" onclick="checkinAbsensi(${Number(k.id)})" class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg text-sm font-medium transition flex items-center gap-1.5"><i class="fas fa-check"></i><span>Catat kehadiran</span></button>` : ''}
               ${state.user ? `<button type="button" data-kegiatan-action="refleksi" data-kegiatan-id="${Number(k.id)}" data-kegiatan-name="${escapeHtml(k.nama_kegiatan)}" onclick="window.handleKegiatanAction(this)" class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5 shadow-sm"><i class="fas fa-certificate"></i><span>Sertifikat</span></button>` : ''}
-              ${isSigner ? `<button type="button" data-kegiatan-action="sign" data-kegiatan-id="${Number(k.id)}" data-kegiatan-name="${escapeHtml(k.nama_kegiatan)}" onclick="window.handleKegiatanAction(this)" class="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition flex items-center gap-1.5"><i class="fas fa-stamp"></i><span>Pengesahan</span></button>` : ''}
+              ${canOpenPengesahan ? `<button type="button" data-kegiatan-action="sign" data-kegiatan-id="${Number(k.id)}" data-kegiatan-name="${escapeHtml(k.nama_kegiatan)}" onclick="window.handleKegiatanAction(this)" class="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition flex items-center gap-1.5"><i class="fas fa-stamp"></i><span>Pengesahan</span></button>` : ''}
               <button type="button" data-kegiatan-action="view" data-kegiatan-id="${Number(k.id)}" data-kegiatan-name="${escapeHtml(k.nama_kegiatan)}" onclick="window.handleKegiatanAction(this)" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg text-sm font-medium dark:text-gray-200 transition"><i class="fas fa-list mr-1"></i>Daftar Hadir</button>
               <button type="button" onclick="copyKegiatanWA(${Number(k.id)})" class="px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800 rounded-lg text-sm font-semibold transition flex items-center gap-1.5" title="Salin Undangan Kegiatan ke Grup WhatsApp"><i class="fab fa-whatsapp"></i><span>Salin WA</span></button>
             </div>
@@ -326,7 +333,7 @@ function renderKegiatanEditor(mode = 'add', k = null) {
         </div>
         <div>
           <label class="block text-xs font-semibold text-gray-500 mb-1">Tempat Pelaksanaan</label>
-          <input type="text" name="tempat" value="${escapeHtml(k?.tempat || '')}" placeholder="Tempat (e.g. SDN 2 Nangerang)" class="w-full px-4 py-3 border dark:border-gray-600 rounded-xl dark:bg-gray-700 dark:text-white">
+          <input type="text" name="tempat" value="${escapeHtml(k?.tempat || '')}" placeholder="Tempat (e.g. SDN 1 Binaan / Aula KKG)" class="w-full px-4 py-3 border dark:border-gray-600 rounded-xl dark:bg-gray-700 dark:text-white">
         </div>
         <div>
           <label class="block text-xs font-semibold text-gray-500 mb-1">Narasumber / Fasilitator Utama</label>
@@ -1162,20 +1169,35 @@ window.viewAbsensi = async function (kegiatanId, nama) {
     const res = await api(`/absensi/kegiatan/${kegiatanId}/absensi`);
     const container = document.getElementById('absensi-detail');
     container.classList.remove('hidden');
+    const rows = Array.isArray(res.data) ? res.data : [];
+    const countHadir = rows.filter(a => (a.status || 'hadir') === 'hadir').length;
+    const countIzin = rows.filter(a => a.status === 'izin').length;
+    const countSakit = rows.filter(a => a.status === 'sakit').length;
+    const renderStatusBadge = (st) => {
+      const s = String(st || 'hadir').toLowerCase();
+      if (s === 'izin') return '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Izin</span>';
+      if (s === 'sakit') return '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300">Sakit</span>';
+      return '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">Hadir</span>';
+    };
     container.innerHTML = `
       <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 border dark:border-gray-700">
         <h3 class="font-bold text-gray-800 dark:text-gray-100 mb-4 flex items-center gap-2">
           <i class="fas fa-list text-purple-500"></i>
           <span>Daftar Hadir: ${escapeHtml(nama)}</span>
         </h3>
-        ${res.data.length > 0 ? `
+        ${rows.length > 0 ? `
           <div class="overflow-x-auto">
             <table class="w-full text-sm">
-              <thead><tr class="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300"><th class="px-4 py-3 text-left">No</th><th class="px-4 py-3 text-left">Nama</th><th class="px-4 py-3 text-left">NIP</th><th class="px-4 py-3 text-left">Sekolah</th><th class="px-4 py-3 text-left">Waktu Check-in</th></tr></thead>
-              <tbody>${res.data.map((a, i) => `<tr class="border-t dark:border-gray-700 text-gray-700 dark:text-gray-200"><td class="px-4 py-3">${i + 1}</td><td class="px-4 py-3 font-medium">${escapeHtml(a.nama)}</td><td class="px-4 py-3">${escapeHtml(a.nip || '-')}</td><td class="px-4 py-3">${escapeHtml(a.sekolah || '-')}</td><td class="px-4 py-3">${formatDateTime(a.waktu_checkin)}</td></tr>`).join('')}</tbody>
+              <thead><tr class="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300"><th class="px-4 py-3 text-left">No</th><th class="px-4 py-3 text-left">Nama</th><th class="px-4 py-3 text-left">NIP</th><th class="px-4 py-3 text-left">Sekolah</th><th class="px-4 py-3 text-center">Status</th><th class="px-4 py-3 text-left">Waktu Check-in</th></tr></thead>
+              <tbody>${rows.map((a, i) => `<tr class="border-t dark:border-gray-700 text-gray-700 dark:text-gray-200"><td class="px-4 py-3">${i + 1}</td><td class="px-4 py-3 font-medium">${escapeHtml(a.nama)}</td><td class="px-4 py-3">${escapeHtml(a.nip || '-')}</td><td class="px-4 py-3">${escapeHtml(a.sekolah || '-')}</td><td class="px-4 py-3 text-center">${renderStatusBadge(a.status)}</td><td class="px-4 py-3">${formatDateTime(a.waktu_checkin)}</td></tr>`).join('')}</tbody>
             </table>
           </div>
-          <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Total hadir: <strong>${res.data.length}</strong> orang</p>
+          <div class="mt-4 flex flex-wrap gap-4 text-sm text-gray-600 dark:text-gray-300">
+            <span>Hadir: <strong class="text-emerald-600 dark:text-emerald-400">${countHadir}</strong></span>
+            <span>Izin: <strong class="text-amber-600 dark:text-amber-400">${countIzin}</strong></span>
+            <span>Sakit: <strong class="text-orange-600 dark:text-orange-400">${countSakit}</strong></span>
+            <span>Total tercatat: <strong>${rows.length}</strong> orang</span>
+          </div>
         ` : '<p class="text-gray-400 text-center py-6">Belum ada yang check-in.</p>'}
       </div>`;
     container.scrollIntoView({ behavior: 'smooth' });
@@ -1225,16 +1247,20 @@ window.showRekapAbsensi = async function () {
             </thead>
             <tbody>
               ${res.data?.map(r => {
-      const total = r.total_kegiatan || 0;
-      const pct = total > 0 ? Math.round((r.hadir / total) * 100) : 0;
+      const hadir = Number(r.total_hadir ?? r.hadir ?? 0);
+      const izin = Number(r.total_izin ?? r.izin ?? 0);
+      const sakit = Number(r.total_sakit ?? r.sakit ?? 0);
+      const alpha = Number(r.total_alpha ?? 0);
+      const total = Number(r.total_kegiatan ?? 0);
+      const pct = total > 0 ? Math.round((hadir / total) * 100) : 0;
       return `
                   <tr class="border-t dark:border-gray-700 text-gray-700 dark:text-gray-200">
                     <td class="px-4 py-3 font-medium">${escapeHtml(r.nama)}</td>
                     <td class="px-4 py-3 text-gray-500 dark:text-gray-400">${escapeHtml(r.sekolah || '-')}</td>
-                    <td class="px-3 py-3 text-center font-bold text-green-600">${r.hadir}</td>
-                    <td class="px-3 py-3 text-center text-yellow-600">${r.izin}</td>
-                    <td class="px-3 py-3 text-center text-orange-600">${r.sakit}</td>
-                    <td class="px-3 py-3 text-center text-red-600">${r.total_alpha}</td>
+                    <td class="px-3 py-3 text-center font-bold text-green-600">${hadir}</td>
+                    <td class="px-3 py-3 text-center text-yellow-600">${izin}</td>
+                    <td class="px-3 py-3 text-center text-orange-600">${sakit}</td>
+                    <td class="px-3 py-3 text-center text-red-600">${alpha}</td>
                     <td class="px-4 py-3 text-center">${total}</td>
                     <td class="px-4 py-3 text-center font-bold ${pct >= 75 ? 'text-green-600' : pct >= 50 ? 'text-yellow-600' : 'text-red-600'}">${pct}%</td>
                   </tr>
@@ -1315,22 +1341,165 @@ window.closeQRDisplay = function () {
   document.getElementById('qr-display-modal').classList.add('hidden');
 }
 
+async function stopQrCamera() {
+  if (_qrScanRafId) {
+    cancelAnimationFrame(_qrScanRafId);
+    _qrScanRafId = null;
+  }
+  if (_qrCameraStream) {
+    try { _qrCameraStream.getTracks().forEach(t => t.stop()); } catch {}
+    _qrCameraStream = null;
+  }
+  if (_qrHtml5Instance) {
+    try {
+      await _qrHtml5Instance.stop();
+      _qrHtml5Instance.clear();
+    } catch {}
+    _qrHtml5Instance = null;
+  }
+  _qrScanLocked = false;
+}
+
+async function handleDetectedQrCode(decodedText) {
+  if (_qrScanLocked) return;
+  const code = String(decodedText || '').trim();
+  if (!code) return;
+  _qrScanLocked = true;
+  await stopQrCamera();
+  const input = document.getElementById('manual-qr-input');
+  if (input) input.value = code;
+  const statusEl = document.getElementById('qr-camera-status');
+  if (statusEl) {
+    statusEl.textContent = 'QR berhasil dipindai! Memverifikasi...';
+    statusEl.className = 'text-xs font-semibold text-emerald-600 dark:text-emerald-400 mt-2';
+  }
+  await window.processManualQR();
+}
+
+async function startQrCameraScan() {
+  await stopQrCamera();
+  const mountEl = document.getElementById('qr-camera-mount');
+  const statusEl = document.getElementById('qr-camera-status');
+  const startBtn = document.getElementById('btn-start-qr-camera');
+  if (!mountEl) return;
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    if (statusEl) statusEl.textContent = 'Perangkat/browser tidak mendukung akses kamera. Gunakan input kode manual di bawah.';
+    return;
+  }
+
+  if (startBtn) startBtn.disabled = true;
+  if (statusEl) {
+    statusEl.textContent = 'Menyalakan kamera pemindai QR...';
+    statusEl.className = 'text-xs text-slate-500 dark:text-slate-300 mt-2';
+  }
+
+  // Jalur 1: Native BarcodeDetector API (Chrome/Edge/Android — instan & ringan)
+  if (typeof window.BarcodeDetector === 'function') {
+    try {
+      const supported = typeof window.BarcodeDetector.getSupportedFormats === 'function'
+        ? await window.BarcodeDetector.getSupportedFormats()
+        : ['qr_code'];
+      if (supported.includes('qr_code')) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        _qrCameraStream = stream;
+        mountEl.innerHTML = '<video id="qr-native-video" playsinline autoplay muted class="w-full h-56 object-cover rounded-xl bg-black"></video>';
+        const video = document.getElementById('qr-native-video');
+        video.srcObject = stream;
+        await video.play();
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        if (statusEl) statusEl.textContent = 'Arahkan kamera ke QR Code Presensi KKG...';
+        if (startBtn) startBtn.disabled = false;
+
+        const scanFrame = async () => {
+          if (!_qrCameraStream || !video.isConnected) return;
+          try {
+            if (video.readyState >= 2) {
+              const codes = await detector.detect(video);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                await handleDetectedQrCode(codes[0].rawValue);
+                return;
+              }
+            }
+          } catch {}
+          _qrScanRafId = requestAnimationFrame(scanFrame);
+        };
+        _qrScanRafId = requestAnimationFrame(scanFrame);
+        return;
+      }
+    } catch (nativeErr) {
+      await stopQrCamera();
+      if (nativeErr?.name === 'NotAllowedError' || nativeErr?.name === 'PermissionDeniedError') {
+        if (statusEl) {
+          statusEl.textContent = 'Izin kamera ditolak. Aktifkan izin kamera atau masukkan kode QR manual di bawah.';
+          statusEl.className = 'text-xs text-amber-600 dark:text-amber-400 mt-2';
+        }
+        if (startBtn) startBtn.disabled = false;
+        return;
+      }
+    }
+  }
+
+  // Jalur 2: Fallback lazy CDN html5-qrcode (Safari iOS / Firefox)
+  try {
+    await ensureExternalLib('html5qrcode');
+    if (typeof window.Html5Qrcode !== 'function') throw new Error('Pemindai kamera tidak tersedia');
+    mountEl.innerHTML = '<div id="qr-html5-region" class="w-full rounded-xl overflow-hidden bg-black"></div>';
+    const scanner = new window.Html5Qrcode('qr-html5-region');
+    _qrHtml5Instance = scanner;
+    await scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 210, height: 210 } },
+      (decodedText) => { handleDetectedQrCode(decodedText); },
+      () => {}
+    );
+    if (statusEl) statusEl.textContent = 'Arahkan kamera ke QR Code Presensi KKG...';
+  } catch (err) {
+    await stopQrCamera();
+    if (statusEl) {
+      statusEl.textContent = 'Kamera tidak dapat dibuka (' + (err?.message || 'periksa izin kamera') + '). Gunakan kode QR manual di bawah.';
+      statusEl.className = 'text-xs text-amber-600 dark:text-amber-400 mt-2';
+    }
+  } finally {
+    if (startBtn) startBtn.disabled = false;
+  }
+}
+
+window.startQrCameraScan = startQrCameraScan;
+
 window.showQRScanner = function () {
   const modal = document.getElementById('qr-scanner-modal');
   const reader = document.getElementById('qr-reader');
   modal.classList.remove('hidden');
 
   reader.innerHTML = `
-        <div class="p-4 bg-gray-50 dark:bg-gray-700 rounded-xl text-center">
-            <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
-                Pindai QR code dari kamera atau masukkan kode secara manual:
-            </p>
-            <input type="text" id="manual-qr-input" placeholder="kkg-absensi:..." class="w-full px-4 py-3 border rounded-xl mb-4 dark:bg-gray-700 dark:border-gray-600 dark:text-white text-sm font-mono">
-            <button onclick="processManualQR()" class="w-full py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-bold transition">
-                <i class="fas fa-check mr-2"></i>Check-in dengan Kode
-            </button>
+        <div class="space-y-4">
+            <div class="p-3 bg-slate-900/5 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700 text-center">
+                <div id="qr-camera-mount" class="min-h-[180px] flex flex-col items-center justify-center rounded-xl bg-slate-950/90 text-slate-300 overflow-hidden">
+                    <i class="fas fa-camera text-3xl mb-2 text-emerald-400"></i>
+                    <span class="text-xs px-4">Siap memindai QR Code Presensi dengan kamera</span>
+                </div>
+                <p id="qr-camera-status" class="text-xs text-slate-500 dark:text-slate-300 mt-2">Memulai kamera...</p>
+                <button type="button" id="btn-start-qr-camera" onclick="window.startQrCameraScan()" class="mt-2 px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-xs font-semibold text-slate-800 dark:text-slate-100 transition cursor-pointer">
+                    <i class="fas fa-video mr-1"></i>Mulai Ulang Kamera
+                </button>
+            </div>
+            <div class="p-4 bg-gray-50 dark:bg-gray-700 rounded-xl text-center">
+                <p class="text-xs text-gray-600 dark:text-gray-300 mb-2">
+                    Atau masukkan / tempel kode QR secara manual:
+                </p>
+                <input type="text" id="manual-qr-input" placeholder="kkg-absensi:..." class="w-full px-4 py-2.5 border rounded-xl mb-3 dark:bg-gray-800 dark:border-gray-600 dark:text-white text-xs font-mono">
+                <button type="button" onclick="processManualQR()" class="w-full py-2.5 bg-green-500 hover:bg-green-600 text-white rounded-xl font-bold text-sm transition cursor-pointer">
+                    <i class="fas fa-check mr-2"></i>Check-in dengan Kode
+                </button>
+            </div>
         </div>
     `;
+
+  startQrCameraScan();
 }
 
 window.processManualQR = async function () {
@@ -1472,6 +1641,7 @@ window.confirmQRCheckinFromBtn = function (btn) {
 };
 
 window.closeQRScanner = function () {
+  stopQrCamera();
   document.getElementById('qr-scanner-modal').classList.add('hidden');
   document.getElementById('qr-reader').innerHTML = '';
   document.getElementById('qr-result').classList.add('hidden');

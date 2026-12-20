@@ -1,34 +1,57 @@
 import { api, apiFetch } from '../api.js';
-import { showToast, showLoading, hideLoading, escapeHtml, getActiveTahunAjaran, populateAiModelSelect, getActiveAiProviders } from '../utils.js';
+import { showToast, showLoading, hideLoading, escapeHtml, sanitizeSafeUrl, getActiveTahunAjaran, populateAiModelSelect, getActiveAiProviders } from '../utils.js';
 import { state } from '../state.js';
 import { renderAdminLayout } from '../layouts/admin.js';
+import { renderLockedFeature } from '../components.js';
+
+function createEmptyLaporanData() {
+    return {
+        judul_laporan: '',
+        periode: '',
+        waktu: '',
+        tema: '',
+        tempat: '',
+        narasumber: '',
+        pendahuluan_latar_belakang: '',
+        pendahuluan_tujuan: '',
+        pendahuluan_manfaat: '',
+        pelaksanaan_waktu_tempat: '',
+        pelaksanaan_materi: '',
+        pelaksanaan_peserta: '',
+        hasil_uraian: '',
+        hasil_tindak_lanjut: '',
+        hasil_dampak: '',
+        penutup_simpulan: '',
+        penutup_saran: '',
+        lampiran_foto: [],
+        status: 'draft'
+    };
+}
 
 let laporanList = [];
 let activeLaporanId = null;
-let currentLaporanData = {
-    judul_laporan: '',
-    periode: '',
-    tema: '',
-    tempat: '',
-    narasumber: '',
-    pendahuluan_latar_belakang: '',
-    pendahuluan_tujuan: '',
-    pendahuluan_manfaat: '',
-    pelaksanaan_waktu_tempat: '',
-    pelaksanaan_materi: '',
-    pelaksanaan_peserta: '',
-    hasil_uraian: '',
-    hasil_tindak_lanjut: '',
-    hasil_dampak: '',
-    penutup_simpulan: '',
-    penutup_saran: '',
-    lampiran_foto: [],
-    status: 'draft'
-};
+let currentLaporanData = createEmptyLaporanData();
 let isInlineEditing = false;
 
 // Main Render Function
 export async function renderLaporan() {
+    if (!state.user) {
+        return renderLockedFeature(
+            'Laporan Kegiatan (LPJ) KKG',
+            `Silakan login menggunakan akun pendidik / pengurus ${state.settings?.nama_kkg || 'KKG'} untuk menyusun, menyimpan, dan mengunduh Laporan Kegiatan resmi.`,
+            [
+                'Penyusunan LPJ 4 Bab Standar Dinas dengan Bantuan AI',
+                'Lampiran Foto Dokumentasi Lengkap dengan Keterangan',
+                'Ekspor Microsoft Word (.docx) A4 Siap Cetak & Arsip Digital'
+            ]
+        );
+    }
+
+    // Reset stale module state when revisiting the page
+    activeLaporanId = null;
+    isInlineEditing = false;
+    currentLaporanData = createEmptyLaporanData();
+
     // 1. Fetch saved reports list
     try {
         const res = await api('/laporan');
@@ -41,9 +64,14 @@ export async function renderLaporan() {
     }
 
     const currentYear = getActiveTahunAjaran();
+    const calendarYear = new Date().getFullYear();
     const namaOrg = state.settings?.nama_kkg || state.settings?.nama_organisasi || 'Kelompok Kerja Guru (KKG)';
     const namaKetua = state.settings?.nama_ketua || 'Ketua KKG';
     const nipKetua = state.settings?.nip_ketua || '-';
+    const rawKab = String(state.settings?.kabupaten || '').trim();
+    const regionHeader = rawKab
+        ? (/^(kota|kabupaten|kab\.)\s+/i.test(rawKab) ? `PEMERINTAH ${rawKab.toUpperCase()}` : `PEMERINTAH KABUPATEN ${rawKab.toUpperCase()}`)
+        : 'PEMERINTAH DAERAH';
 
     const content = `
     <div class="animate-fade-in max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6">
@@ -133,7 +161,7 @@ export async function renderLaporan() {
                             </label>
                             <input type="text" id="input-judul_laporan" required
                                 placeholder="Contoh: Laporan Kegiatan Workshop Pembelajaran Mendalam Berbasis AI"
-                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
                         </div>
 
                         <div>
@@ -141,8 +169,8 @@ export async function renderLaporan() {
                                 Periode / Tanggal Pelaksanaan <span class="text-rose-500">*</span>
                             </label>
                             <input type="text" id="input-periode" required
-                                placeholder="Contoh: Sabtu, 14 Februari 2026"
-                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                                placeholder="Contoh: Sabtu, 14 Februari ${calendarYear}"
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
                         </div>
 
                         <div>
@@ -151,7 +179,7 @@ export async function renderLaporan() {
                             </label>
                             <input type="text" id="input-waktu"
                                 placeholder="Contoh: 08.30 - 12.00 WIB"
-                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
                         </div>
 
                         <div>
@@ -160,7 +188,7 @@ export async function renderLaporan() {
                             </label>
                             <input type="text" id="input-tempat"
                                 placeholder="Contoh: Gedung Pertemuan KKG"
-                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
                         </div>
 
                         <div>
@@ -169,7 +197,16 @@ export async function renderLaporan() {
                             </label>
                             <input type="text" id="input-narasumber"
                                 placeholder="Contoh: Dr. H. Ahmad Sudrajat, M.Pd (Pengawas Pembina)"
-                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+
+                        <div class="col-span-1 md:col-span-2">
+                            <label class="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                                Fokus / Tema Kegiatan
+                            </label>
+                            <input type="text" id="input-tema"
+                                placeholder="Contoh: Penguatan Implementasi Kurikulum Merdeka & Pembelajaran Mendalam SD"
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
                         </div>
                     </div>
                 </div>
@@ -198,7 +235,7 @@ export async function renderLaporan() {
                                 Model AI <span class="text-rose-500">*</span>
                             </label>
                             <div class="relative">
-                                <select id="input-ai_model" name="ai_model" class="w-full px-4 py-3.5 pr-10 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white font-semibold text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all shadow-sm cursor-pointer">
+                                <select id="input-ai_model" name="ai_model" class="w-full px-4 py-3.5 pr-10 rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/50 text-gray-900 dark:text-white font-semibold text-sm focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all shadow-sm cursor-pointer">
                                     <option value="">Memuat model AI...</option>
                                 </select>
                                 <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-500">
@@ -318,7 +355,7 @@ export async function renderLaporan() {
                     <div class="border-b-4 border-double border-gray-900 pb-3 flex items-center gap-6">
                         <img src="${escapeHtml(state.settings?.logo_url || '/static/img/logo-kkg.png')}" alt="Logo KKG" class="w-20 h-20 object-contain shrink-0" onerror="this.src='/static/img/logo-kkg.png'">
                         <div class="flex-1 text-center font-sans">
-                            <h4 class="text-xs uppercase tracking-widest font-semibold text-gray-600">PEMERINTAH KABUPATEN ${escapeHtml((state.settings?.kabupaten || '').toUpperCase())}</h4>
+                            <h4 class="text-xs uppercase tracking-widest font-semibold text-gray-600">${escapeHtml(regionHeader)}</h4>
                             <h3 class="text-sm font-bold uppercase text-gray-800">DINAS PENDIDIKAN</h3>
                             <h2 class="text-base sm:text-lg font-black uppercase text-gray-900 tracking-wide">
                                 ${escapeHtml((state.settings?.nama_kkg || state.settings?.nama_organisasi || 'KELOMPOK KERJA GURU (KKG)').toUpperCase())}
@@ -450,7 +487,7 @@ export async function renderLaporan() {
                     <!-- LEMBAR PENGESAHAN TANDA TANGAN -->
                     <div class="pt-8 font-sans text-xs sm:text-sm break-inside-avoid">
                         <div class="text-right mb-4">
-                            ${escapeHtml(state.settings?.kecamatan || 'Tempat')}, <span id="preview-tanggal-pengesahan">........................ 2026</span>
+                            ${escapeHtml(state.settings?.kecamatan || state.settings?.kabupaten || 'Tempat')}, <span id="preview-tanggal-pengesahan">........................ ${calendarYear}</span>
                         </div>
                         
                         <div class="grid grid-cols-2 text-center gap-8">
@@ -599,17 +636,19 @@ async function initLaporanAiProviders() {
 function syncFormToPreview() {
     const judul = document.getElementById('input-judul_laporan')?.value || currentLaporanData.judul_laporan || '[Judul Kegiatan KKG]';
     const periode = document.getElementById('input-periode')?.value || currentLaporanData.periode || '-';
+    const waktu = document.getElementById('input-waktu')?.value || currentLaporanData.waktu || '';
     const tema = document.getElementById('input-tema')?.value || currentLaporanData.tema || '-';
     const tempat = document.getElementById('input-tempat')?.value || currentLaporanData.tempat || '-';
     const narasumber = document.getElementById('input-narasumber')?.value || currentLaporanData.narasumber || '-';
+    const periodeDisplay = waktu && periode !== '-' ? `${periode} (${waktu})` : (waktu || periode);
 
     setElText('preview-judul-laporan', judul.toUpperCase());
-    setElText('preview-ringkasan-periode', periode);
+    setElText('preview-ringkasan-periode', periodeDisplay);
     setElText('preview-ringkasan-tema', tema);
     setElText('preview-ringkasan-tempat', tempat);
     setElText('preview-ringkasan-narasumber', narasumber);
     setElText('preview-nama-pelaksana', narasumber !== '-' ? narasumber : 'Panitia Pelaksana');
-    setElText('preview-tanggal-pengesahan', periode !== '-' ? periode : '........................ 2026');
+    setElText('preview-tanggal-pengesahan', periode !== '-' ? periode : `........................ ${new Date().getFullYear()}`);
 
     // Content fields
     const fields = [
@@ -644,7 +683,7 @@ function renderPreviewFotoGrid() {
 
     if (section) section.classList.remove('hidden');
     grid.innerHTML = fotos.map((f, idx) => {
-        const url = typeof f === 'string' ? f : f.url;
+        const url = sanitizeSafeUrl(typeof f === 'string' ? f : f.url) || '';
         const caption = (typeof f === 'object' && f.caption) ? f.caption : `Dokumentasi Kegiatan ${idx + 1}`;
         return `
         <div class="border border-gray-300 rounded p-2 bg-gray-50 text-center font-sans">
@@ -713,6 +752,7 @@ window.switchStudioTab = (tab) => {
         // Collect current input values into state before switching
         currentLaporanData.judul_laporan = document.getElementById('input-judul_laporan')?.value || '';
         currentLaporanData.periode = document.getElementById('input-periode')?.value || '';
+        currentLaporanData.waktu = document.getElementById('input-waktu')?.value || '';
         currentLaporanData.tema = document.getElementById('input-tema')?.value || '';
         currentLaporanData.tempat = document.getElementById('input-tempat')?.value || '';
         currentLaporanData.narasumber = document.getElementById('input-narasumber')?.value || '';
@@ -742,28 +782,21 @@ window.closeHistoryDrawer = () => {
     document.body.style.overflow = 'auto';
 };
 
+function resetInlineEditingState() {
+    isInlineEditing = false;
+    const label = document.getElementById('toggle-edit-label');
+    const btn = document.getElementById('btn-toggle-edit');
+    if (label) label.textContent = 'Mode Edit Teks';
+    if (btn) {
+        btn.classList.remove('bg-emerald-50', 'text-emerald-700');
+        btn.classList.add('bg-amber-50', 'text-amber-700');
+    }
+}
+
 window.resetLaporanForm = () => {
     activeLaporanId = null;
-    currentLaporanData = {
-        judul_laporan: '',
-        periode: '',
-        tema: '',
-        tempat: '',
-        narasumber: '',
-        pendahuluan_latar_belakang: '',
-        pendahuluan_tujuan: '',
-        pendahuluan_manfaat: '',
-        pelaksanaan_waktu_tempat: '',
-        pelaksanaan_materi: '',
-        pelaksanaan_peserta: '',
-        hasil_uraian: '',
-        hasil_tindak_lanjut: '',
-        hasil_dampak: '',
-        penutup_simpulan: '',
-        penutup_saran: '',
-        lampiran_foto: [],
-        status: 'draft'
-    };
+    resetInlineEditingState();
+    currentLaporanData = createEmptyLaporanData();
 
     const form = document.getElementById('laporan-main-form');
     if (form) form.reset();
@@ -784,10 +817,14 @@ window.handleFotoUploadBatch = async (input) => {
     const files = Array.from(input.files);
     showLoading('Mengunggah foto dokumentasi...');
 
+    let uploadedCount = 0;
+    let failedCount = 0;
+
     try {
         for (const file of files) {
             if (file.size > 5 * 1024 * 1024) {
                 showToast(`Foto ${file.name} melebihi 5MB, dilewati`, 'warning');
+                failedCount++;
                 continue;
             }
 
@@ -799,18 +836,26 @@ window.handleFotoUploadBatch = async (input) => {
                 body: formData
             });
 
-            const data = await res.json();
-            if (res.ok && data.success) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success && data.data?.url) {
                 currentLaporanData.lampiran_foto.push({
                     url: data.data.url,
                     caption: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
                 });
+                uploadedCount++;
+            } else {
+                failedCount++;
+                showToast(`Gagal mengunggah ${file.name}: ${data?.error?.message || `HTTP ${res.status}`}`, 'error');
             }
         }
 
         renderFotoGallery();
         renderPreviewFotoGrid();
-        showToast('Foto dokumentasi berhasil ditambahkan', 'success');
+        if (uploadedCount > 0 && failedCount === 0) {
+            showToast(`${uploadedCount} foto dokumentasi berhasil ditambahkan`, 'success');
+        } else if (uploadedCount > 0 && failedCount > 0) {
+            showToast(`${uploadedCount} foto berhasil diunggah, ${failedCount} gagal`, 'warning');
+        }
     } catch (e) {
         console.error('Foto Upload Error:', e);
         showToast('Gagal mengunggah beberapa foto: ' + e.message, 'error');
@@ -850,7 +895,8 @@ window.generateAIContent = async () => {
         return;
     }
 
-    const model = document.getElementById('input-ai_model')?.value || 'mistral-medium';
+    const model = document.getElementById('input-ai_model')?.value || 'vertex';
+    const waktu = document.getElementById('input-waktu')?.value?.trim() || '';
     const tema = document.getElementById('input-tema')?.value?.trim() || '';
     const tempat = document.getElementById('input-tempat')?.value?.trim() || '';
     const narasumber = document.getElementById('input-narasumber')?.value?.trim() || '';
@@ -870,6 +916,7 @@ window.generateAIContent = async () => {
             body: {
                 judul_laporan: judul,
                 periode: periode,
+                waktu: waktu,
                 tema: tema,
                 tempat: tempat,
                 narasumber: narasumber,
@@ -884,6 +931,7 @@ window.generateAIContent = async () => {
                 ...currentLaporanData,
                 judul_laporan: judul,
                 periode: periode,
+                waktu: waktu,
                 tema: tema,
                 tempat: tempat,
                 narasumber: narasumber,
@@ -900,6 +948,7 @@ window.generateAIContent = async () => {
                 penutup_saran: d.penutup_saran || ''
             };
 
+            resetInlineEditingState();
             syncFormToPreview();
             document.getElementById('preview-indicator')?.classList.remove('hidden');
             showToast(d._generation?.partial ? `Draf sebagian tersedia. Lengkapi ${d._generation.missingSections.length} bagian kosong sebelum digunakan.` : 'Draf laporan siap ditinjau. Periksa isi sebelum digunakan.', d._generation?.partial ? 'info' : 'success');
@@ -977,17 +1026,25 @@ window.saveLaporanAction = async (status = 'draft') => {
     }
 
     currentLaporanData.status = status;
-    currentLaporanData.periode = currentLaporanData.periode || document.getElementById('input-periode')?.value?.trim();
-    currentLaporanData.tema = currentLaporanData.tema || document.getElementById('input-tema')?.value?.trim();
-    currentLaporanData.tempat = currentLaporanData.tempat || document.getElementById('input-tempat')?.value?.trim();
-    currentLaporanData.narasumber = currentLaporanData.narasumber || document.getElementById('input-narasumber')?.value?.trim();
+    currentLaporanData.judul_laporan = judul;
+    currentLaporanData.periode = document.getElementById('input-periode')?.value?.trim() || currentLaporanData.periode || '';
+    currentLaporanData.waktu = document.getElementById('input-waktu')?.value?.trim() || currentLaporanData.waktu || '';
+    currentLaporanData.tema = document.getElementById('input-tema')?.value?.trim() || currentLaporanData.tema || '';
+    currentLaporanData.tempat = document.getElementById('input-tempat')?.value?.trim() || currentLaporanData.tempat || '';
+    currentLaporanData.narasumber = document.getElementById('input-narasumber')?.value?.trim() || currentLaporanData.narasumber || '';
 
-    // Prepare payload (convert photos to strings array if necessary)
-    const photoUrls = (currentLaporanData.lampiran_foto || []).map(f => typeof f === 'string' ? f : f.url);
+    // Preserve { url, caption } objects so documentation captions survive save/reload and DOCX export
+    const normalizedPhotos = (currentLaporanData.lampiran_foto || [])
+        .map((f, idx) => {
+            if (typeof f === 'string') return { url: f, caption: `Dokumentasi Kegiatan ${idx + 1}` };
+            if (f && typeof f === 'object' && f.url) return { url: f.url, caption: f.caption || '' };
+            return null;
+        })
+        .filter(Boolean);
 
     const payload = {
         ...currentLaporanData,
-        lampiran_foto: photoUrls,
+        lampiran_foto: normalizedPhotos,
         status: status
     };
 
@@ -1035,6 +1092,7 @@ window.loadLaporanToStudio = async (id) => {
             currentLaporanData = {
                 judul_laporan: d.judul_laporan || '',
                 periode: d.periode || '',
+                waktu: d.waktu || '',
                 tema: d.tema || '',
                 tempat: d.tempat || '',
                 narasumber: d.narasumber || '',
@@ -1061,11 +1119,13 @@ window.loadLaporanToStudio = async (id) => {
 
             setVal('input-judul_laporan', currentLaporanData.judul_laporan);
             setVal('input-periode', currentLaporanData.periode);
+            setVal('input-waktu', currentLaporanData.waktu);
             setVal('input-tema', currentLaporanData.tema);
             setVal('input-tempat', currentLaporanData.tempat);
             setVal('input-narasumber', currentLaporanData.narasumber);
 
             renderFotoGallery();
+            resetInlineEditingState();
             syncFormToPreview();
             closeHistoryDrawer();
             switchStudioTab('preview');
@@ -1093,8 +1153,32 @@ window.downloadCurrentDocx = async () => {
     }
 };
 
-window.downloadLaporanDocx = (id) => {
-    window.location.href = `/api/laporan/${id}/docx`;
+window.downloadLaporanDocx = async (id) => {
+    showLoading('Menyiapkan dokumen DOCX...');
+    try {
+        const res = await apiFetch(`/api/laporan/${encodeURIComponent(id)}/docx`, { method: 'GET' });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err?.error?.message || err?.message || `Gagal mengunduh DOCX (HTTP ${res.status})`);
+        }
+        const blob = await res.blob();
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="?([^";]+)"?/);
+        const filename = match?.[1] || `Laporan_KKG_${id}.docx`;
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        showToast('Dokumen Laporan (DOCX) berhasil diunduh!', 'success');
+    } catch (e) {
+        showToast('Gagal mengunduh DOCX: ' + (e.message || 'Terjadi kesalahan'), 'error');
+    } finally {
+        hideLoading();
+    }
 };
 
 window.deleteLaporanById = async (id) => {

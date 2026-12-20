@@ -210,10 +210,12 @@ export class CrosswordGenerator {
 
     attemptGenerate(wordsPayload: { word: string, originalIndex: number }[], initialDirection?: 'H' | 'V'): number {
         const cleanWords = [];
+        const seen = new Set<string>();
         for (const wp of wordsPayload) {
             if (typeof wp.word !== 'string') continue;
             const cleaned = wp.word.toUpperCase().replace(/[^A-Z]/g, '');
-            if (cleaned.length > 1) {
+            if (cleaned.length >= 3 && cleaned.length <= 20 && !seen.has(cleaned)) {
+                seen.add(cleaned);
                 cleanWords.push({ word: cleaned, originalIndex: wp.originalIndex });
             }
         }
@@ -322,7 +324,30 @@ export class CrosswordGenerator {
 }
 
 export function generateCrossword(wordList: string[], startNumber: number = 1): CrosswordResult {
-    const payload = wordList.map((w, idx) => ({ word: w, originalIndex: idx }));
+    const seen = new Set<string>();
+    const payload: { word: string; originalIndex: number }[] = [];
+    const rejected: string[] = [];
+
+    for (let idx = 0; idx < wordList.length; idx++) {
+        const raw = typeof wordList[idx] === 'string' ? wordList[idx] : '';
+        const cleaned = raw.toUpperCase().replace(/[^A-Z]/g, '');
+        if (cleaned.length < 3 || cleaned.length > 20) {
+            if (cleaned.length > 0) rejected.push(cleaned);
+            continue;
+        }
+        if (seen.has(cleaned)) continue;
+        if (payload.length >= 20) {
+            rejected.push(cleaned);
+            continue;
+        }
+        seen.add(cleaned);
+        payload.push({ word: cleaned, originalIndex: idx });
+    }
+
+    if (payload.length === 0) {
+        return { success: false, grid: [], placements: [], unplaced: rejected };
+    }
+
     let bestResult: CrosswordResult | null = null;
     let bestScore = -Infinity;
 
@@ -353,10 +378,16 @@ export function generateCrossword(wordList: string[], startNumber: number = 1): 
             bestScore = score;
             const grid = gen.trimGrid();
             gen.assignNumbers(startNumber);
+            const placedIndices = new Set(gen.placements.map(p => p.originalIndex));
+            const unplaced = [
+                ...payload.filter(p => !placedIndices.has(p.originalIndex)).map(p => p.word),
+                ...rejected,
+            ];
             bestResult = {
                 success: true,
                 grid,
                 placements: gen.placements,
+                unplaced,
                 ratio,
                 hCount,
                 vCount
@@ -372,5 +403,5 @@ export function generateCrossword(wordList: string[], startNumber: number = 1): 
     if (bestResult) {
         return bestResult;
     }
-    return { success: false, grid: [], placements: [] };
+    return { success: false, grid: [], placements: [], unplaced: [...payload.map(p => p.word), ...rejected] };
 }

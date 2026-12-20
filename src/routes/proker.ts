@@ -9,6 +9,8 @@ import type { GenerateProkerRequest, KegiatanProker } from '../types';
 import { requireSession } from '../lib/session-middleware';
 import { requireAIAdmission } from '../lib/ai-admission';
 import { copyBytesToArrayBuffer } from '../lib/binary';
+import { getEffectiveRole } from '../lib/permissions';
+import { recordAIGeneration } from '../lib/telemetry';
 
 type Bindings = {
   DB: D1Database;
@@ -22,7 +24,18 @@ type Bindings = {
 };
 
 const proker = new Hono<{ Bindings: Bindings }>();
-const PROKER_MANAGER_ROLES = ['super_admin', 'admin', 'operator'] as const;
+const PROKER_MANAGER_ROLES = new Set(['super_admin', 'admin', 'operator', 'ketua_kkg']);
+const PROKER_ADMIN_ROLES = new Set(['super_admin', 'admin', 'ketua_kkg']);
+
+function canManageProker(user: any): boolean {
+  if (!user) return false;
+  return PROKER_MANAGER_ROLES.has(getEffectiveRole(user)) || PROKER_MANAGER_ROLES.has(String(user.role || '').toLowerCase());
+}
+
+function isProkerAdmin(user: any): boolean {
+  if (!user) return false;
+  return PROKER_ADMIN_ROLES.has(getEffectiveRole(user)) || PROKER_ADMIN_ROLES.has(String(user.role || '').toLowerCase());
+}
 
 async function resolveProkerUser(c: any): Promise<any> {
   const existing = c.get?.('user');
@@ -33,13 +46,22 @@ async function resolveProkerUser(c: any): Promise<any> {
   return await getCurrentUser(c.env.DB, sessionId);
 }
 
-// Generate program kerja (AI endpoint - strict rate limit)
-proker.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
+// Generate program kerja (AI endpoint - strict rate limit; pengurus/admin only)
+proker.post('/generate', requireSession, async (c, next) => {
+  const user: any = await resolveProkerUser(c);
+  if (!user) return Errors.unauthorized(c);
+  if (!canManageProker(user)) {
+    return Errors.forbidden(c, 'Pembuatan Program Kerja hanya tersedia untuk Pengurus/Admin KKG.');
+  }
+  await next();
+}, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
   const user: any = await resolveProkerUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
+
+  const startedAt = Date.now();
 
   try {
     const body = await c.req.json() as GenerateProkerRequest;
@@ -125,6 +147,18 @@ proker.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware
       isiDokumen
     ).run();
 
+    try {
+      await recordAIGeneration(c.env.DB, {
+        user_id: user.id,
+        user_nama: user.nama,
+        sekolah: user.sekolah || user.sekolah_nama || '',
+        feature_type: 'PROKER',
+        topik: `Program Kerja TA ${tahun_ajaran}`,
+        ai_provider: model,
+        duration_ms: Date.now() - startedAt,
+      });
+    } catch {}
+
     return successResponse(c, {
       id: result.meta.last_row_id,
       tahun_ajaran,
@@ -147,13 +181,22 @@ proker.get('/history', async (c) => {
   }
 
   try {
-    const results = await c.env.DB.prepare(`
-      SELECT id, tahun_ajaran, status, created_at 
-      FROM program_kerja 
-      WHERE user_id = ? 
-      ORDER BY created_at DESC
-      LIMIT 50
-    `).bind(user.id).all();
+    const isAdmin = isProkerAdmin(user);
+    const results = isAdmin
+      ? await c.env.DB.prepare(`
+          SELECT p.id, p.tahun_ajaran, p.status, p.created_at, u.nama as pembuat
+          FROM program_kerja p
+          LEFT JOIN users u ON p.user_id = u.id
+          ORDER BY p.created_at DESC
+          LIMIT 50
+        `).all()
+      : await c.env.DB.prepare(`
+          SELECT id, tahun_ajaran, status, created_at 
+          FROM program_kerja 
+          WHERE user_id = ? 
+          ORDER BY created_at DESC
+          LIMIT 50
+        `).bind(user.id).all();
 
     return successResponse(c, results.results);
   } catch (e: any) {
@@ -177,7 +220,7 @@ proker.get('/:id', async (c) => {
       return Errors.validation(c, 'ID program kerja tidak valid');
     }
 
-    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const isAdmin = isProkerAdmin(user);
     const result: any = isAdmin
       ? await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ?').bind(id).first()
       : await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).first();
@@ -208,7 +251,7 @@ proker.delete('/:id', async (c) => {
     return Errors.unauthorized(c);
   }
 
-  if (!PROKER_MANAGER_ROLES.includes(user.role)) {
+  if (!canManageProker(user)) {
     return Errors.forbidden(c);
   }
 
@@ -219,7 +262,7 @@ proker.delete('/:id', async (c) => {
       return Errors.validation(c, 'ID program kerja tidak valid');
     }
 
-    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const isAdmin = isProkerAdmin(user);
     const existing: any = isAdmin
       ? await c.env.DB.prepare('SELECT id FROM program_kerja WHERE id = ?').bind(id).first()
       : await c.env.DB.prepare('SELECT id FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).first();
@@ -249,7 +292,7 @@ proker.get('/:id/download', async (c) => {
     return Errors.unauthorized(c);
   }
 
-  if (!PROKER_MANAGER_ROLES.includes(user.role)) {
+  if (!canManageProker(user)) {
     return Errors.forbidden(c);
   }
 
@@ -260,7 +303,7 @@ proker.get('/:id/download', async (c) => {
       return Errors.validation(c, 'ID program kerja tidak valid');
     }
 
-    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const isAdmin = isProkerAdmin(user);
     const result: any = isAdmin
       ? await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ?').bind(id).first()
       : await c.env.DB.prepare('SELECT * FROM program_kerja WHERE id = ? AND user_id = ?').bind(id, user.id).first();
@@ -323,7 +366,7 @@ proker.put('/:id/content', async (c) => {
   const user: any = await resolveProkerUser(c);
 
   if (!user) return Errors.unauthorized(c);
-  if (!PROKER_MANAGER_ROLES.includes(user.role)) return Errors.forbidden(c);
+  if (!canManageProker(user)) return Errors.forbidden(c);
 
   try {
     const id = c.req.param('id');
@@ -335,7 +378,7 @@ proker.put('/:id/content', async (c) => {
 
     if (!isi_dokumen || !String(isi_dokumen).trim()) return Errors.validation(c, 'Isi dokumen tidak boleh kosong');
 
-    const isAdmin = ['super_admin', 'admin'].includes(user.role);
+    const isAdmin = isProkerAdmin(user);
     const result = isAdmin
       ? await c.env.DB.prepare('UPDATE program_kerja SET isi_dokumen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(isi_dokumen, id).run()
       : await c.env.DB.prepare('UPDATE program_kerja SET isi_dokumen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?').bind(isi_dokumen, id, user.id).run();

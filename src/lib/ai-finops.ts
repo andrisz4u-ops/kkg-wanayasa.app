@@ -3,6 +3,8 @@
  */
 
 export const USD_TO_IDR_RATE = 16000;
+export const FINOPS_SUMMARY_ROW_LIMIT = 5000;
+const WIB_SQL_OFFSET = '+7 hours';
 
 export interface SchoolQuotaPolicy {
   school_key: string;
@@ -15,6 +17,16 @@ export interface SchoolQuotaPolicy {
   updated_at?: string;
 }
 
+export interface QuotaBudgetMetadata {
+  monthly_budget_usd: number;
+  monthly_budget_idr: number;
+  estimated_cost_usd: number;
+  estimated_cost_idr: number;
+  remaining_usd: number;
+  utilization_pct: number;
+  exceeded: boolean;
+}
+
 export interface QuotaCheckResult {
   allowed: boolean;
   reason?: string;
@@ -24,7 +36,11 @@ export interface QuotaCheckResult {
     daily_requests: number;
     monthly_requests: number;
     monthly_tokens: number;
+    monthly_cost_usd: number;
+    monthly_cost_idr: number;
+    monthly_budget_usd: number;
   };
+  budget?: QuotaBudgetMetadata;
 }
 
 interface ModelRatePerMillion {
@@ -73,6 +89,45 @@ export function normalizeSchoolQuotaKey(schoolName?: string | null): string {
   return cleaned || '*';
 }
 
+const UPPERCASE_SCHOOL_TOKENS = new Set([
+  'sd', 'sdn', 'sds', 'sdit', 'mi', 'min', 'mis', 'uptd', 'kkg', 'paud', 'tk', 'slb',
+  'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x',
+]);
+
+export function formatSchoolDisplayLabel(rawName?: string | null): string {
+  const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned || cleaned.toLowerCase() === 'belum diatur') return 'Belum Diatur';
+
+  const hasUpper = /[A-Z]/.test(cleaned);
+  const hasLower = /[a-z]/.test(cleaned);
+  // Already mixed-case (e.g., "SDN 1 Wanayasa" or "SD Negeri 2 Nangerang"): preserve intentional casing
+  if (hasUpper && hasLower) return cleaned;
+
+  return cleaned
+    .split(' ')
+    .map((word) => {
+      const lower = word.toLowerCase();
+      if (UPPERCASE_SCHOOL_TOKENS.has(lower)) return lower.toUpperCase();
+      return word
+        .split('-')
+        .map((part) => {
+          const pLower = part.toLowerCase();
+          if (UPPERCASE_SCHOOL_TOKENS.has(pLower)) return pLower.toUpperCase();
+          return pLower ? pLower.charAt(0).toUpperCase() + pLower.slice(1) : '';
+        })
+        .join('-');
+    })
+    .join(' ');
+}
+
+function scoreSchoolDisplayCasing(label: string): number {
+  const hasUpper = /[A-Z]/.test(label);
+  const hasLower = /[a-z]/.test(label);
+  if (hasUpper && hasLower) return 3;
+  if (hasUpper) return 2;
+  return 1;
+}
+
 function isMissingFinopsSchema(err: unknown): boolean {
   const msg = String((err as any)?.message || err || '').toLowerCase();
   return msg.includes('no such table') || msg.includes('no such column') || msg.includes('has no column named');
@@ -104,9 +159,9 @@ export async function getEffectiveSchoolQuota(db: D1Database, schoolName?: strin
 
 /**
  * Enforces configured per-school (or default '*' per-school fallback) daily request, monthly request,
- * and monthly token caps when `is_enabled = 1`.
+ * monthly token, and monthly USD budget caps when `is_enabled = 1`.
  * - Exempts admin/super_admin roles so provider diagnostics never self-lockout.
- * - Uses WIB (+7 hours) date boundaries consistent with school-analytics.ts.
+ * - Uses WIB (+7 hours) date & month boundaries consistently.
  * - Scopes '*' default policy PER SCHOOL (not cluster-wide) so one heavy school cannot lock out others.
  */
 export async function checkSchoolAiQuota(
@@ -125,7 +180,7 @@ export async function checkSchoolAiQuota(
 
   const normalizedSchool = String(user?.sekolah || '').trim().replace(/\s+/g, ' ').toLowerCase();
   const scopeLabel = normalizedSchool
-    ? (policy.school_key === '*' ? String(user.sekolah).trim() : policy.school_label)
+    ? (policy.school_key === '*' ? formatSchoolDisplayLabel(user.sekolah) : policy.school_label)
     : 'Akun Pendidik';
 
   try {
@@ -139,26 +194,73 @@ export async function checkSchoolAiQuota(
       SELECT COUNT(*) AS reqs
       FROM ai_generation_logs
       WHERE ${scopePredicate}
-        AND date(created_at, '+7 hours') = date('now', '+7 hours')
+        AND date(created_at, '${WIB_SQL_OFFSET}') = date('now', '${WIB_SQL_OFFSET}')
     `).bind(scopeParam).first();
 
-    let monthlyRow: any;
+    let monthlyRequests = 0;
+    let monthlyTokens = 0;
+    let monthlyCostUsdRaw = 0;
+
     try {
-      monthlyRow = await db.prepare(`
-        SELECT COUNT(*) AS reqs, COALESCE(SUM(total_tokens), 0) AS tokens
+      const monthlyRes = await db.prepare(`
+        SELECT
+          COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown') AS ai_provider,
+          COALESCE(NULLIF(TRIM(model_name), ''), '') AS model_name,
+          COUNT(*) AS reqs,
+          COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+          COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+          COALESCE(SUM(total_tokens), 0) AS total_tokens
         FROM ai_generation_logs
         WHERE ${scopePredicate}
-          AND strftime('%Y-%m', created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
-      `).bind(scopeParam).first();
+          AND strftime('%Y-%m', created_at, '${WIB_SQL_OFFSET}') = strftime('%Y-%m', 'now', '${WIB_SQL_OFFSET}')
+        GROUP BY COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown'), COALESCE(NULLIF(TRIM(model_name), ''), '')
+      `).bind(scopeParam).all();
+
+      for (const row of (monthlyRes.results || []) as any[]) {
+        const reqs = Number(row.reqs || 0);
+        const prompt = Number(row.prompt_tokens || 0);
+        const completion = Number(row.completion_tokens || 0);
+        const total = Number(row.total_tokens || 0) || (prompt + completion);
+        const effPrompt = (prompt === 0 && completion === 0 && total > 0) ? Math.floor(total / 2) : prompt;
+        const effCompletion = (prompt === 0 && completion === 0 && total > 0) ? (total - effPrompt) : completion;
+        monthlyRequests += reqs;
+        monthlyTokens += total;
+        monthlyCostUsdRaw += estimateAiCostUsd(row.model_name, row.ai_provider, effPrompt, effCompletion);
+      }
     } catch (err) {
       if (!isMissingFinopsSchema(err)) throw err;
-      monthlyRow = { reqs: 0, tokens: 0 };
+      const fallbackMonthly: any = await db.prepare(`
+        SELECT COUNT(*) AS reqs
+        FROM ai_generation_logs
+        WHERE ${scopePredicate}
+          AND strftime('%Y-%m', created_at, '${WIB_SQL_OFFSET}') = strftime('%Y-%m', 'now', '${WIB_SQL_OFFSET}')
+      `).bind(scopeParam).first().catch(() => ({ reqs: 0 }));
+      monthlyRequests = Number(fallbackMonthly?.reqs || 0);
     }
+
+    const monthlyCostUsd = Math.round(monthlyCostUsdRaw * 1_000_000) / 1_000_000;
+    const monthlyCostIdr = Math.round(monthlyCostUsd * USD_TO_IDR_RATE);
+    const budgetLimitUsd = Math.max(0, Number(policy.monthly_budget_usd) || 0);
+    const budgetLimitIdr = Math.round(budgetLimitUsd * USD_TO_IDR_RATE);
+    const budgetExceeded = budgetLimitUsd > 0 && monthlyCostUsd >= budgetLimitUsd;
 
     const usage = {
       daily_requests: Number(dailyRow?.reqs || 0),
-      monthly_requests: Number(monthlyRow?.reqs || 0),
-      monthly_tokens: Number(monthlyRow?.tokens || 0),
+      monthly_requests: monthlyRequests,
+      monthly_tokens: monthlyTokens,
+      monthly_cost_usd: Math.round(monthlyCostUsd * 10000) / 10000,
+      monthly_cost_idr: monthlyCostIdr,
+      monthly_budget_usd: budgetLimitUsd,
+    };
+
+    const budget: QuotaBudgetMetadata = {
+      monthly_budget_usd: budgetLimitUsd,
+      monthly_budget_idr: budgetLimitIdr,
+      estimated_cost_usd: usage.monthly_cost_usd,
+      estimated_cost_idr: monthlyCostIdr,
+      remaining_usd: budgetLimitUsd > 0 ? Math.max(0, Math.round((budgetLimitUsd - monthlyCostUsd) * 10000) / 10000) : 0,
+      utilization_pct: budgetLimitUsd > 0 ? Math.min(999, Math.round((monthlyCostUsd / budgetLimitUsd) * 1000) / 10) : 0,
+      exceeded: budgetExceeded,
     };
 
     if (policy.daily_request_limit > 0 && usage.daily_requests >= policy.daily_request_limit) {
@@ -168,6 +270,7 @@ export async function checkSchoolAiQuota(
         retryAfterSeconds: 3600,
         policy,
         usage,
+        budget,
       };
     }
 
@@ -178,6 +281,7 @@ export async function checkSchoolAiQuota(
         retryAfterSeconds: 3600,
         policy,
         usage,
+        budget,
       };
     }
 
@@ -188,10 +292,22 @@ export async function checkSchoolAiQuota(
         retryAfterSeconds: 3600,
         policy,
         usage,
+        budget,
       };
     }
 
-    return { allowed: true, policy, usage };
+    if (budgetExceeded) {
+      return {
+        allowed: false,
+        reason: `Anggaran biaya bulanan AI untuk ${scopeLabel} telah mencapai batas ($${monthlyCostUsd.toFixed(4)}/$${budgetLimitUsd.toFixed(2)} USD atau Rp ${monthlyCostIdr.toLocaleString('id-ID')}/Rp ${budgetLimitIdr.toLocaleString('id-ID')}). Hubungi Admin KKG jika perlu penyesuaian anggaran.`,
+        retryAfterSeconds: 3600,
+        policy,
+        usage,
+        budget,
+      };
+    }
+
+    return { allowed: true, policy, usage, budget };
   } catch (err) {
     if (isMissingFinopsSchema(err)) return { allowed: true };
     console.warn('[AI FinOps] Quota check warning:', err);
@@ -214,7 +330,7 @@ export async function listSchoolAiQuotas(db: D1Database): Promise<SchoolQuotaPol
   }
 }
 
-export async function upsertSchoolAiQuota(
+export function buildUpsertSchoolAiQuotaStatement(
   db: D1Database,
   input: {
     school_key?: string;
@@ -226,7 +342,7 @@ export async function upsertSchoolAiQuota(
     is_enabled: boolean;
   },
   updatedBy: number,
-): Promise<SchoolQuotaPolicy> {
+): { statement: D1PreparedStatement; policy: SchoolQuotaPolicy } {
   const key = input.school_key === '*' ? '*' : normalizeSchoolQuotaKey(input.school_key || input.school_label);
   const label = key === '*' ? 'Default Semua Sekolah (Gugus)' : String(input.school_label || key).trim().slice(0, 150);
   const daily = Math.max(0, Math.min(100000, Math.floor(Number(input.daily_request_limit) || 0)));
@@ -235,7 +351,7 @@ export async function upsertSchoolAiQuota(
   const budgetUsd = Math.max(0, Math.min(100000, Math.round((Number(input.monthly_budget_usd) || 0) * 100) / 100));
   const enabled = input.is_enabled ? 1 : 0;
 
-  await db.prepare(`
+  const statement = db.prepare(`
     INSERT INTO ai_school_quotas (
       school_key, school_label, daily_request_limit, monthly_request_limit,
       monthly_token_limit, monthly_budget_usd, is_enabled, updated_by, updated_at
@@ -249,21 +365,47 @@ export async function upsertSchoolAiQuota(
       is_enabled = excluded.is_enabled,
       updated_by = excluded.updated_by,
       updated_at = CURRENT_TIMESTAMP
-  `).bind(key, label, daily, monthlyReqs, monthlyTokens, budgetUsd, enabled, updatedBy).run();
+  `).bind(key, label, daily, monthlyReqs, monthlyTokens, budgetUsd, enabled, updatedBy);
 
   return {
-    school_key: key,
-    school_label: label,
-    daily_request_limit: daily,
-    monthly_request_limit: monthlyReqs,
-    monthly_token_limit: monthlyTokens,
-    monthly_budget_usd: budgetUsd,
-    is_enabled: enabled,
+    statement,
+    policy: {
+      school_key: key,
+      school_label: label,
+      daily_request_limit: daily,
+      monthly_request_limit: monthlyReqs,
+      monthly_token_limit: monthlyTokens,
+      monthly_budget_usd: budgetUsd,
+      is_enabled: enabled,
+    },
   };
 }
 
-export async function getAiFinopsSummary(db: D1Database, days = 30) {
+export async function upsertSchoolAiQuota(
+  db: D1Database,
+  input: {
+    school_key?: string;
+    school_label: string;
+    daily_request_limit: number;
+    monthly_request_limit: number;
+    monthly_token_limit: number;
+    monthly_budget_usd: number;
+    is_enabled: boolean;
+  },
+  updatedBy: number,
+): Promise<SchoolQuotaPolicy> {
+  const { statement, policy } = buildUpsertSchoolAiQuotaStatement(db, input, updatedBy);
+  await statement.run();
+  return policy;
+}
+
+export async function getAiFinopsSummary(
+  db: D1Database,
+  days = 30,
+  maxRows = FINOPS_SUMMARY_ROW_LIMIT,
+) {
   const safeDays = Math.max(1, Math.min(365, Math.floor(days)));
+  const safeLimit = Math.max(1, Math.min(FINOPS_SUMMARY_ROW_LIMIT, Math.floor(Number(maxRows) || FINOPS_SUMMARY_ROW_LIMIT)));
   const modifier = `-${safeDays} days`;
 
   let hasExtendedCols = true;
@@ -271,6 +413,7 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
   try {
     rows = (await db.prepare(`
       SELECT
+        LOWER(TRIM(COALESCE(NULLIF(TRIM(sekolah), ''), 'Belum Diatur'))) AS school_key,
         COALESCE(NULLIF(TRIM(sekolah), ''), 'Belum Diatur') AS sekolah,
         COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown') AS ai_provider,
         COALESCE(NULLIF(TRIM(model_name), ''), '') AS model_name,
@@ -280,17 +423,18 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
         COALESCE(completion_tokens, 0) AS completion_tokens,
         COALESCE(total_tokens, 0) AS total_tokens,
         failover_from,
-        date(created_at) AS day
+        date(created_at, '${WIB_SQL_OFFSET}') AS day
       FROM ai_generation_logs
-      WHERE datetime(created_at) >= datetime('now', ?)
+      WHERE date(created_at, '${WIB_SQL_OFFSET}') >= date('now', '${WIB_SQL_OFFSET}', ?)
       ORDER BY created_at DESC
-      LIMIT 5000
-    `).bind(modifier).all()).results as any[];
+      LIMIT ?
+    `).bind(modifier, safeLimit).all()).results as any[];
   } catch (err) {
     if (!isMissingFinopsSchema(err)) throw err;
     hasExtendedCols = false;
     rows = (await db.prepare(`
       SELECT
+        LOWER(TRIM(COALESCE(NULLIF(TRIM(sekolah), ''), 'Belum Diatur'))) AS school_key,
         COALESCE(NULLIF(TRIM(sekolah), ''), 'Belum Diatur') AS sekolah,
         COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown') AS ai_provider,
         '' AS model_name,
@@ -300,13 +444,15 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
         0 AS completion_tokens,
         0 AS total_tokens,
         NULL AS failover_from,
-        date(created_at) AS day
+        date(created_at, '${WIB_SQL_OFFSET}') AS day
       FROM ai_generation_logs
-      WHERE datetime(created_at) >= datetime('now', ?)
+      WHERE date(created_at, '${WIB_SQL_OFFSET}') >= date('now', '${WIB_SQL_OFFSET}', ?)
       ORDER BY created_at DESC
-      LIMIT 5000
-    `).bind(modifier).all()).results as any[];
+      LIMIT ?
+    `).bind(modifier, safeLimit).all()).results as any[];
   }
+
+  const truncated = rows.length >= safeLimit;
 
   let totalRequests = 0;
   let totalPrompt = 0;
@@ -318,14 +464,16 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
   let durationCount = 0;
 
   const byProviderMap = new Map<string, { ai_provider: string; model_name: string; requests: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; cost_usd: number; failovers: number }>();
-  const bySchoolMap = new Map<string, { sekolah: string; requests: number; total_tokens: number; cost_usd: number }>();
+  const bySchoolMap = new Map<string, { school_key: string; sekolah: string; labelScore: number; requests: number; total_tokens: number; cost_usd: number }>();
   const byFeatureMap = new Map<string, { feature_type: string; requests: number; total_tokens: number; cost_usd: number }>();
 
   for (const row of rows) {
     const prompt = Number(row.prompt_tokens || 0);
     const completion = Number(row.completion_tokens || 0);
     const tokens = Number(row.total_tokens || 0) || (prompt + completion);
-    const costUsd = estimateAiCostUsd(row.model_name, row.ai_provider, prompt, completion);
+    const effPrompt = (prompt === 0 && completion === 0 && tokens > 0) ? Math.floor(tokens / 2) : prompt;
+    const effCompletion = (prompt === 0 && completion === 0 && tokens > 0) ? (tokens - effPrompt) : completion;
+    const costUsd = estimateAiCostUsd(row.model_name, row.ai_provider, effPrompt, effCompletion);
     const isFailover = Boolean(row.failover_from);
     const dur = Number(row.duration_ms || 0);
 
@@ -356,11 +504,28 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
     if (isFailover) pAcc.failovers++;
     byProviderMap.set(pKey, pAcc);
 
-    const sAcc = bySchoolMap.get(row.sekolah) || { sekolah: row.sekolah, requests: 0, total_tokens: 0, cost_usd: 0 };
+    const rawSchool = String(row.sekolah || '').trim().replace(/\s+/g, ' ');
+    const isUnsetSchool = !rawSchool || rawSchool.toLowerCase() === 'belum diatur';
+    const schoolKey = isUnsetSchool ? 'belum diatur' : rawSchool.toLowerCase();
+    const candidateLabel = isUnsetSchool ? 'Belum Diatur' : rawSchool;
+    const candidateScore = scoreSchoolDisplayCasing(candidateLabel);
+
+    const sAcc = bySchoolMap.get(schoolKey) || {
+      school_key: schoolKey,
+      sekolah: candidateLabel,
+      labelScore: candidateScore,
+      requests: 0,
+      total_tokens: 0,
+      cost_usd: 0,
+    };
+    if (candidateScore > sAcc.labelScore) {
+      sAcc.sekolah = candidateLabel;
+      sAcc.labelScore = candidateScore;
+    }
     sAcc.requests++;
     sAcc.total_tokens += tokens;
     sAcc.cost_usd += costUsd;
-    bySchoolMap.set(row.sekolah, sAcc);
+    bySchoolMap.set(schoolKey, sAcc);
 
     const fAcc = byFeatureMap.get(row.feature_type) || { feature_type: row.feature_type, requests: 0, total_tokens: 0, cost_usd: 0 };
     fAcc.requests++;
@@ -369,21 +534,44 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
     byFeatureMap.set(row.feature_type, fAcc);
   }
 
-  const quotas = await listSchoolAiQuotas(db);
+  const [quotas, canonicalSchoolsRes] = await Promise.all([
+    listSchoolAiQuotas(db),
+    db.prepare('SELECT nama FROM sekolah').all().catch(() => ({ results: [] })),
+  ]);
+
+  const canonicalSchoolMap = new Map<string, string>();
+  for (const sch of (canonicalSchoolsRes.results || []) as any[]) {
+    const nama = String(sch?.nama || '').trim().replace(/\s+/g, ' ');
+    if (nama) canonicalSchoolMap.set(nama.toLowerCase(), nama);
+  }
+
   const defaultQuota = quotas.find(q => q.school_key === '*') || null;
   const quotaByKey = new Map(quotas.map(q => [q.school_key, q]));
 
   const bySchool = [...bySchoolMap.values()]
     .map(item => {
-      const q = quotaByKey.get(normalizeSchoolQuotaKey(item.sekolah)) || defaultQuota;
+      const specificQuota = item.school_key !== 'belum diatur' ? quotaByKey.get(item.school_key) : undefined;
+      const q = specificQuota || defaultQuota;
+      const displayLabel = item.school_key === 'belum diatur'
+        ? 'Belum Diatur'
+        : (canonicalSchoolMap.get(item.school_key)
+          || specificQuota?.school_label
+          || formatSchoolDisplayLabel(item.sekolah));
       const reqPct = q && q.monthly_request_limit > 0 ? Math.min(999, Math.round((item.requests / q.monthly_request_limit) * 100)) : 0;
+      const budgetLimit = Number(q?.monthly_budget_usd || 0);
+      const budgetPct = budgetLimit > 0 ? Math.min(999, Math.round((item.cost_usd / budgetLimit) * 1000) / 10) : 0;
       return {
-        ...item,
+        school_key: item.school_key,
+        sekolah: displayLabel,
+        requests: item.requests,
+        total_tokens: item.total_tokens,
         cost_usd: Math.round(item.cost_usd * 10000) / 10000,
         cost_idr: Math.round(item.cost_usd * USD_TO_IDR_RATE),
         quota_request_limit: q?.monthly_request_limit || 0,
+        quota_budget_usd: budgetLimit,
         quota_enabled: Boolean(q?.is_enabled),
         quota_utilization_pct: reqPct,
+        budget_utilization_pct: budgetPct,
       };
     })
     .sort((a, b) => b.total_tokens - a.total_tokens || b.requests - a.requests);
@@ -407,6 +595,9 @@ export async function getAiFinopsSummary(db: D1Database, days = 30) {
   return {
     period_days: safeDays,
     schema_ready: hasExtendedCols,
+    truncated,
+    row_limit: safeLimit,
+    timezone: 'WIB',
     usd_to_idr_rate: USD_TO_IDR_RATE,
     totals: {
       requests: totalRequests,

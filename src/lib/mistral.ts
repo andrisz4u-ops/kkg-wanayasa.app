@@ -429,7 +429,7 @@ Setelah narasi, sajikan identitas dalam bentuk TABEL berikut:
 | Alamat Sekretariat | ${s.alamat_sekretariat || '[sebutkan alamat]'} |
 | Kecamatan | ${s.kecamatan || ''} |
 | Kabupaten | ${s.kabupaten || ''} |
-| Provinsi | ${s.provinsi || 'Jawa Barat'} |
+| Provinsi | ${s.provinsi || '-'} |
 | Email | ${s.email_kkg || '-'} |
 
 B. Struktur Organisasi
@@ -517,9 +517,7 @@ C. Rincian Kegiatan
 Tulis pengantar sebelum tabel: "Berikut adalah matriks rincian kegiatan yang direncanakan:"
 
 [TABEL_KEGIATAN]
-| No | Nama Kegiatan | Waktu Pelaksanaan | Penanggung Jawab | Anggaran | Indikator Keberhasilan | Sumber Dana |
-|----|---------------|-------------------|------------------|----------|------------------------|-------------|
-(isi sesuai data kegiatan yang diberikan, lengkapi dengan detail)
+(CATATAN PENTING: Cukup tuliskan penanda tepat [TABEL_KEGIATAN] di atas, JANGAN membuat ulang tabel Markdown rincian kegiatan di bawahnya karena sistem akan otomatis merender matriks 7 kolom lengkap beserta Sumber Dana dari data form.)
 
 D. Jadwal/Timeline Pelaksanaan
 

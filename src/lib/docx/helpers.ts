@@ -254,18 +254,18 @@ export function parseMarkdownTable(lines: string[]): Table | null {
     });
 }
 
-// Create Kegiatan Table from structured data
+// Create Kegiatan Table from structured data (7 columns including Sumber Dana)
 export function createKegiatanTable(kegiatan: any[]): Table {
     const headerRow = new TableRow({
         tableHeader: true,
-        children: ['No', 'Nama Kegiatan', 'Waktu', 'Penanggung Jawab', 'Anggaran', 'Indikator'].map(text =>
+        children: ['No', 'Nama Kegiatan', 'Waktu', 'Penanggung Jawab', 'Anggaran', 'Indikator', 'Sumber Dana'].map(text =>
             new TableCell({
                 shading: { fill: '1565C0', type: 'clear', color: 'auto' },
                 margins: {
                     top: convertInchesToTwip(0.08),
                     bottom: convertInchesToTwip(0.08),
-                    left: convertInchesToTwip(0.1),
-                    right: convertInchesToTwip(0.1),
+                    left: convertInchesToTwip(0.08),
+                    right: convertInchesToTwip(0.08),
                 },
                 children: [
                     new Paragraph({
@@ -274,7 +274,7 @@ export function createKegiatanTable(kegiatan: any[]): Table {
                             new TextRun({
                                 text: text,
                                 font: FONT_FAMILY,
-                                size: FONT_SIZE_SMALL,
+                                size: 20,
                                 bold: true,
                                 color: 'FFFFFF',
                             }),
@@ -289,11 +289,12 @@ export function createKegiatanTable(kegiatan: any[]): Table {
         new TableRow({
             children: [
                 createTableCell(String(i + 1), AlignmentType.CENTER),
-                createTableCell(k.nama_kegiatan || '-', AlignmentType.LEFT),
-                createTableCell(k.waktu_pelaksanaan || '-', AlignmentType.CENTER),
-                createTableCell(k.penanggung_jawab || '-', AlignmentType.LEFT),
-                createTableCell(k.anggaran || '-', AlignmentType.RIGHT),
-                createTableCell(k.indikator || '-', AlignmentType.LEFT),
+                createTableCell(sanitizeText(k.nama_kegiatan || '-'), AlignmentType.LEFT),
+                createTableCell(sanitizeText(k.waktu_pelaksanaan || '-'), AlignmentType.CENTER),
+                createTableCell(sanitizeText(k.penanggung_jawab || '-'), AlignmentType.LEFT),
+                createTableCell(sanitizeText(k.anggaran || '-'), AlignmentType.RIGHT),
+                createTableCell(sanitizeText(k.indikator || '-'), AlignmentType.LEFT),
+                createTableCell(sanitizeText(k.sumber_dana || '-'), AlignmentType.CENTER),
             ],
         })
     );
@@ -453,9 +454,147 @@ export function createSignatureCell(text: string, underline: boolean = false): T
 
 // Placeholder for createLampiranStruktur removed (duplicate)
 
-export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] = [], settings?: KKGSettings): (Paragraph | Table)[] {
+// Normalize markdown heading/emphasis wrappers (#, *, _) before detecting Proker headings
+export function normalizeProkerHeadingLine(line: string): string {
+    let s = String(line || '').trim();
+    s = s.replace(/^#{1,6}\s+/, '').trim();
+    let prev = '';
+    while (s !== prev) {
+        prev = s;
+        s = s
+            .replace(/^\*\*([\s\S]+)\*\*$/, '$1')
+            .replace(/^__([\s\S]+)__$/, '$1')
+            .replace(/^\*([^*\s][\s\S]*?)\*$/, '$1')
+            .replace(/^_([^_\s][\s\S]*?)_$/, '$1')
+            .trim();
+    }
+    return s
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+export function isTocSummaryBabLine(normalizedLine: string): boolean {
+    const s = String(normalizedLine || '').trim();
+    if (!s) return false;
+    // Dotted TOC entry (e.g. "BAB I PENDAHULUAN .... 1")
+    if (/\.{3,}/.test(s)) return true;
+    // Parenthesized sub-bab summary from buildProkerPrompt:
+    // "BAB I PENDAHULUAN (A. Latar Belakang, B. Dasar Hukum, ...)"
+    if (/\(\s*[A-Z]\.\s+/i.test(s)) return true;
+    // Trailing page number after tab or multiple spaces
+    if (/(?:\t|\s{2,})(?:\d+|[ivx]+)\s*$/i.test(s)) return true;
+    return false;
+}
+
+function isHorizontalRuleLine(line: string): boolean {
+    return /^[-_=*]{3,}$/.test(String(line || '').trim());
+}
+
+export function hasBodyContentAfterBab(lines: string[], babIndex: number): boolean {
+    let sawNonRuleLine = false;
+    for (let j = babIndex + 1; j < lines.length; j++) {
+        const raw = lines[j].trim();
+        if (!raw || isHorizontalRuleLine(raw)) continue;
+
+        if ((raw.startsWith('|') && raw.endsWith('|')) || raw === '[TABEL_KEGIATAN]' || raw === '[LAMPIRAN_STRUKTUR]') {
+            return true;
+        }
+
+        const norm = normalizeProkerHeadingLine(raw);
+        if (!norm) continue;
+
+        // Reached the next BAB or back-matter section before seeing any body content -> TOC entry
+        if (/^BAB\s+[IVX\d]+\b/i.test(norm)) return false;
+        if (/^(?:DAFTAR PUSTAKA|LAMPIRAN)$/i.test(norm)) return false;
+        if (/^(?:LEMBAR PENGESAHAN|KATA PENGANTAR|DAFTAR ISI)$/i.test(norm)) return false;
+
+        // Dotted TOC line inside a TOC block
+        if (isTocSummaryBabLine(norm) || /\.{3,}\s*(?:\d+|[ivx]+)\s*$/i.test(norm)) continue;
+
+        // Optional all-caps BAB subtitle line right after "BAB I" (e.g. "PENDAHULUAN")
+        if (!sawNonRuleLine && norm === norm.toUpperCase() && /[A-Z]/.test(norm) && norm.length < 60 && !/[.,;:]/.test(norm) && !/^[A-Z]\.\s+/.test(norm)) {
+            sawNonRuleLine = true;
+            continue;
+        }
+
+        sawNonRuleLine = true;
+
+        // Sub-bab heading (A. Latar Belakang) can appear in both detailed TOC and real chapter; keep scanning for actual content
+        if (/^[A-Z]\.\s+/.test(norm)) continue;
+
+        // Short outline item without sentence punctuation could still be an outline entry
+        if (/^(?:\d+\.|[a-z]\.|[-•])\s+/.test(norm) && norm.length < 45 && !/[.?!]$/.test(norm)) {
+            continue;
+        }
+
+        // Found actual prose paragraph or substantial numbered content
+        return true;
+    }
+    return false;
+}
+
+export function findRealMainBodyStartIndex(lines: string[]): number {
+    const tocIdx = lines.findIndex((line) => /^DAFTAR ISI$/i.test(normalizeProkerHeadingLine(line)));
+    const startSearch = tocIdx >= 0 ? tocIdx + 1 : 0;
+
+    const candidates: Array<{ idx: number; norm: string; isBabOne: boolean }> = [];
+    let daftarPustakaInTocIdx = -1;
+
+    for (let idx = startSearch; idx < lines.length; idx++) {
+        const norm = normalizeProkerHeadingLine(lines[idx]);
+        if (!norm) continue;
+        if (tocIdx >= 0 && daftarPustakaInTocIdx === -1 && /^DAFTAR PUSTAKA$/i.test(norm) && !hasBodyContentAfterBab(lines, idx)) {
+            daftarPustakaInTocIdx = idx;
+            continue;
+        }
+        if (/^BAB\s+[IVX\d]+\b/i.test(norm) && !isTocSummaryBabLine(norm)) {
+            candidates.push({
+                idx,
+                norm,
+                isBabOne: /^BAB\s+(?:I|1)\b(?![IVX\d])/i.test(norm),
+            });
+        }
+    }
+
+    if (candidates.length === 0) return -1;
+
+    // Priority 1: candidate BAB that actually contains body content (preferring BAB I)
+    const withBody = candidates.filter((c) => hasBodyContentAfterBab(lines, c.idx));
+    if (withBody.length > 0) {
+        const babOneWithBody = withBody.find((c) => c.isBabOne);
+        return (babOneWithBody || withBody[0]).idx;
+    }
+
+    // Priority 2 (when inside a document with DAFTAR ISI): only accept a BAB that clearly appears
+    // after the TOC block (after TOC's DAFTAR PUSTAKA, or a repeated BAB I occurrence)
+    if (tocIdx >= 0) {
+        if (daftarPustakaInTocIdx >= 0) {
+            const afterToc = candidates.find((c) => c.idx > daftarPustakaInTocIdx);
+            if (afterToc) return afterToc.idx;
+        }
+        const babOnes = candidates.filter((c) => c.isBabOne);
+        if (babOnes.length >= 2) {
+            return babOnes[babOnes.length - 1].idx;
+        }
+        return -1;
+    }
+
+    // No DAFTAR ISI present: take the first BAB candidate (preferring BAB I)
+    const firstBabOne = candidates.find((c) => c.isBabOne);
+    return (firstBabOne || candidates[0]).idx;
+}
+
+export function parseContentToParagraphs(
+    content: string,
+    kegiatan: Kegiatan[] = [],
+    settings?: KKGSettings,
+    options: { suppressFirstPageBreak?: boolean } = {}
+): (Paragraph | Table)[] {
     const elements: (Paragraph | Table)[] = [];
-    const lines = content.split('\n');
+    const lines = content.split(/\r?\n/);
+    const realMainBodyStartIdx = findRealMainBodyStartIndex(lines);
 
     let i = 0;
     let tableLines: string[] = [];
@@ -463,6 +602,8 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
     let agendaBuffer: { key: string; value: string }[] = [];
     let skipStaticToc = false;
     let skipDuplicatePengesahan = false;
+    let skipNextMarkdownTable = false;
+    let suppressedFirstBreak = false;
 
     // Skip any cover page content that AI might have written at the BEGINNING
     // (Cover page is generated separately by the system)
@@ -471,7 +612,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
     const maxCoverLinesToSkip = 15; // Maximum lines to check for cover content
 
     while (i < lines.length && skippedCoverLines < maxCoverLinesToSkip) {
-        const trimmed = lines[i].trim().toUpperCase();
+        const trimmed = normalizeProkerHeadingLine(lines[i]).toUpperCase();
 
         // Skip empty lines at the very beginning
         if (trimmed === '' && skippedCoverLines === 0) {
@@ -506,9 +647,10 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
     while (i < lines.length) {
         const line = lines[i];
         const trimmedLine = line.trim();
+        const normalizedHeading = normalizeProkerHeadingLine(trimmedLine);
 
-        // Detect table start
-        if (trimmedLine.startsWith('|') && trimmedLine.endsWith('|')) {
+        // Detect table start (only outside skipped static TOC / duplicate pengesahan blocks)
+        if (!skipStaticToc && !skipDuplicatePengesahan && trimmedLine.startsWith('|') && trimmedLine.endsWith('|')) {
             inTable = true;
             tableLines.push(trimmedLine);
             i++;
@@ -517,12 +659,39 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
 
         // End of table
         if (inTable && !trimmedLine.startsWith('|')) {
-            const table = parseMarkdownTable(tableLines);
-            if (table) {
-                elements.push(table);
+            if (skipNextMarkdownTable) {
+                skipNextMarkdownTable = false;
+            } else {
+                const table = parseMarkdownTable(tableLines);
+                if (table) {
+                    elements.push(table);
+                }
             }
             tableLines = [];
             inTable = false;
+        }
+
+        // Skip static TOC block generated by AI after DAFTAR ISI until the real BAB I heading
+        if (skipStaticToc) {
+            if (realMainBodyStartIdx >= 0 && i >= realMainBodyStartIdx) {
+                skipStaticToc = false;
+            } else {
+                i++;
+                continue;
+            }
+        }
+
+        // Skip duplicate trailing LEMBAR PENGESAHAN block from legacy Proker drafts (official one is Section 2)
+        if (skipDuplicatePengesahan) {
+            if (
+                normalizedHeading.match(/^(BAB\s+[IVX\d]+|KATA PENGANTAR|DAFTAR ISI|DAFTAR PUSTAKA|LAMPIRAN)$/i) &&
+                !isTocSummaryBabLine(normalizedHeading)
+            ) {
+                skipDuplicatePengesahan = false;
+            } else {
+                i++;
+                continue;
+            }
         }
 
         if (!trimmedLine) {
@@ -538,8 +707,15 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
                 agendaBuffer = [];
             }
             elements.push(createKegiatanTable(kegiatan));
+            // Skip any duplicate Markdown table immediately following [TABEL_KEGIATAN]
+            skipNextMarkdownTable = true;
             i++;
             continue;
+        }
+
+        // Non-empty non-table line cancels pending duplicate-table skip
+        if (skipNextMarkdownTable && !trimmedLine.startsWith('|')) {
+            skipNextMarkdownTable = false;
         }
 
         // Agenda Detection Logic
@@ -575,51 +751,44 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
             continue;
         }
 
-        // Section markers (---)
-        if (trimmedLine === '---') {
+        // Section markers (---, ***, ___)
+        if (isHorizontalRuleLine(trimmedLine)) {
             i++;
             continue;
         }
 
-        // Skip duplicate trailing LEMBAR PENGESAHAN block from legacy Proker drafts (official one is Section 2)
-        if (skipDuplicatePengesahan) {
-            if (trimmedLine.match(/^(BAB\s+[IVX\d]+|DAFTAR PUSTAKA|LAMPIRAN)/i)) {
-                skipDuplicatePengesahan = false;
-            } else {
-                i++;
-                continue;
-            }
-        }
-
-        // Skip legacy hardcoded TOC lines right after automatic TableOfContents field
-        if (skipStaticToc) {
-            if (trimmedLine.match(/^(BAB\s+[IVX\d]+|KATA PENGANTAR|DAFTAR PUSTAKA|LAMPIRAN)/i) && !trimmedLine.includes('...')) {
-                skipStaticToc = false;
-            } else {
-                i++;
-                continue;
-            }
-        }
-
         // IMPORTANT: Detect legacy Table of Contents entries with dots (outside DAFTAR ISI block)
-        const tocMatch = trimmedLine.match(/^(.+?)\s*\.{3,}\s*(\d+|[ivxIVX]+)$/);
+        const tocMatch = normalizedHeading.match(/^(.+?)\s*\.{3,}\s*(\d+|[ivxIVX]+)$/);
         if (tocMatch) {
             i++;
             continue;
         }
 
         // BAB headers - add page break before each BAB (Heading 1 for Word automatic TOC)
-        if (trimmedLine.match(/^BAB\s+[IVX\d]+/i) && !trimmedLine.includes('...')) {
-            elements.push(new Paragraph({ children: [new PageBreak()] }));
-            const babFirstLine = cleanMarkdownSymbols(trimmedLine);
+        if (normalizedHeading.match(/^BAB\s+[IVX\d]+\b/i) && !isTocSummaryBabLine(normalizedHeading)) {
+            if (options.suppressFirstPageBreak && !suppressedFirstBreak && elements.length === 0) {
+                suppressedFirstBreak = true;
+            } else {
+                elements.push(new Paragraph({ children: [new PageBreak()] }));
+            }
+            const babFirstLine = cleanMarkdownSymbols(normalizedHeading);
 
-            // Check if next line is the BAB subtitle (like PENDAHULUAN)
+            // Check if next line is the BAB subtitle (like PENDAHULUAN) — ignore --- horizontal rules
             let babSecondLine = '';
             if (i + 1 < lines.length) {
-                const nextLine = lines[i + 1].trim();
-                if (nextLine && !nextLine.match(/^[A-Z]\.\s+/) && !nextLine.match(/^BAB\s+/) &&
-                    !nextLine.match(/^\d+\./) && nextLine === nextLine.toUpperCase() && nextLine.length < 50) {
-                    babSecondLine = cleanMarkdownSymbols(nextLine);
+                const nextRaw = lines[i + 1].trim();
+                const nextNorm = normalizeProkerHeadingLine(nextRaw);
+                if (
+                    nextNorm &&
+                    !isHorizontalRuleLine(nextRaw) &&
+                    /[A-Z]/.test(nextNorm) &&
+                    !nextNorm.match(/^[A-Z]\.\s+/) &&
+                    !nextNorm.match(/^BAB\s+/i) &&
+                    !nextNorm.match(/^\d+\./) &&
+                    nextNorm === nextNorm.toUpperCase() &&
+                    nextNorm.length < 50
+                ) {
+                    babSecondLine = cleanMarkdownSymbols(nextNorm);
                     i += 2;
                 } else {
                     i++;
@@ -653,14 +822,14 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
         }
 
         // Duplicate LEMBAR PENGESAHAN in AI body -> skip (Section 2 already renders official Lembar Pengesahan)
-        if (trimmedLine.match(/^LEMBAR PENGESAHAN$/i)) {
+        if (normalizedHeading.match(/^LEMBAR PENGESAHAN$/i)) {
             skipDuplicatePengesahan = true;
             i++;
             continue;
         }
 
         // DAFTAR ISI -> kerangka bersih tanpa pop-up updateFields Word dan tanpa angka halaman fiktif
-        if (trimmedLine.match(/^DAFTAR ISI$/i)) {
+        if (normalizedHeading.match(/^DAFTAR ISI$/i)) {
             elements.push(new Paragraph({ children: [new PageBreak()] }));
             elements.push(new Paragraph({
                 heading: HeadingLevel.HEADING_1,
@@ -718,7 +887,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
         }
 
         // Sub-section headers (KATA PENGANTAR, DAFTAR PUSTAKA, LAMPIRAN) -> Heading 1
-        if (trimmedLine.match(/^(KATA PENGANTAR|DAFTAR PUSTAKA|LAMPIRAN)$/i)) {
+        if (normalizedHeading.match(/^(KATA PENGANTAR|DAFTAR PUSTAKA|LAMPIRAN)$/i)) {
             elements.push(new Paragraph({ children: [new PageBreak()] }));
             elements.push(new Paragraph({
                 heading: HeadingLevel.HEADING_1,
@@ -727,7 +896,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
                 spacing: { before: 120, after: 240 },
                 children: [
                     new TextRun({
-                        text: cleanMarkdownSymbols(trimmedLine).toUpperCase(),
+                        text: cleanMarkdownSymbols(normalizedHeading).toUpperCase(),
                         font: FONT_FAMILY,
                         size: FONT_SIZE_HEADER,
                         bold: true,
@@ -739,7 +908,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
         }
 
         // Sub-BAB headers (A. B. C.) -> Heading 2 + keepNext
-        if (trimmedLine.match(/^[A-Z]\.\s+/)) {
+        if (normalizedHeading.match(/^[A-Z]\.\s+/)) {
             elements.push(new Paragraph({
                 heading: HeadingLevel.HEADING_2,
                 alignment: AlignmentType.LEFT,
@@ -747,7 +916,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
                 spacing: { before: 240, after: 120 },
                 children: [
                     new TextRun({
-                        text: cleanMarkdownSymbols(trimmedLine),
+                        text: cleanMarkdownSymbols(normalizedHeading),
                         font: FONT_FAMILY,
                         size: FONT_SIZE_NORMAL,
                         bold: true,
@@ -800,7 +969,7 @@ export function parseContentToParagraphs(content: string, kegiatan: Kegiatan[] =
     }
 
     // Handle remaining table lines
-    if (tableLines.length > 0) {
+    if (tableLines.length > 0 && !skipNextMarkdownTable) {
         const table = parseMarkdownTable(tableLines);
         if (table) {
             elements.push(table);
@@ -1117,6 +1286,12 @@ export async function getHeaderWithLogo(settings: KKGSettings): Promise<Header> 
 // Helper function to create the metadata table (Nomor, Lampiran, Perihal) using 3 columns
 export function createMetadataTable(data: SuratData): Table {
     const commonBorders = { top: { style: BorderStyle.NONE }, bottom: { style: BorderStyle.NONE }, left: { style: BorderStyle.NONE }, right: { style: BorderStyle.NONE } };
+    const cleanJenis = sanitizeText(data.jenis_kegiatan || 'Kegiatan KKG').trim();
+    const isSuratTugas = /tugas|spt|penugasan/i.test(cleanJenis) || /\/ST\//i.test(data.nomor_surat || '');
+    const perihalText = isSuratTugas
+        ? (/^surat\s+tugas/i.test(cleanJenis) ? cleanJenis : `Surat Tugas ${cleanJenis}`)
+        : (/^undangan\b/i.test(cleanJenis) ? cleanJenis : `Undangan ${cleanJenis}`);
+    const lampiranText = sanitizeText(data.lampiran || '-').trim() || '-';
 
     return new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1142,7 +1317,7 @@ export function createMetadataTable(data: SuratData): Table {
                 children: [
                     new TableCell({ width: { size: 15, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph('Lampiran', { spacing: { after: 0 } })] }),
                     new TableCell({ width: { size: 2, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph(':', { spacing: { after: 0 }, alignment: AlignmentType.CENTER })] }),
-                    new TableCell({ width: { size: 83, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph('-', { spacing: { after: 0 } })] }),
+                    new TableCell({ width: { size: 83, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph(lampiranText, { spacing: { after: 0 } })] }),
                 ]
             }),
             // Row 3: Perihal
@@ -1150,7 +1325,7 @@ export function createMetadataTable(data: SuratData): Table {
                 children: [
                     new TableCell({ width: { size: 15, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph('Perihal', { spacing: { after: 240 } })] }),
                     new TableCell({ width: { size: 2, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph(':', { spacing: { after: 240 }, alignment: AlignmentType.CENTER })] }),
-                    new TableCell({ width: { size: 83, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph(`Undangan ${data.jenis_kegiatan}`, { bold: true, spacing: { after: 240 } })] }),
+                    new TableCell({ width: { size: 83, type: WidthType.PERCENTAGE }, borders: commonBorders, children: [createParagraph(perihalText, { bold: true, spacing: { after: 240 } })] }),
                 ]
             }),
         ],
@@ -1232,7 +1407,7 @@ export function createSignatureBlock(data: SuratData, settings: KKGSettings): (P
             children: [new TextRun({ text: `1. Pengawas Pembina ${settings.nama_kkg || 'Gugus'}`, font: FONT_FAMILY, size: FONT_SIZE_SMALL })],
         }),
         new Paragraph({
-            children: [new TextRun({ text: `2. Ketua ${settings.nama_kkg || 'Gugus'}`, font: FONT_FAMILY, size: FONT_SIZE_SMALL })],
+            children: [new TextRun({ text: '2. Arsip', font: FONT_FAMILY, size: FONT_SIZE_SMALL })],
         }),
     ];
 }
@@ -1377,13 +1552,19 @@ export async function generateKopSuratDocx(kopSuratUrl?: string | null, isLandsc
 }
 
 /**
- * Helper untuk menentukan titimangsa Purwakarta berdasarkan tahun pembelajaran dan semester
- * Prota & Sem 1: Purwakarta, 13 Juli [startYear]
- * Sem 2: Purwakarta, 11 Januari [endYear]
+ * Helper untuk menentukan titimangsa berdasarkan tahun pembelajaran, semester, dan profil wilayah
+ * Prota & Sem 1: [Kabupaten], 13 Juli [startYear]
+ * Sem 2: [Kabupaten], 11 Januari [endYear]
  */
-export function getKaldikTitimangsa(tahunStr?: string, semester: number = 1): string {
-    let startYear = '2026';
-    let endYear = '2027';
+export function getKaldikTitimangsa(
+    tahunStr?: string,
+    semester: number = 1,
+    locationOrOpts?: string | { kabupaten?: string; regionProfile?: string }
+): string {
+    const now = new Date();
+    const defaultStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    let startYear = String(defaultStart);
+    let endYear = String(defaultStart + 1);
     if (tahunStr) {
         const match = String(tahunStr).match(/(\d{4})\s*[\/-]\s*(\d{4})/);
         if (match) {
@@ -1397,10 +1578,24 @@ export function getKaldikTitimangsa(tahunStr?: string, semester: number = 1): st
             }
         }
     }
+
+    let city = '';
+    if (typeof locationOrOpts === 'string') {
+        city = locationOrOpts.trim();
+    } else if (locationOrOpts && typeof locationOrOpts === 'object') {
+        const explicitKab = String(locationOrOpts.kabupaten || '').trim();
+        if (explicitKab) {
+            city = explicitKab.replace(/^(?:Kabupaten|Kota)\s+/i, '').trim();
+        } else if (locationOrOpts.regionProfile !== 'custom') {
+            city = 'Purwakarta';
+        }
+    } else {
+        city = 'Purwakarta';
+    }
+
     const isSem2 = semester === 2 || String(semester).includes('2');
-    return isSem2 
-        ? `Purwakarta, 11 Januari ${endYear}`
-        : `Purwakarta, 13 Juli ${startYear}`;
+    const datePart = isSem2 ? `11 Januari ${endYear}` : `13 Juli ${startYear}`;
+    return city ? `${city}, ${datePart}` : datePart;
 }
 
 /**

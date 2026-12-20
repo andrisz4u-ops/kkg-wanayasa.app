@@ -2,6 +2,15 @@ import { getTemplate } from './templates.js';
 import { normalizeSlide, answerIndex, teacherNotes } from './lesson-model.js';
 
 export const escapeXml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export function sanitizeSlideImageUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^data:image\/(svg\+xml|png|jpeg|jpg|webp|gif)(?:;(?:charset=[^;,]+|utf-?8|base64))*,/i.test(trimmed)) return trimmed;
+  return '';
+}
 const charWidth = (char, size) => size * (/[MW@%]/.test(char) ? .88 : /[il.,!:;' ]/.test(char) ? .3 : /[A-Z0-9]/.test(char) ? .64 : .54);
 export function wrapText(value, width, size) {
   const lines = [];
@@ -103,8 +112,48 @@ export function buildScene(input, templateId, { aspectRatio = '16:9', index = 0,
       circle(x + 30 + (w - 60) * (v.value - v.min) / (v.max - v.min), y + h / 2, 12, c.secondary);
       write(v.label, x + 24, y + 26, w - 48, 70, 30, { bold: true, align: 'center' });
     } else if (v.type === 'cycle' && v.nodes?.length >= 2) {
-      const items = v.nodes, nodeW = (w - 88) / 2, nodeH = Math.min(112, (h - 96) / 2);
-      const positions = [{ x: x + 24, y: y + 40 }, { x: x + w - nodeW - 24, y: y + 40 }, { x: x + w - nodeW - 24, y: y + h - nodeH - 32 }, { x: x + 24, y: y + h - nodeH - 32 }].slice(0, items.length);
+      const items = v.nodes;
+      let nodeW, nodeH, positions;
+      if (items.length <= 4) {
+        nodeW = (w - 88) / 2;
+        nodeH = Math.min(112, (h - 96) / 2);
+        positions = [
+          { x: x + 24, y: y + 40 },
+          { x: x + w - nodeW - 24, y: y + 40 },
+          { x: x + w - nodeW - 24, y: y + h - nodeH - 32 },
+          { x: x + 24, y: y + h - nodeH - 32 },
+        ].slice(0, items.length);
+      } else if (items.length === 5) {
+        const padX = 16;
+        const padY = h < 300 ? 12 : 18;
+        const gapX = 28;
+        const gapY = h < 300 ? 10 : 16;
+        nodeW = Math.min(195, (w - padX * 2 - gapX) / 2);
+        nodeH = Math.min(92, (h - padY * 2 - gapY * 2) / 3);
+        const midY = y + padY + (h - padY * 2 - nodeH) * 0.48;
+        const botY = y + h - padY - nodeH;
+        const rawGap = w - padX * 2 - nodeW * 2;
+        const botInset = Math.min(24, Math.max(0, (rawGap - 28) / 2));
+        positions = [
+          { x: x + (w - nodeW) / 2, y: y + padY },
+          { x: x + w - padX - nodeW, y: midY },
+          { x: x + w - padX - botInset - nodeW, y: botY },
+          { x: x + padX + botInset, y: botY },
+          { x: x + padX, y: midY },
+        ];
+      } else {
+        const count = items.length;
+        nodeW = Math.max(96, Math.min(148, (w - 48) / 3));
+        nodeH = Math.max(54, Math.min(76, (h - 48) / 3.2));
+        const rx = Math.max(20, (w - nodeW) / 2 - 16);
+        const ry = Math.max(20, (h - nodeH) / 2 - 16);
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        positions = items.map((_, i) => {
+          const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+          return { x: cx + Math.cos(angle) * rx - nodeW / 2, y: cy + Math.sin(angle) * ry - nodeH / 2 };
+        });
+      }
       positions.forEach((p, i) => {
         const next = positions[(i + 1) % positions.length];
         const shift = items.length === 2 ? i === 0 ? -13 : 13 : 0;
@@ -113,7 +162,12 @@ export function buildScene(input, templateId, { aspectRatio = '16:9', index = 0,
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         nodes.push({ kind: 'triangle', x: mx - 8, y: my - 8, w: 16, h: 16, fill: c.primary, rotation: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI + 90 });
       });
-      positions.forEach((p, i) => { box(p.x, p.y, nodeW, nodeH, c.paper, 14); write(items[i].label, p.x + 12, p.y + 18, nodeW - 24, nodeH - 28, 28, { bold: true, align: 'center' }); });
+      const textSize = items.length >= 5 ? (nodeH < 80 ? 18 : 22) : 28;
+      const textPadY = items.length >= 5 ? 10 : 18;
+      positions.forEach((p, i) => {
+        box(p.x, p.y, nodeW, nodeH, c.paper, 14);
+        write(items[i].label, p.x + 10, p.y + textPadY, nodeW - 20, nodeH - textPadY * 2, textSize, { bold: true, align: 'center', minSize: 13 });
+      });
     } else {
       const items = v.nodes || [], hh = (h - 48) / Math.max(1, items.length);
       items.forEach((node, i) => {
@@ -174,9 +228,11 @@ export function buildScene(input, templateId, { aspectRatio = '16:9', index = 0,
       box(xx, top, ww, bodyH, i % 2 ? c.paper : c.soft, 20);
       let curY = top + 24;
       if (card.badge) {
-        box(xx + 18, curY, Math.min(ww - 36, Math.max(50, card.badge.length * 11 + 18)), 28, c.primary, 8);
-        write(card.badge, xx + 20, curY + 3, ww - 40, 22, 15, { color: '#ffffff', bold: true, align: 'center' });
-        curY += 38;
+        const badgeTextW = [...String(card.badge)].reduce((n, ch) => n + charWidth(ch, 15), 0);
+        const badgeW = Math.min(ww - 36, Math.max(64, Math.ceil(badgeTextW) + 28));
+        box(xx + 18, curY, badgeW, 30, c.primary, 15);
+        write(card.badge, xx + 22, curY + 5, badgeW - 8, 22, 15, { color: '#ffffff', bold: true, align: 'center', minSize: 12, prop: `card-badge-${i}` });
+        curY += 40;
       }
       write(card.title, xx + 18, curY, ww - 36, 85, 28, { bold: true, prop: `card-title-${i}` });
       curY += 88;
@@ -190,17 +246,20 @@ export function buildScene(input, templateId, { aspectRatio = '16:9', index = 0,
   } else if (s.layout === 'quote') {
     write(s.quote, margin + 20, top + 22, bodyW - 40, 240, 44, { heading: true, prop: 'quote' }); write(s.author, margin + 20, top + 302, bodyW - 40, 60, 28, { color: c.muted });
   } else if (s.visual || s.image) {
-    const ww = bodyW * .47; bulletList(s.content, margin, top, bodyW - ww - 40, bodyH);
-    if (s.visual) visual(s.visual, right - ww, top, ww, bodyH);
-    else {
-      const isDiagram = s.image.url?.startsWith('data:image/svg+xml') || !!s.image.svgSpec || String(s.image.source || '').includes('Visual Engine');
-      if (isDiagram) {
-        box(right - ww, top, ww, bodyH, '#ffffff', 22, c.soft);
-        nodes.push({ kind: 'image', x: right - ww + 14, y: top + 14, w: ww - 28, h: bodyH - 28, url: s.image.url, alt: s.image.alt || s.title, fit: 'contain' });
-      } else {
-        nodes.push({ kind: 'image', x: right - ww, y: top, w: ww, h: bodyH, url: s.image.url, alt: s.image.alt || s.title });
+    const safeImageUrl = !s.visual && s.image ? sanitizeSlideImageUrl(s.image.url) : '';
+    if (s.visual || safeImageUrl) {
+      const ww = bodyW * .47; bulletList(s.content, margin, top, bodyW - ww - 40, bodyH);
+      if (s.visual) visual(s.visual, right - ww, top, ww, bodyH);
+      else {
+        const isDiagram = safeImageUrl.startsWith('data:image/svg+xml') || !!s.image.svgSpec || String(s.image.source || '').includes('Visual Engine');
+        if (isDiagram) {
+          box(right - ww, top, ww, bodyH, '#ffffff', 22, c.soft);
+          nodes.push({ kind: 'image', x: right - ww + 14, y: top + 14, w: ww - 28, h: bodyH - 28, url: safeImageUrl, alt: s.image.alt || s.title, fit: 'contain' });
+        } else {
+          nodes.push({ kind: 'image', x: right - ww, y: top, w: ww, h: bodyH, url: safeImageUrl, alt: s.image.alt || s.title });
+        }
       }
-    }
+    } else bulletList(s.content, margin, top, bodyW, bodyH);
   } else bulletList(s.content, margin, top, bodyW, bodyH);
   return { width, height, nodes, warnings, notes: teacherNotes(s) };
 }
@@ -209,7 +268,10 @@ export function sceneSvg(scene, label = 'Slide pembelajaran') {
     if (node.kind === 'rect') return `<rect x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" rx="${node.radius || 0}" fill="${node.fill}"${node.stroke ? ` stroke="${node.stroke}" stroke-width="2"` : ''}/>`;
     if (node.kind === 'ellipse') return `<ellipse cx="${node.x + node.w / 2}" cy="${node.y + node.h / 2}" rx="${node.w / 2}" ry="${node.h / 2}" fill="${node.fill}"${node.stroke ? ` stroke="${node.stroke}"` : ''}/>`;
     if (node.kind === 'line') return `<line x1="${node.x}" y1="${node.y}" x2="${node.x2}" y2="${node.y2}" stroke="${node.color}" stroke-width="${node.thickness}"/>`;
-    if (node.kind === 'image') return `<image href="${escapeXml(node.url)}" x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" preserveAspectRatio="${node.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'}"><title>${escapeXml(node.alt)}</title></image>`;
+    if (node.kind === 'image') {
+      const safeUrl = sanitizeSlideImageUrl(node.url);
+      return safeUrl ? `<image href="${escapeXml(safeUrl)}" x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" preserveAspectRatio="${node.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'}"><title>${escapeXml(node.alt)}</title></image>` : '';
+    }
     if (node.kind === 'triangle') return `<polygon points="${node.x + node.w / 2},${node.y} ${node.x + node.w},${node.y + node.h} ${node.x},${node.y + node.h}" fill="${node.fill}" transform="rotate(${node.rotation} ${node.x + node.w / 2} ${node.y + node.h / 2})"/>`;
     const xx = node.align === 'center' ? node.x + node.w / 2 : node.align === 'right' ? node.x + node.w : node.x;
     const lineSpacing = node.size <= 22 ? 1.18 : 1.23;

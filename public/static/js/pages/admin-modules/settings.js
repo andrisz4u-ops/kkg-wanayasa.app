@@ -42,13 +42,8 @@ window.loadAdminSettings = async function loadAdminSettings() {
     setVal('profil-kutipan_pengawas', s.kutipan_pengawas);
     setVal('profil-kutipan_ketua', s.kutipan_ketua);
 
-    setVal('settings-mistral_api_key', s.mistral_api_key || '');
-    setVal('settings-z_ai_api_key', s.z_ai_api_key || '');
-    setVal('settings-gemini_api_key', s.gemini_api_key || '');
-    setVal('settings-groq_api_key', s.groq_api_key || '');
-    setVal('settings-vertex_api_key', s.vertex_api_key || '');
-    setVal('settings-vertex_project_id', s.vertex_project_id || '');
     setVal('settings-vultr_api_key', s.vultr_api_key || '');
+    updateOptionalApiKeyStatus('vultr_api_key', Boolean(s.vultr_api_key));
     setVal('profil-app_name', s.app_name || 'RuangKKG');
     setVal('profil-app_url', s.app_url || '');
     setVal('profil-gugus', s.gugus || '');
@@ -89,6 +84,62 @@ function setVal(id, val) {
   const el = document.getElementById(id);
   if (el) el.value = val || '';
 }
+
+const OPTIONAL_API_KEY_LABELS = {
+  vultr_api_key: 'Vultr Serverless API Key',
+  mistral_api_key: 'Mistral API Key',
+  gemini_api_key: 'Gemini API Key',
+  z_ai_api_key: 'Z.AI API Key',
+  bedrock_api_key: 'Bedrock API Key',
+  vertex_api_key: 'Vertex API Key',
+};
+
+function updateOptionalApiKeyStatus(keyName, isConfigured) {
+  const badge = document.getElementById(`settings-${keyName}-status`);
+  const clearBtn = document.getElementById(`btn-clear-${keyName}`);
+  if (badge) {
+    if (isConfigured) {
+      badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+      badge.textContent = 'Tersimpan (Terenkripsi)';
+    } else {
+      badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
+      badge.textContent = 'Belum disetel';
+    }
+  }
+  if (clearBtn) {
+    clearBtn.disabled = !isConfigured;
+    clearBtn.classList.toggle('opacity-50', !isConfigured);
+    clearBtn.classList.toggle('cursor-not-allowed', !isConfigured);
+  }
+}
+
+window.clearOptionalApiKey = async function clearOptionalApiKey(keyName = 'vultr_api_key') {
+  if (!Object.prototype.hasOwnProperty.call(OPTIONAL_API_KEY_LABELS, keyName)) {
+    moduleToast('Profil', 'Kunci API tidak dikenali', 'warning');
+    return;
+  }
+  const label = OPTIONAL_API_KEY_LABELS[keyName];
+  const ok = await confirm(
+    `Hapus / reset ${label} yang tersimpan di server?\n\nPengaturan organisasi lainnya (dan draf form yang belum disimpan) tidak akan berubah.`,
+    `Reset ${label}`
+  );
+  if (!ok) return;
+
+  const clearBtn = document.getElementById(`btn-clear-${keyName}`);
+  if (clearBtn) clearBtn.disabled = true;
+  try {
+    await api('/admin/settings', {
+      method: 'PUT',
+      body: { [keyName]: '' },
+    });
+    setVal(`settings-${keyName}`, '');
+    updateOptionalApiKeyStatus(keyName, false);
+    moduleToast('Profil', `${label} berhasil dihapus dari pengaturan`, 'success');
+  } catch (e) {
+    moduleToast('Profil', e.message || `Gagal menghapus ${label}`, 'error');
+    if (clearBtn) clearBtn.disabled = false;
+  }
+};
 
 function renderLiveKopSuratPreview(overrideLogo) {
   const box = document.getElementById('kop-surat-live-preview');
@@ -227,8 +278,12 @@ window.saveProfilKKG = async function () {
       kutipan_pengawas: document.getElementById('profil-kutipan_pengawas')?.value || '',
       kutipan_ketua: document.getElementById('profil-kutipan_ketua')?.value || '',
       theme_color: document.getElementById('profil-theme_color')?.value || 'teal',
-      vultr_api_key: document.getElementById('settings-vultr_api_key')?.value || '',
     };
+
+    const rawVultrKey = (document.getElementById('settings-vultr_api_key')?.value || '').trim();
+    if (rawVultrKey && !rawVultrKey.includes('****')) {
+      data.vultr_api_key = rawVultrKey;
+    }
 
     const strukturEl = document.getElementById('profil-struktur_organisasi');
     if (strukturEl) data.struktur_organisasi = strukturEl.value || '';
@@ -237,10 +292,15 @@ window.saveProfilKKG = async function () {
 
     await api('/admin/settings', { method: 'PUT', body: data });
 
+    if (data.vultr_api_key) {
+      updateOptionalApiKeyStatus('vultr_api_key', true);
+    }
+
     // Update global state without leaking secret API keys into window.state
     const { vultr_api_key: _ignoredSecret, ...publicSettings } = data;
+    state.settings = { ...(state.settings || {}), ...publicSettings };
     if (window.state) {
-      window.state.settings = { ...window.state.settings, ...publicSettings };
+      window.state.settings = { ...(window.state.settings || {}), ...publicSettings };
     }
     if (data.theme_color) {
       applyThemeColor(data.theme_color, true);
@@ -326,22 +386,27 @@ window.uploadLogo = async function (input) {
       if (!data.success) throw new Error(data.error?.message || data.message || 'Gagal upload logo');
 
       const safeUploadedLogo = sanitizeSafeUrl(data.data?.logo_url) || '/static/img/logo-kkg.png';
-      // Update preview
+      // Update preview & live Kop Surat without reloading the page (preserves unsaved form drafts)
       previewContainer.innerHTML = `<img src="${escapeHtml(safeUploadedLogo)}" alt="Logo KKG" class="w-full h-full object-contain" onerror="this.src='/static/img/logo-kkg.png'">`;
+      currentLogoPreviewUrl = safeUploadedLogo;
+      renderLiveKopSuratPreview(safeUploadedLogo);
 
-      // Update state
-      if (window.state && window.state.settings) {
-        window.state.settings.logo_url = safeUploadedLogo;
-        const iconLink = document.querySelector("link[rel*='icon']");
-        if (iconLink) iconLink.href = safeUploadedLogo;
-        const appleIcon = document.querySelector("link[rel='apple-touch-icon']");
-        if (appleIcon) appleIcon.href = safeUploadedLogo;
+      // Update reactive state & browser/shell logo DOM
+      state.settings = { ...(state.settings || {}), logo_url: safeUploadedLogo };
+      if (window.state) {
+        window.state.settings = { ...(window.state.settings || {}), logo_url: safeUploadedLogo };
       }
+      const iconLink = document.querySelector("link[rel*='icon']");
+      if (iconLink) iconLink.href = safeUploadedLogo;
+      const appleIcon = document.querySelector("link[rel='apple-touch-icon']");
+      if (appleIcon) appleIcon.href = safeUploadedLogo;
+      document.querySelectorAll('[data-org-logo]').forEach((imgEl) => {
+        if (imgEl.tagName === 'IMG') imgEl.src = safeUploadedLogo;
+      });
 
-      moduleToast('Profil', 'Logo berhasil diunggah', 'success');
-
-      // Reload to update logo everywhere
-      setTimeout(() => window.location.reload(), 1500);
+      document.dispatchEvent(new CustomEvent('settings-updated', { detail: { logo_url: safeUploadedLogo } }));
+      input.value = '';
+      moduleToast('Profil', 'Logo berhasil diunggah tanpa me-reload halaman', 'success');
 
     } catch (e) {
       console.error(e);
@@ -359,6 +424,7 @@ window.uploadLogo = async function (input) {
 // ============================================================================
 
 const signaturePadStates = {};
+const signaturePadCleanups = {};
 
 function renderSignerAssetPreview(roleType, kind, hasAsset) {
   const previewId = kind === 'stamp'
@@ -477,6 +543,10 @@ window.initSignaturePad = function (roleType) {
   const canvas = document.getElementById(`sig-canvas-${roleType}`);
   if (!canvas) return;
   if (canvas.dataset.padBound === 'true') return;
+  if (typeof signaturePadCleanups[roleType] === 'function') {
+    signaturePadCleanups[roleType]();
+    delete signaturePadCleanups[roleType];
+  }
   canvas.dataset.padBound = 'true';
 
   const ctx = canvas.getContext('2d');
@@ -549,8 +619,20 @@ window.initSignaturePad = function (roleType) {
   };
 
   const endStroke = () => {
+    if (!canvas.isConnected) {
+      cleanupPad();
+      return;
+    }
     padState.drawing = false;
   };
+
+  const cleanupPad = () => {
+    window.removeEventListener('mouseup', endStroke);
+    if (signaturePadCleanups[roleType] === cleanupPad) {
+      delete signaturePadCleanups[roleType];
+    }
+  };
+  signaturePadCleanups[roleType] = cleanupPad;
 
   canvas.addEventListener('mousedown', startStroke);
   canvas.addEventListener('mousemove', moveStroke);

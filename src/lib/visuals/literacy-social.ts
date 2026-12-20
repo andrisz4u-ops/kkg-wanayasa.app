@@ -1325,7 +1325,7 @@ export function renderAlurKegiatanEkonomiSvg(params: { pointer?: string; fokus?:
     <!-- Contoh Pelaku -->
     <rect x="8" y="132" width="108" height="34" rx="4" fill="#fff7ed" stroke="#fed7aa" stroke-width="1"/>
     <text x="62" y="145" text-anchor="middle" font-size="8" font-weight="bold" fill="#c2410c">Contoh Lapangan:</text>
-    <text x="62" y="158" text-anchor="middle" font-size="7.5" fill="#9a3412">Siswa, Keluarga, Pembeli</text>
+    <text x="62" y="158" text-anchor="middle" font-size="7.5" fill="#9a3412">Murid, Keluarga, Pembeli</text>
 
     <!-- Target Badge if active -->
     ${activeIdx === 2 ? `
@@ -2393,7 +2393,7 @@ export function renderKoperasiSekolahSvg(params: KoperasiSekolahParams): string 
     { id: 'rat', name: 'Rapat Anggota Tahunan (RAT)', role: 'Kekuasaan Tertinggi', x: 190, y: 55 },
     { id: 'pengawas', name: 'Pengawas', role: 'Pengawasan', x: 110, y: 110 },
     { id: 'pengurus', name: 'Pengurus', role: 'Pelaksana Usaha', x: 270, y: 110 },
-    { id: 'anggota', name: 'Anggota Koperasi (Siswa &amp; Guru)', role: 'Pemilik &amp; Pengguna', x: 190, y: 165 }
+    { id: 'anggota', name: 'Anggota Koperasi (Murid &amp; Guru)', role: 'Pemilik &amp; Pengguna', x: 190, y: 165 }
   ];
 
   let target = org.find(o => pointer.includes(o.id)) || org[0];

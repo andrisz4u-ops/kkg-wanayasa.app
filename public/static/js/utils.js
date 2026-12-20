@@ -658,17 +658,27 @@ export function moduleToast(section, message, type = 'info') {
  */
 export function getQueryParams() {
   const params = {};
-  const hash = window.location.hash;
+
+  if (typeof window === 'undefined') return params;
+
+  // Primary: path-based query string (?token=...)
+  if (window.location.search) {
+    const searchParams = new URLSearchParams(window.location.search);
+    searchParams.forEach((value, key) => {
+      if (key) params[key] = value;
+    });
+  }
+
+  // Fallback: legacy hash query string (#/reset-password?token=...)
+  const hash = window.location.hash || '';
   const queryStart = hash.indexOf('?');
 
   if (queryStart !== -1) {
     const queryString = hash.substring(queryStart + 1);
-    const pairs = queryString.split('&');
-
-    pairs.forEach(pair => {
-      const [key, value] = pair.split('=');
-      if (key) {
-        params[decodeURIComponent(key)] = decodeURIComponent(value || '');
+    const hashParams = new URLSearchParams(queryString);
+    hashParams.forEach((value, key) => {
+      if (key && !(key in params)) {
+        params[key] = value;
       }
     });
   }

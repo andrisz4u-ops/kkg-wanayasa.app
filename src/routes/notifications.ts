@@ -29,8 +29,10 @@ notifications.use('*', async (c, next) => {
 // Get notifications
 notifications.get('/', async (c) => {
     const user = c.get('user');
-    const limit = Number(c.req.query('limit')) || 20;
-    const offset = Number(c.req.query('offset')) || 0;
+    const rawLimit = Number(c.req.query('limit'));
+    const rawOffset = Number(c.req.query('offset'));
+    const limit = Math.min(100, Math.max(1, Math.trunc((Number.isFinite(rawLimit) && rawLimit) || 20)));
+    const offset = Math.max(0, Math.trunc((Number.isFinite(rawOffset) && rawOffset) || 0));
     const unreadOnly = c.req.query('unread') === 'true';
 
     try {

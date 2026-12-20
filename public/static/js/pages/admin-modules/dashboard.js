@@ -1,7 +1,7 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
 import { ensureExternalLib } from '../../lib/cdn-loader.js';
-import { debounce, escapeHtml, formatDate, formatDateTime, formatRelativeTime, sanitizeCsvCell } from '../../utils.js';
+import { debounce, escapeHtml, formatDate, formatDateTime, formatRelativeTime, sanitizeCsvCell, confirm } from '../../utils.js';
 import {
   dashboardRefreshInterval, setDashboardRefreshInterval,
   dashboardPeriodDays,
@@ -63,6 +63,12 @@ function updateDashboardMetrics(stats, approvalStats) {
   setMetricValue('total-proker', stats.total_proker || 0);
   setMetricValue('total-kegiatan', stats.total_kegiatan || 0);
 
+  const periodDays = Number(stats.analytics?.period_days || dashboardPeriodDays || 30);
+  const newUsersLabelEl = document.getElementById('metric-new-users-label');
+  if (newUsersLabelEl) {
+    newUsersLabelEl.textContent = `User Baru (${periodDays} Hari Terakhir)`;
+  }
+
   setMetricValue('metric-new-users', stats.analytics?.new_users_this_month || 0);
   setMetricValue('metric-active-users', stats.analytics?.active_users_today || 0);
   setMetricValue('metric-pending-users', approvalStats?.pending || 0);
@@ -87,9 +93,9 @@ function updateSlaOverview(stats, approvalStats) {
 
   container.innerHTML = badges.map((b) => {
     const toneMap = {
-      rose: 'bg-rose-50 text-rose-700 border-rose-200',
-      amber: 'bg-amber-50 text-amber-700 border-amber-200',
-      emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      rose: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+      amber: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+      emerald: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
     };
     return `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs border ${toneMap[b.tone]}">${escapeHtml(b.text)}</span>`;
   }).join('');
@@ -161,17 +167,17 @@ window.loadDashboardActivity = async function loadDashboardActivity() {
     }
 
     container.innerHTML = logs.map(log => `
-       <div class="flex gap-3 items-start p-3 rounded-xl bg-white border border-slate-200/80 hover:border-slate-300 transition-colors shadow-2xs">
-          <div class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs" style="background: var(--color-primary-light); color: var(--color-primary);">
+       <div class="flex gap-3 items-start p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 transition-colors shadow-2xs">
+          <div class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs bg-[var(--color-primary-light)] dark:bg-slate-700" style="color: var(--color-primary);">
              <i class="fas ${getActionIcon(log.action)}" aria-hidden="true"></i>
           </div>
           <div class="min-w-0 flex-1">
-             <p class="text-sm font-medium text-slate-900 truncate">
+             <p class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                <span class="font-bold">${escapeHtml(log.user_name || 'System')}</span> 
-               <span class="text-slate-500 font-normal">melakukan</span> 
+               <span class="text-slate-500 dark:text-slate-400 font-normal">melakukan</span> 
                <span class="font-semibold" style="color: var(--color-primary);">${escapeHtml(log.action)}</span>
              </p>
-             <p class="text-xs text-slate-500 mt-0.5">${formatActivityTime(log.created_at)}</p>
+             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${formatActivityTime(log.created_at)}</p>
           </div>
        </div>
     `).join('');
@@ -209,16 +215,16 @@ async function loadPendingUsersWidget() {
     }
 
     container.innerHTML = pendingUsers.map((u) => `
-      <div class="rounded-xl border border-slate-200/80 p-3 bg-white shadow-xs">
+      <div class="rounded-xl border border-slate-200/80 dark:border-slate-700 p-3 bg-white dark:bg-slate-800/80 shadow-xs">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <p class="font-semibold text-slate-900 truncate">${escapeHtml(u.nama)}</p>
-            <p class="text-xs text-slate-500 truncate">${escapeHtml(u.email)}</p>
-            <p class="text-[11px] text-slate-500 mt-1">${escapeHtml(u.sekolah || 'Sekolah belum diisi')}</p>
+            <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">${escapeHtml(u.nama)}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(u.email)}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(u.sekolah || 'Sekolah belum diisi')}</p>
           </div>
           <div class="flex items-center gap-1.5">
-            <button onclick="approvePendingUserDashboard(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">Setujui</button>
-            <button onclick="rejectPendingUserDashboard(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">Tolak</button>
+            <button type="button" onclick="approvePendingUserDashboard(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 border border-emerald-200 dark:border-emerald-800 cursor-pointer">Setujui</button>
+            <button type="button" onclick="rejectPendingUserDashboard(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/70 border border-rose-200 dark:border-rose-800 cursor-pointer">Tolak</button>
           </div>
         </div>
       </div>
@@ -269,10 +275,10 @@ async function loadDashboardTaskList(stats, approvalStats) {
   }
 
   const toneMap = {
-    blue: 'border-blue-200 bg-blue-50/70 text-blue-900',
-    amber: 'border-amber-200 bg-amber-50/70 text-amber-900',
-    rose: 'border-rose-200 bg-rose-50/70 text-rose-900',
-    emerald: 'border-emerald-200 bg-emerald-50/70 text-emerald-900',
+    blue: 'border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200',
+    amber: 'border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200',
+    rose: 'border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200',
+    emerald: 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200',
   };
 
   container.innerHTML = tasks.map((task) => `
@@ -296,11 +302,75 @@ window.rejectPendingUserDashboard = async function (userId, userName = '') {
 
 
 // ============================================
-// Chart Functions
+// Chart Functions (Light / Dark Mode Adaptive)
 // ============================================
 
 let activityChart = null;
 let memberChart = null;
+let chartThemeObserverBound = false;
+
+export function getChartThemeColors() {
+  const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  return {
+    isDark,
+    tickColor: isDark ? '#cbd5e1' : '#475569',
+    legendColor: isDark ? '#e2e8f0' : '#334155',
+    gridColor: isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.08)',
+    tooltipBg: isDark ? '#0f172a' : '#ffffff',
+    tooltipTitle: isDark ? '#f8fafc' : '#0f172a',
+    tooltipBody: isDark ? '#cbd5e1' : '#334155',
+    tooltipBorder: isDark ? '#334155' : '#e2e8f0',
+    doughnutBorder: isDark ? '#0f172a' : '#ffffff',
+  };
+}
+
+function applyThemeToChartInstance(chart, kind) {
+  if (!chart?.options) return;
+  const theme = getChartThemeColors();
+  chart.options.plugins = chart.options.plugins || {};
+  chart.options.plugins.legend = {
+    ...(chart.options.plugins.legend || {}),
+    labels: {
+      ...(chart.options.plugins.legend?.labels || {}),
+      color: theme.legendColor,
+    },
+  };
+  chart.options.plugins.tooltip = {
+    ...(chart.options.plugins.tooltip || {}),
+    backgroundColor: theme.tooltipBg,
+    titleColor: theme.tooltipTitle,
+    bodyColor: theme.tooltipBody,
+    borderColor: theme.tooltipBorder,
+    borderWidth: 1,
+  };
+  if (kind === 'line' && chart.options.scales) {
+    for (const axis of ['x', 'y']) {
+      if (!chart.options.scales[axis]) chart.options.scales[axis] = {};
+      chart.options.scales[axis].ticks = {
+        ...(chart.options.scales[axis].ticks || {}),
+        color: theme.tickColor,
+      };
+      chart.options.scales[axis].grid = {
+        ...(chart.options.scales[axis].grid || {}),
+        color: theme.gridColor,
+      };
+    }
+  }
+  if (kind === 'doughnut' && chart.data?.datasets?.[0]) {
+    chart.data.datasets[0].borderColor = theme.doughnutBorder;
+  }
+  chart.update?.('none');
+}
+
+function ensureChartDarkModeObserver() {
+  if (chartThemeObserverBound || typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  chartThemeObserverBound = true;
+  const observer = new MutationObserver(() => {
+    if (activityChart) applyThemeToChartInstance(activityChart, 'line');
+    if (memberChart) applyThemeToChartInstance(memberChart, 'doughnut');
+  });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+}
 
 window.initDashboardCharts = async function () {
   try {
@@ -311,6 +381,8 @@ window.initDashboardCharts = async function () {
     ]);
     const trends = trendsRes.data;
     const memberData = memberRes.data;
+    const chartTheme = getChartThemeColors();
+    ensureChartDarkModeObserver();
 
     // Activity Chart — aligned union X-axis across Generasi AI, Absensi & Surat
     const activityCtx = document.getElementById('activity-chart');
@@ -338,7 +410,29 @@ window.initDashboardCharts = async function () {
           responsive: true,
           maintainAspectRatio: false,
           interaction: { mode: 'index', intersect: false },
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+          plugins: {
+            legend: {
+              labels: { color: chartTheme.legendColor, usePointStyle: true }
+            },
+            tooltip: {
+              backgroundColor: chartTheme.tooltipBg,
+              titleColor: chartTheme.tooltipTitle,
+              bodyColor: chartTheme.tooltipBody,
+              borderColor: chartTheme.tooltipBorder,
+              borderWidth: 1,
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: chartTheme.tickColor },
+              grid: { color: chartTheme.gridColor },
+            },
+            y: {
+              beginAtZero: true,
+              ticks: { precision: 0, color: chartTheme.tickColor },
+              grid: { color: chartTheme.gridColor },
+            }
+          }
         }
       });
     }
@@ -356,10 +450,27 @@ window.initDashboardCharts = async function () {
           datasets: [{
             data: hasSchools ? bySchool.map(s => s.count) : [1],
             backgroundColor: ['#3b82f6', '#10b981', '#a855f7', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#6366f1', '#14b8a6'],
-            borderWidth: 0
+            borderColor: chartTheme.doughnutBorder,
+            borderWidth: 2
           }]
         },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { usePointStyle: true, font: { size: 10 } } } } }
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: { usePointStyle: true, color: chartTheme.legendColor, font: { size: 10 } }
+            },
+            tooltip: {
+              backgroundColor: chartTheme.tooltipBg,
+              titleColor: chartTheme.tooltipTitle,
+              bodyColor: chartTheme.tooltipBody,
+              borderColor: chartTheme.tooltipBorder,
+              borderWidth: 1,
+            }
+          }
+        }
       });
       const memberDetails = memberCtx.closest('details');
       if (memberDetails && !memberDetails.dataset.chartResizeBound) {
@@ -398,27 +509,27 @@ function getSchoolStatusMeta(totalAll) {
     return {
       text: 'Belum Aktif',
       dot: 'bg-rose-500',
-      cls: 'bg-rose-50 text-rose-700 border-rose-200',
+      cls: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
     };
   }
   if (totalAll < 5) {
     return {
       text: 'Cukup Aktif',
       dot: 'bg-amber-500',
-      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+      cls: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800',
     };
   }
   if (totalAll < 15) {
     return {
       text: 'Aktif',
       dot: 'bg-sky-500',
-      cls: 'bg-sky-50 text-sky-700 border-sky-200',
+      cls: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
     };
   }
   return {
     text: 'Sangat Aktif',
     dot: 'bg-emerald-500',
-    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    cls: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
   };
 }
 
@@ -540,30 +651,30 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
           ];
 
           return `
-            <button type="button" onclick="window.openSchoolAiDetailModal(${schoolIdx})" class="text-left p-5 rounded-2xl border relative overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer focus:outline-none focus:ring-2" style="background: linear-gradient(180deg, var(--color-primary-light) 0%, #ffffff 100%); border-color: var(--studio-action-soft);">
+            <button type="button" onclick="window.openSchoolAiDetailModal(${schoolIdx})" class="text-left p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700 bg-gradient-to-b from-[var(--color-primary-light)] to-white dark:from-slate-800 dark:to-slate-900 relative overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer focus:outline-none focus:ring-2">
               <div class="flex items-center justify-between mb-3">
                 <span class="w-9 h-9 rounded-xl border inline-flex items-center justify-center text-sm ${m.iconCls}">
                   <i class="fas ${m.icon}" aria-hidden="true"></i>
                 </span>
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${m.badge}">${m.label}</span>
               </div>
-              <h4 class="font-bold text-slate-900 text-base tracking-tight truncate" title="${escapeHtml(sch.nama)}">${escapeHtml(sch.nama)}</h4>
+              <h4 class="font-bold text-slate-900 dark:text-slate-100 text-base tracking-tight truncate" title="${escapeHtml(sch.nama)}">${escapeHtml(sch.nama)}</h4>
               <div class="flex items-baseline justify-between gap-2 mt-1.5 mb-3">
                 <div class="flex items-baseline gap-1.5">
                   <span class="text-3xl font-extrabold font-display" style="color: var(--color-primary);">${sch.total_all}</span>
-                  <span class="text-xs text-slate-500 font-medium">proses AI</span>
+                  <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">proses AI</span>
                 </div>
-                <span class="text-[11px] font-semibold text-slate-600">${escapeHtml(formatSchoolParticipation(sch))}</span>
+                <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(formatSchoolParticipation(sch))}</span>
               </div>
-              <div class="grid grid-cols-3 gap-1.5 py-2.5 px-2.5 rounded-xl bg-white/95 border border-slate-200/70 text-center text-[11px] mb-3">
+              <div class="grid grid-cols-3 gap-1.5 py-2.5 px-2.5 rounded-xl bg-white/95 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700 text-center text-[11px] mb-3">
                 ${modules.map((mod) => `
                   <div class="py-0.5">
-                    <span class="text-slate-500 block text-[9px] uppercase font-semibold">${mod.label}</span>
-                    <strong class="${mod.val > 0 ? 'text-slate-900 font-bold' : 'text-slate-400 font-medium'}">${mod.val}</strong>
+                    <span class="text-slate-500 dark:text-slate-400 block text-[9px] uppercase font-semibold">${mod.label}</span>
+                    <strong class="${mod.val > 0 ? 'text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-400 dark:text-slate-500 font-medium'}">${mod.val}</strong>
                   </div>
                 `).join('')}
               </div>
-              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
                 <p class="truncate">${teacherInfo}</p>
                 <span class="shrink-0 font-semibold" style="color: var(--color-primary);">Rincian <i class="fas fa-chevron-right text-[9px]" aria-hidden="true"></i></span>
               </div>
@@ -593,37 +704,37 @@ window.loadSchoolAiAnalytics = async function loadSchoolAiAnalytics(month = '') 
 
       const numCell = (val, activeCls) => {
         const n = Number(val) || 0;
-        return `<td class="px-2.5 py-3 text-center font-semibold ${n > 0 ? activeCls : 'text-slate-300 font-normal'}">${n}</td>`;
+        return `<td class="px-2.5 py-3 text-center font-semibold ${n > 0 ? activeCls : 'text-slate-300 dark:text-slate-600 font-normal'}">${n}</td>`;
       };
 
       const participationText = formatSchoolParticipation(s);
 
       return `
-        <tr class="hover:bg-slate-50/90 transition-colors">
+        <tr class="odd:bg-white even:bg-slate-50/60 dark:odd:bg-slate-900 dark:even:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors">
           <td class="px-3 py-3 text-center">${rankBadge}</td>
           <td class="px-4 py-3">
             <button type="button" onclick="window.openSchoolAiDetailModal(${idx})" class="text-left group cursor-pointer focus:outline-none">
-              <div class="font-semibold text-slate-900 group-hover:underline flex items-center gap-1.5">
+              <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:underline flex items-center gap-1.5">
                 <span>${escapeHtml(s.nama)}</span>
-                ${s.total_all > 0 ? '<i class="fas fa-arrow-up-right-from-square text-[10px] text-slate-400 group-hover:text-slate-700" aria-hidden="true"></i>' : ''}
+                ${s.total_all > 0 ? '<i class="fas fa-arrow-up-right-from-square text-[10px] text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200" aria-hidden="true"></i>' : ''}
               </div>
-              <div class="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span>NPSN: ${escapeHtml(s.npsn || '-')}</span>
                 <span>•</span>
-                <span class="${(s.active_teachers_count || 0) > 0 ? 'font-medium text-slate-700' : 'text-slate-400'}">${escapeHtml(participationText)}</span>
+                <span class="${(s.active_teachers_count || 0) > 0 ? 'font-medium text-slate-700 dark:text-slate-200' : 'text-slate-400'}">${escapeHtml(participationText)}</span>
                 ${s.is_sekolah_penggerak ? '<span>•</span><span class="font-semibold" style="color: var(--color-primary);">Sekolah Penggerak</span>' : ''}
               </div>
             </button>
           </td>
-          ${numCell(s.total_cp, 'text-teal-700')}
-          ${numCell(s.total_rpp, 'text-emerald-700')}
-          ${numCell(s.total_asesmen, 'text-sky-700')}
-          ${numCell(s.total_program, 'text-purple-700')}
-          ${numCell(s.total_slide, 'text-amber-700')}
-          ${numCell(s.total_tts, 'text-rose-700')}
+          ${numCell(s.total_cp, 'text-teal-700 dark:text-teal-400')}
+          ${numCell(s.total_rpp, 'text-emerald-700 dark:text-emerald-400')}
+          ${numCell(s.total_asesmen, 'text-sky-700 dark:text-sky-400')}
+          ${numCell(s.total_program, 'text-purple-700 dark:text-purple-400')}
+          ${numCell(s.total_slide, 'text-amber-700 dark:text-amber-400')}
+          ${numCell(s.total_tts, 'text-rose-700 dark:text-rose-400')}
           <td class="px-3 py-3 text-center">
-            <div class="font-bold text-slate-900 text-sm">${s.total_all}</div>
-            <div class="w-16 mx-auto bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden">
+            <div class="font-bold text-slate-900 dark:text-slate-100 text-sm">${s.total_all}</div>
+            <div class="w-16 mx-auto bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 mt-1 overflow-hidden">
               <div class="h-1.5 rounded-full" style="width: ${pct}%; background: var(--color-primary);"></div>
             </div>
           </td>
@@ -674,18 +785,18 @@ window.openSchoolAiDetailModal = function openSchoolAiDetailModal(schoolIndex) {
   modal.className = 'fixed inset-0 z-[10000] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in';
 
   modal.innerHTML = `
-    <div class="bg-white text-slate-900 rounded-3xl max-w-4xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 relative max-h-[90vh] overflow-y-auto">
-      <div class="flex items-start justify-between gap-4 pb-4 mb-5 border-b border-slate-100">
+    <div class="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-3xl max-w-4xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 dark:border-slate-700 relative max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2 mb-1">
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border" style="background: var(--color-primary-light); border-color: var(--studio-action-soft); color: var(--color-primary);">Peringkat #${school.rank || (Number(schoolIndex) + 1)}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-[var(--color-primary-light)] dark:bg-slate-800" style="color: var(--color-primary);">Peringkat #${school.rank || (Number(schoolIndex) + 1)}</span>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${status.cls}"><span class="w-1.5 h-1.5 rounded-full ${status.dot}"></span>${status.text}</span>
-            <span class="text-xs text-slate-500">${escapeHtml(monthLabel)}</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(monthLabel)}</span>
           </div>
-          <h3 id="school-ai-detail-title" class="font-display text-xl sm:text-2xl font-bold text-slate-900 truncate">${escapeHtml(school.nama)}</h3>
-          <p class="text-xs text-slate-500 mt-0.5">NPSN: ${escapeHtml(school.npsn || '-')} · ${escapeHtml(formatSchoolParticipation(school))} · Total <strong>${school.total_all || 0} proses AI</strong></p>
+          <h3 id="school-ai-detail-title" class="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 truncate">${escapeHtml(school.nama)}</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">NPSN: ${escapeHtml(school.npsn || '-')} · ${escapeHtml(formatSchoolParticipation(school))} · Total <strong class="text-slate-900 dark:text-slate-100">${school.total_all || 0} proses AI</strong></p>
         </div>
-        <button type="button" id="btn-close-school-detail" aria-label="Tutup rincian sekolah" class="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer">
+        <button type="button" id="btn-close-school-detail" aria-label="Tutup rincian sekolah" class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer">
           <i class="fas fa-times" aria-hidden="true"></i>
         </button>
       </div>
@@ -1107,6 +1218,18 @@ window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = fa
     ]);
 
     const finops = finopsRes?.data;
+    const truncatedBanner = document.getElementById('finops-truncated-warning');
+    if (truncatedBanner) {
+      const isTruncated = Boolean(finops?.truncated);
+      truncatedBanner.classList.toggle('hidden', !isTruncated);
+      if (isTruncated && finops?.row_limit) {
+        const span = truncatedBanner.querySelector('span');
+        if (span) {
+          span.innerHTML = `<strong>Data Parsial (Terpotong):</strong> Jumlah log AI pada periode ini mencapai batas pemindaian maksimum (${Number(finops.row_limit).toLocaleString('id-ID')} baris). Estimasi biaya &amp; breakdown di bawah hanya mencerminkan catatan terbaru.`;
+        }
+      }
+    }
+
     if (finops?.totals) {
       const t = finops.totals;
       const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
@@ -1118,6 +1241,86 @@ window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = fa
       setEl('finops-cost-usd', `$${Number(t.estimated_cost_usd || 0).toFixed(4)} USD`);
       setEl('finops-failover-count', Number(t.failover_count || 0).toLocaleString('id-ID'));
       setEl('finops-failover-rate', `${Number(t.failover_rate_pct || 0)}% dari total`);
+
+      // Render Breakdown per Provider
+      const byProviderBox = document.getElementById('finops-by-provider-box');
+      if (byProviderBox) {
+        const providers = Array.isArray(finops.by_provider) ? finops.by_provider : [];
+        if (providers.length === 0) {
+          byProviderBox.innerHTML = '<p class="text-slate-400 dark:text-slate-500 italic py-2">Belum ada log penggunaan provider AI pada periode ini.</p>';
+        } else {
+          byProviderBox.innerHTML = `
+            <table class="w-full text-left text-[11px]">
+              <thead class="text-[10px] uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="py-1.5 pr-2">Provider / Model</th>
+                  <th class="py-1.5 px-2 text-right">Req</th>
+                  <th class="py-1.5 px-2 text-right">Token</th>
+                  <th class="py-1.5 pl-2 text-right">Biaya</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-700/70">
+                ${providers.map((item) => `
+                  <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/80">
+                    <td class="py-2 pr-2">
+                      <div class="font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[170px]" title="${escapeHtml(item.ai_provider)}">${escapeHtml(item.ai_provider || '-')}</div>
+                      <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[170px]" title="${escapeHtml(item.model_name || '-')}">${escapeHtml(item.model_name || '-')}${Number(item.failovers || 0) > 0 ? ` · <span class="text-amber-600 dark:text-amber-400 font-semibold">${Number(item.failovers)} failover</span>` : ''}</div>
+                    </td>
+                    <td class="py-2 px-2 text-right font-mono font-semibold text-slate-800 dark:text-slate-200">${Number(item.requests || 0).toLocaleString('id-ID')}</td>
+                    <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-300">${Number(item.total_tokens || 0).toLocaleString('id-ID')}</td>
+                    <td class="py-2 pl-2 text-right font-mono whitespace-nowrap">
+                      <div class="font-semibold text-emerald-700 dark:text-emerald-400">Rp ${Number(item.cost_idr || 0).toLocaleString('id-ID')}</div>
+                      <div class="text-[10px] text-slate-400">$${Number(item.cost_usd || 0).toFixed(4)}</div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
+
+      // Render Breakdown per Sekolah
+      const bySchoolBox = document.getElementById('finops-by-school-box');
+      if (bySchoolBox) {
+        const schools = Array.isArray(finops.by_school) ? finops.by_school : [];
+        if (schools.length === 0) {
+          bySchoolBox.innerHTML = '<p class="text-slate-400 dark:text-slate-500 italic py-2">Belum ada konsumsi AI per sekolah pada periode ini.</p>';
+        } else {
+          bySchoolBox.innerHTML = `
+            <table class="w-full text-left text-[11px]">
+              <thead class="text-[10px] uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="py-1.5 pr-2">Sekolah</th>
+                  <th class="py-1.5 px-2 text-right">Req</th>
+                  <th class="py-1.5 px-2 text-right">Token</th>
+                  <th class="py-1.5 pl-2 text-right">Biaya / Kuota</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-700/70">
+                ${schools.map((s) => {
+                  const utilPct = Number(s.quota_utilization_pct || 0);
+                  const hasQuota = Boolean(s.quota_enabled && Number(s.quota_request_limit || 0) > 0);
+                  const quotaCls = utilPct >= 90
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : (utilPct >= 70 ? 'text-amber-600 dark:text-amber-400' : 'text-teal-700 dark:text-teal-400');
+                  return `
+                  <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/80">
+                    <td class="py-2 pr-2 font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[170px]" title="${escapeHtml(s.sekolah)}">${escapeHtml(s.sekolah || 'Belum Diatur')}</td>
+                    <td class="py-2 px-2 text-right font-mono font-semibold text-slate-800 dark:text-slate-200">${Number(s.requests || 0).toLocaleString('id-ID')}</td>
+                    <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-300">${Number(s.total_tokens || 0).toLocaleString('id-ID')}</td>
+                    <td class="py-2 pl-2 text-right font-mono whitespace-nowrap">
+                      <div class="font-semibold text-emerald-700 dark:text-emerald-400">Rp ${Number(s.cost_idr || 0).toLocaleString('id-ID')}</div>
+                      ${hasQuota ? `<div class="text-[10px] font-semibold ${quotaCls}">Kuota: ${utilPct}% (${Number(s.requests || 0)}/${Number(s.quota_request_limit)})</div>` : `<div class="text-[10px] text-slate-400">$${Number(s.cost_usd || 0).toFixed(4)}</div>`}
+                    </td>
+                  </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
 
       cachedFinopsQuotas = Array.isArray(finops.quotas) ? finops.quotas : [];
       const targetSelect = document.getElementById('finops-quota-target');
@@ -1141,12 +1344,15 @@ window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = fa
     const storageBox = document.getElementById('storage-summary-box');
     const st = storageRes?.data;
     if (storageBox && st) {
-      const cacheInfo = st.image_cache || { objects: 0, bytes: 0 };
+      const cacheInfo = st.image_cache || { objects: 0, bytes: 0, truncated: false };
+      const pendingGcCount = Number(st.pending_r2_gc || 0);
       storageBox.innerHTML = `
-        <div class="flex justify-between"><span>Di R2 (Hemat D1):</span><strong class="text-sky-700">${st.r2_assets} aset (${formatBytesShort(st.r2_bytes)})</strong></div>
-        <div class="flex justify-between"><span>BLOB Lama di D1:</span><strong class="${st.d1_blob_assets > 0 ? 'text-amber-700' : 'text-emerald-700'}">${st.d1_blob_assets} aset (${formatBytesShort(st.d1_blob_bytes)})</strong></div>
-        <div class="flex justify-between"><span>Cache Gambar AI R2:</span><strong class="text-teal-700">${cacheInfo.objects || 0} topik (${formatBytesShort(cacheInfo.bytes || 0)})</strong></div>
-        <div class="flex justify-between"><span>Aset Yatim (GC):</span><strong>${st.orphan_assets} aset (${formatBytesShort(st.orphan_bytes)})</strong></div>
+        <div class="flex justify-between gap-2"><span>Di R2 (Hemat D1):</span><strong class="text-sky-700 dark:text-sky-400">${st.r2_assets} aset (${formatBytesShort(st.r2_bytes)})</strong></div>
+        <div class="flex justify-between gap-2"><span>BLOB Lama di D1:</span><strong class="${st.d1_blob_assets > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}">${st.d1_blob_assets} aset (${formatBytesShort(st.d1_blob_bytes)})</strong></div>
+        <div class="flex justify-between gap-2"><span>Cache Gambar AI R2:</span><strong class="text-teal-700 dark:text-teal-400">${cacheInfo.objects || 0}${cacheInfo.truncated ? '+' : ''} topik (${formatBytesShort(cacheInfo.bytes || 0)})</strong></div>
+        <div class="flex justify-between gap-2"><span>Aset Yatim (GC):</span><strong class="text-slate-900 dark:text-slate-100">${st.orphan_assets} aset (${formatBytesShort(st.orphan_bytes)})</strong></div>
+        <div class="flex justify-between gap-2"><span>Antrean GC R2 Tertunda:</span><strong class="${pendingGcCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}">${pendingGcCount} objek</strong></div>
+        ${cacheInfo.truncated ? '<p class="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1 mt-1"><i class="fas fa-circle-info mr-1" aria-hidden="true"></i>Hitungan cache gambar R2 terpotong di batas pemindaian.</p>' : ''}
       `;
     }
 
@@ -1155,19 +1361,19 @@ window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = fa
     if (backupBox && bk) {
       const runs = bk.runs || [];
       if (!runs.length) {
-        backupBox.innerHTML = '<p class="text-slate-400 italic">Belum ada snapshot tercatat. Backup mingguan otomatis berjalan tiap Minggu 02.00 WIB.</p>';
+        backupBox.innerHTML = '<p class="text-slate-400 dark:text-slate-500 italic">Belum ada snapshot tercatat. Backup mingguan otomatis berjalan tiap Minggu 02.00 WIB.</p>';
       } else {
         backupBox.innerHTML = runs.map(r => {
           const isPruned = String(r.notes || '').includes('[pruned]');
           const statusCls = r.status === 'failed'
-            ? 'text-rose-600'
-            : (isPruned ? 'text-slate-400 line-through' : 'text-emerald-700');
+            ? 'text-rose-600 dark:text-rose-400'
+            : (isPruned ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-emerald-700 dark:text-emerald-400');
           const statusLabel = r.status === 'failed'
             ? 'GAGAL'
             : `${formatBytesShort(r.size_bytes)}${isPruned ? ' · dirotasi' : ''}`;
           return `
-          <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-100 last:border-0">
-            <span class="truncate ${isPruned ? 'text-slate-400' : 'text-slate-700'}" title="${escapeHtml(r.r2_key)}">${escapeHtml(formatDateTime(r.created_at))}</span>
+          <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-700/70 last:border-0">
+            <span class="truncate ${isPruned ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-200'}" title="${escapeHtml(r.r2_key)}">${escapeHtml(formatDateTime(r.created_at))}</span>
             <span class="shrink-0 font-mono text-[11px] ${statusCls}">${statusLabel}</span>
           </div>
         `;
@@ -1227,6 +1433,36 @@ window.triggerStorageGc = async function triggerStorageGc() {
     await window.loadEnterpriseOpsPanel(true);
   } catch (err) {
     moduleToast('storage', err?.message || 'Gagal menjalankan pembersihan aset yatim', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.triggerPurgeImageCache = async function triggerPurgeImageCache(purgeAll = true) {
+  const ok = await confirm(
+    purgeAll
+      ? 'Bersihkan seluruh objek Cache Gambar AI di Cloudflare R2?\n\nGambar soal/slide untuk permintaan berikutnya akan di-generate ulang saat dibutuhkan.'
+      : 'Bersihkan objek Cache Gambar AI di Cloudflare R2 yang sudah kedaluwarsa?',
+    'Purge Image Cache R2'
+  );
+  if (!ok) return;
+
+  const btn = document.getElementById('btn-purge-image-cache');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/admin/storage/image-cache/purge', {
+      method: 'POST',
+      body: { all: Boolean(purgeAll) },
+    });
+    const d = res?.data || {};
+    moduleToast(
+      'storage',
+      res?.message || `Cache gambar R2 dibersihkan: ${d.deleted || 0} dari ${d.scanned || 0} objek dihapus`,
+      'success'
+    );
+    await window.loadEnterpriseOpsPanel(true);
+  } catch (err) {
+    moduleToast('storage', err?.message || 'Gagal membersihkan cache gambar R2', 'error');
   } finally {
     if (btn) btn.disabled = false;
   }

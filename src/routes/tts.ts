@@ -76,13 +76,17 @@ ttsRoutes.post('/generate', requireAIAdmission, async (c) => {
             return Errors.internal(c, 'AI tidak menghasilkan daftar kata yang valid.');
         }
 
-        // Clean and normalize words (A-Z only, uppercase)
-        const cleanedWords = rawWords
-            .map((item: any) => ({
-                word: String(item.word || '').toUpperCase().replace(/[^A-Z]/g, ''),
-                clue: String(item.clue || '').trim()
-            }))
-            .filter((item: any) => item.word.length >= 3 && item.clue.length > 0);
+        // Clean, deduplicate, and bound words (A-Z only, 3-20 chars, max 20 words)
+        const seenAi = new Set<string>();
+        const cleanedWords: Array<{ word: string; clue: string }> = [];
+        for (const item of rawWords) {
+            const word = String(item?.word || '').toUpperCase().replace(/[^A-Z]/g, '');
+            const clue = String(item?.clue || '').trim();
+            if (word.length < 3 || word.length > 20 || !clue || seenAi.has(word)) continue;
+            seenAi.add(word);
+            cleanedWords.push({ word, clue });
+            if (cleanedWords.length >= 20) break;
+        }
 
         if (cleanedWords.length < 3) {
             return Errors.internal(c, 'Kata kunci yang valid dari AI kurang dari batas minimal (3 kata).');
@@ -134,6 +138,7 @@ ttsRoutes.post('/custom', async (c) => {
             mataPelajaran = 'Umum',
             topik = 'Teka-Teki Silang Kustom',
             jenjangKelas = 'Semua Jenjang',
+            startNumber = 1,
             words = []
         } = body;
 
@@ -141,19 +146,28 @@ ttsRoutes.post('/custom', async (c) => {
             return Errors.badRequest(c, 'Minimal masukkan 3 pasang kata dan petunjuk.');
         }
 
-        const cleanedWords = words
-            .map((item: any) => ({
-                word: String(item.word || '').toUpperCase().replace(/[^A-Z]/g, ''),
-                clue: String(item.clue || '').trim()
-            }))
-            .filter((item: any) => item.word.length >= 3 && item.clue.length > 0);
-
-        if (cleanedWords.length < 3) {
-            return Errors.badRequest(c, 'Setiap kata harus memiliki minimal 3 huruf (A-Z) dan petunjuk tidak boleh kosong.');
+        if (words.length > 20) {
+            return Errors.badRequest(c, 'Maksimal 20 pasang kata dan petunjuk agar kotak TTS tetap muat di halaman cetak.');
         }
 
+        const seenCustom = new Set<string>();
+        const cleanedWords: Array<{ word: string; clue: string }> = [];
+        for (const item of words) {
+            const word = String(item?.word || '').toUpperCase().replace(/[^A-Z]/g, '');
+            const clue = String(item?.clue || '').trim();
+            if (word.length < 3 || word.length > 20 || !clue) continue;
+            if (seenCustom.has(word)) continue;
+            seenCustom.add(word);
+            cleanedWords.push({ word, clue });
+        }
+
+        if (cleanedWords.length < 3) {
+            return Errors.badRequest(c, 'Minimal 3 kata unik (panjang 3–20 huruf A-Z) dengan petunjuk yang tidak kosong.');
+        }
+
+        const safeStartNumber = Math.max(1, Math.min(200, parseInt(String(startNumber), 10) || 1));
         const wordStrings = cleanedWords.map(w => w.word);
-        const crossword = generateCrossword(wordStrings, 1);
+        const crossword = generateCrossword(wordStrings, safeStartNumber);
 
         return successResponse(c, {
             mataPelajaran,

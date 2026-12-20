@@ -271,7 +271,10 @@ export async function generateKktpDocxBuffer(data: AnalisisCpDocxInput, targetSe
 
     // Signature Block
     const isSem1 = sem.semester === 1 || String(sem.semester).includes('1') || sem.semester_label?.includes('1');
-    const titimangsa = getKaldikTitimangsa(metadata.tahun_pembelajaran, isSem1 ? 1 : 2);
+    const titimangsa = getKaldikTitimangsa(metadata.tahun_pembelajaran, isSem1 ? 1 : 2, {
+      kabupaten: metadata.kabupaten,
+      regionProfile: metadata.region_profile,
+    });
     const sigTable = createSignatureTable({
       kepalaSekolah: metadata.kepala_sekolah,
       nipKepalaSekolah: metadata.nip_kepala_sekolah,
@@ -302,6 +305,33 @@ export async function generateKktpDocxBuffer(data: AnalisisCpDocxInput, targetSe
         new Paragraph({ spacing: { after: 160 } }),
         sigTable,
       ]
+    });
+  }
+
+  if (docSections.length === 0) {
+    docSections.push({
+      properties: {
+        page: {
+          size: {
+            orientation: PageOrientation.LANDSCAPE,
+            width: 11906,
+            height: 16838,
+          },
+          margin: { top: 720, bottom: 720, left: 720, right: 720 }
+        }
+      },
+      children: [
+        ...kopSuratContent,
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 200, after: 120 },
+          children: [new TextRun({ text: 'KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)', bold: true, size: 24, font: 'Times New Roman' })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: 'Belum ada data semester yang tersedia untuk mata pelajaran ini.', italics: true, size: 20, font: 'Times New Roman' })],
+        }),
+      ],
     });
   }
 

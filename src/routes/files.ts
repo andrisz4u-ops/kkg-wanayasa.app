@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getCurrentUser, getCookie } from '../lib/auth';
+import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, errorResponse, ErrorCodes } from '../lib/response';
 import { logger } from '../lib/logger';
 import {
@@ -17,8 +17,12 @@ import {
     type ManagedFileMetadata,
 } from '../lib/file-ownership';
 import { DEFAULT_TENANT_ID } from '../lib/tenant';
-import { StorageBindings } from '../lib/storage';
-import { copyBytesToArrayBuffer } from '../lib/binary';
+import {
+    EXTRA_ALLOWED_ARCHIVE_MIME_TYPES,
+    StorageBindings,
+    validateAndNormalizeUpload,
+} from '../lib/storage';
+import { MULTIPART_OVERHEAD_LIMIT, parseBoundedMultipart } from '../lib/multipart';
 
 type Bindings = {
     DB: D1Database;
@@ -27,118 +31,6 @@ type Bindings = {
 } & StorageBindings;
 
 const files = new Hono<{ Bindings: Bindings }>();
-const MULTIPART_OVERHEAD_LIMIT = 64 * 1024;
-
-async function parseBoundedMultipart(request: Request): Promise<FormData> {
-    const maxBytes = UPLOAD_CONFIG.maxFileSize + MULTIPART_OVERHEAD_LIMIT;
-    const reader = request.body?.getReader();
-    if (!reader) throw new Error('Multipart request body is missing');
-
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    let exceeded = false;
-    try {
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            total += value.byteLength;
-            // Do not cancel the in-process request stream: Node 24.21's undici
-            // producer may enqueue after cancellation and raise an unhandled
-            // ERR_INVALID_STATE. Drain without retaining oversized chunks.
-            if (total > maxBytes) {
-                exceeded = true;
-                continue;
-            }
-            chunks.push(value);
-        }
-    } finally {
-        reader.releaseLock();
-    }
-    if (exceeded) throw new RangeError('Multipart request exceeds size limit');
-
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-    const contentType = request.headers.get('content-type');
-    if (!contentType?.toLowerCase().startsWith('multipart/form-data;')) {
-        throw new TypeError('Expected multipart form data');
-    }
-    const boundary = /(?:^|;)\s*boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType)?.slice(1).find(Boolean)?.trim();
-    if (!boundary || !/^[-0-9A-Za-z'()+_,./:=?]{1,70}$/.test(boundary)) {
-        throw new TypeError('Multipart boundary is invalid');
-    }
-    return decodeMultipart(bytes, boundary);
-}
-
-function findBytes(source: Uint8Array, pattern: Uint8Array, start: number): number {
-    const prefix = new Uint32Array(pattern.length);
-    for (let i = 1, matched = 0; i < pattern.length; i++) {
-        while (matched > 0 && pattern[i] !== pattern[matched]) matched = prefix[matched - 1];
-        if (pattern[i] === pattern[matched]) matched++;
-        prefix[i] = matched;
-    }
-    for (let i = start, matched = 0; i < source.length; i++) {
-        while (matched > 0 && source[i] !== pattern[matched]) matched = prefix[matched - 1];
-        if (source[i] === pattern[matched]) matched++;
-        if (matched === pattern.length) return i - pattern.length + 1;
-    }
-    return -1;
-}
-
-function decodeMultipart(bytes: Uint8Array, boundary: string): FormData {
-    const form = new FormData();
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
-    const opening = encoder.encode(`--${boundary}\r\n`);
-    const delimiter = encoder.encode(`\r\n--${boundary}`);
-    const separator = encoder.encode('\r\n\r\n');
-    if (findBytes(bytes, opening, 0) !== 0) throw new TypeError('Malformed multipart opening boundary');
-    let cursor = opening.length;
-
-    while (cursor < bytes.length) {
-        const headerEnd = findBytes(bytes, separator, cursor);
-        if (headerEnd < 0) throw new TypeError('Malformed multipart headers');
-        const headerText = decoder.decode(bytes.subarray(cursor, headerEnd));
-        const disposition = /^content-disposition:\s*form-data;([^\r\n]*)/im.exec(headerText)?.[1];
-        const name = /(?:^|;)\s*name="([^"\r\n]*)"/i.exec(disposition || '')?.[1];
-        if (!name) throw new TypeError('Multipart part name is missing');
-        const filename = /(?:^|;)\s*filename="([^"\r\n]*)"/i.exec(disposition || '')?.[1];
-        const mime = /^content-type:\s*([^\r\n]+)/im.exec(headerText)?.[1]?.trim() || 'application/octet-stream';
-        const contentStart = headerEnd + separator.length;
-        let contentEnd = -1;
-        let nextCursor = -1;
-        let closing = false;
-        for (let candidate = findBytes(bytes, delimiter, contentStart); candidate >= 0; candidate = findBytes(bytes, delimiter, candidate + delimiter.length)) {
-            const suffix = candidate + delimiter.length;
-            if (bytes[suffix] === 13 && bytes[suffix + 1] === 10) {
-                contentEnd = candidate;
-                nextCursor = suffix + 2;
-                break;
-            }
-            if (bytes[suffix] === 45 && bytes[suffix + 1] === 45 &&
-                (suffix + 2 === bytes.length || (bytes[suffix + 2] === 13 && bytes[suffix + 3] === 10))) {
-                contentEnd = candidate;
-                nextCursor = suffix + 2;
-                if (bytes[nextCursor] === 13) nextCursor += 2;
-                closing = true;
-                break;
-            }
-        }
-        if (contentEnd < 0) throw new TypeError('Multipart closing boundary is missing');
-        const content = bytes.subarray(contentStart, contentEnd);
-        if (filename !== undefined) form.append(name, new File([copyBytesToArrayBuffer(content)], filename, { type: mime }));
-        else form.append(name, decoder.decode(content));
-        cursor = nextCursor;
-        if (closing) {
-            if (cursor !== bytes.length) throw new TypeError('Unexpected data after multipart closing boundary');
-            return form;
-        }
-    }
-    throw new TypeError('Multipart closing boundary is missing');
-}
 
 // ============================================
 // Upload File
@@ -192,8 +84,8 @@ files.post('/upload', async (c) => {
             return Errors.validation(c, `Ukuran file maksimal ${UPLOAD_CONFIG.maxFileSizeFormatted}`);
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const invalidReason = validateUpload(file, bytes);
-        if (invalidReason) return Errors.validation(c, invalidReason);
+        const validated = validateAndNormalizeUpload(file, bytes, validateUpload);
+        if (validated.error) return Errors.validation(c, validated.error);
         if (!c.env.STORAGE) return Errors.internal(c, 'Storage tidak dikonfigurasi');
 
         const key = createObjectKey();
@@ -202,17 +94,19 @@ files.post('/upload', async (c) => {
             return Errors.validation(c, 'Upload privat dinonaktifkan: storage belum dinyatakan non-publik');
         }
         const tenantId = String(user.tenant_id || DEFAULT_TENANT_ID);
+        const contentType = validated.contentType;
+        const safeFilename = validated.filename;
         await c.env.STORAGE.put(key, bytes, {
             httpMetadata: {
-                contentType: file.type.toLowerCase().split(';')[0].trim(),
+                contentType,
                 cacheControl: visibility === 'private' ? 'private, no-store' : 'public, max-age=86400',
             },
         });
         try {
             await saveFileMetadata(c.env.DB, {
                 key, ownerId: Number(user.id), tenantId, visibility,
-                contentType: file.type.toLowerCase().split(';')[0].trim(),
-                size: bytes.byteLength, filename: file.name,
+                contentType,
+                size: bytes.byteLength, filename: safeFilename,
             });
         } catch (metadataError) {
             try { await c.env.STORAGE.delete(key); }
@@ -226,10 +120,10 @@ files.post('/upload', async (c) => {
         return successResponse(c, {
             key,
             url,
-            filename: file.name,
+            filename: safeFilename,
             size: bytes.byteLength,
             sizeFormatted: formatFileSize(bytes.byteLength),
-            contentType: file.type.toLowerCase().split(';')[0].trim(),
+            contentType,
             visibility,
         }, 'File berhasil diupload', 201);
 
@@ -248,7 +142,7 @@ files.get('/config', async (c) => {
     return successResponse(c, {
         maxFileSize: UPLOAD_CONFIG.maxFileSize,
         maxFileSizeFormatted: UPLOAD_CONFIG.maxFileSizeFormatted,
-        allowedMimeTypes: ALL_ALLOWED_MIME_TYPES,
+        allowedMimeTypes: [...new Set([...ALL_ALLOWED_MIME_TYPES, ...EXTRA_ALLOWED_ARCHIVE_MIME_TYPES])],
         allowedExtensions: {
             ...UPLOAD_CONFIG.allowedExtensions
         },
@@ -272,6 +166,13 @@ files.get('/:key{.+}', async (c) => {
             return Errors.notFound(c, 'File tidak ditemukan');
         }
 
+        // Legacy materi/ objects require authenticated session (blocks anonymous scraping of teacher uploads)
+        if (normalizedKey.startsWith('materi/')) {
+            const sessionId = getCookie(c.req.header('Cookie'), 'session');
+            const user: any = await getCurrentUser(c.env.DB, sessionId);
+            if (!user) return Errors.unauthorized(c);
+        }
+
         // A cascaded ownership row can disappear while its object remains.
         // The managed namespace must never be treated as a legacy public key.
         let metadata: ManagedFileMetadata | null;
@@ -285,7 +186,29 @@ files.get('/:key{.+}', async (c) => {
             const sessionId = getCookie(c.req.header('Cookie'), 'session');
             const user: any = await getCurrentUser(c.env.DB, sessionId);
             if (!user) return Errors.unauthorized(c);
-            if (Number(user.id) !== Number(metadata.ownerId) || String(user.tenant_id || DEFAULT_TENANT_ID) !== metadata.tenantId) {
+            const userTenant = String(user.tenant_id || DEFAULT_TENANT_ID);
+
+            let materiRow: any = null;
+            try {
+                materiRow = await c.env.DB.prepare(
+                    'SELECT id, tenant_id FROM materi WHERE file_key = ? LIMIT 1'
+                ).bind(key).first();
+            } catch {
+                try {
+                    materiRow = await c.env.DB.prepare(
+                        'SELECT id FROM materi WHERE file_key = ? LIMIT 1'
+                    ).bind(key).first();
+                } catch {
+                    materiRow = null;
+                }
+            }
+
+            if (materiRow) {
+                const materiTenant = String(materiRow.tenant_id || metadata.tenantId || DEFAULT_TENANT_ID);
+                if (userTenant !== materiTenant && !isAdminRole(user)) {
+                    return Errors.forbidden(c, 'Anda tidak memiliki akses ke file materi organisasi lain');
+                }
+            } else if (Number(user.id) !== Number(metadata.ownerId) || userTenant !== metadata.tenantId) {
                 return Errors.notFound(c, 'File tidak ditemukan');
             }
         }
@@ -312,13 +235,30 @@ files.get('/:key{.+}', async (c) => {
                     }
                     const safeInlineRasterMimes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
                     const servedMime = (headers.get('content-type') || 'application/octet-stream').toLowerCase().split(';')[0].trim();
-                    if (!safeInlineRasterMimes.has(servedMime)) {
-                        headers.set('content-disposition', 'attachment');
-                        if (servedMime === 'text/html' || servedMime === 'application/xhtml+xml' || servedMime === 'image/svg+xml' || servedMime === 'text/xml' || servedMime === 'application/xml') {
+                    const rawBase = (metadata?.filename || normalizedKey.split('/').pop() || 'download').split(/[\\/]/).pop() || 'download';
+                    const safeUtf8Name = rawBase.replace(/[\r\n\x00-\x1F\x7F]/g, '_').replace(/\.{2,}/g, '.').trim() || 'download';
+                    const asciiName = safeUtf8Name.replace(/["\\;]/g, '_').replace(/[^\x20-\x7E]/g, '_').trim() || 'download';
+                    const wantsInlinePdf = c.req.query('inline') === '1' && servedMime === 'application/pdf';
+                    if (wantsInlinePdf) {
+                        headers.set('content-disposition', `inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(safeUtf8Name)}`);
+                        headers.set('content-security-policy', "default-src 'none'; frame-ancestors 'self'");
+                    } else if (!safeInlineRasterMimes.has(servedMime)) {
+                        headers.set('content-disposition', `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(safeUtf8Name)}`);
+                        if (
+                            servedMime === 'text/html' ||
+                            servedMime === 'application/xhtml+xml' ||
+                            servedMime === 'image/svg+xml' ||
+                            servedMime === 'text/xml' ||
+                            servedMime === 'application/xml' ||
+                            servedMime === 'text/javascript' ||
+                            servedMime === 'application/javascript'
+                        ) {
                             headers.set('content-type', 'application/octet-stream');
                         }
+                        headers.set('content-security-policy', "default-src 'none'; sandbox");
+                    } else {
+                        headers.set('content-security-policy', "default-src 'none'; sandbox");
                     }
-                    headers.set('content-security-policy', "default-src 'none'; sandbox");
                     headers.set('x-content-type-options', 'nosniff');
                     headers.set('cache-control', metadata?.visibility === 'private' ? 'private, no-store' : 'public, max-age=86400');
                     if (metadata?.visibility !== 'private') {
@@ -335,8 +275,8 @@ files.get('/:key{.+}', async (c) => {
         // Missing private objects must never redirect to a public fallback.
         if (metadata?.visibility === 'private') return Errors.notFound(c, 'File tidak ditemukan');
 
-        // Graceful fallback for logo images if file is missing
-        if (key.startsWith('logos/') || key.includes('logo')) {
+        // Graceful fallback strictly for logos/ image assets (never hijack missing PDF/document files containing "logo")
+        if (isLogoImageKey(normalizedKey)) {
             return c.redirect('/static/img/logo-kkg.png');
         }
 
@@ -344,8 +284,8 @@ files.get('/:key{.+}', async (c) => {
 
     } catch (e: any) {
         logger.error('Get file error', e);
-        const key = c.req.param('key');
-        if (key && (key.startsWith('logos/') || key.includes('logo'))) {
+        const key = (c.req.param('key') || '').replace(/^\/+/, '');
+        if (isLogoImageKey(key)) {
             return c.redirect('/static/img/logo-kkg.png');
         }
         return Errors.internal(c);
@@ -387,4 +327,9 @@ export default files;
 
 function asError(value: unknown): Error {
     return value instanceof Error ? value : new Error(String(value));
+}
+
+function isLogoImageKey(normalizedKey: string): boolean {
+    if (!normalizedKey.startsWith('logos/')) return false;
+    return /\.(png|jpe?g|webp|gif)$/i.test(normalizedKey);
 }

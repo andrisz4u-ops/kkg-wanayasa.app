@@ -321,7 +321,7 @@ export function renderLogin() {
                     type="text" 
                     id="register-sekolah-manual"
                     name="sekolah_custom"
-                    placeholder="Tulis nama sekolah (contoh: SDN 1 Menteng / SD Negeri 2 Nangerang)"
+                    placeholder="Tulis nama sekolah (Contoh: SDN 1 Binaan)"
                     oninput="window.handleManualSekolahInput && window.handleManualSekolahInput(this.value)"
                     class="input-field pl-10 bg-amber-50/30 border-amber-200 text-[var(--color-text-primary)] placeholder-[var(--color-text-tertiary)] focus:border-amber-600 focus:ring-1 focus:ring-amber-600 text-sm"
                   />
@@ -505,7 +505,8 @@ window.handleManualSekolahInput = function (val) {
             </p>
             <button 
               type="button" 
-              onclick="window.selectCanonicalSchool('${escapeHtml(matched.nama)}')" 
+              data-canonical-school="${escapeHtml(matched.nama)}"
+              onclick="window.selectCanonicalSchool(this.dataset.canonicalSchool)" 
               class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-medium text-xs shadow-xs transition-colors cursor-pointer"
             >
               <i class="fas fa-check"></i> Gunakan "${escapeHtml(matched.nama)}" Langsung
@@ -737,17 +738,4 @@ function setButtonLoading(btn, loading) {
   }
 }
 
-/**
- * Logout handler
- */
-window.logout = async function () {
-  try {
-    await api('/auth/logout', { method: 'POST' });
-  } catch (e) {
-    // Ignore errors, still log out client-side
-  }
-
-  state.user = null;
-  showToast('Logout berhasil', 'success');
-  navigate('home');
-};
+// Logout handler lives centrally in main.js (includes confirmation, draft cleanup & SW cache invalidation).

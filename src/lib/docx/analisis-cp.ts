@@ -51,8 +51,11 @@ export interface AnalisisCpDocxInput {
     nip_kepala_sekolah?: string;
     guru?: string;
     nip_guru?: string;
-    kop_surat_url?: string;
+    kop_surat_url?: string | null;
     sumber_buku?: string;
+    kabupaten?: string;
+    region_profile?: string;
+    instansi?: string;
   };
   semesters: AnalisisCpSemester[];
 }
@@ -358,7 +361,10 @@ export async function generateAnalisisCpDocxBuffer(data: AnalisisCpDocxInput): P
     nipKepalaSekolah: metadata.nip_kepala_sekolah,
     guru: metadata.guru,
     nipGuru: metadata.nip_guru,
-    titimangsa: getKaldikTitimangsa(metadata.tahun_pembelajaran, 1),
+    titimangsa: getKaldikTitimangsa(metadata.tahun_pembelajaran, 1, {
+      kabupaten: metadata.kabupaten,
+      regionProfile: metadata.region_profile,
+    }),
     jabatanGuru: 'Guru Mata Pelajaran / Kelas'
   });
 

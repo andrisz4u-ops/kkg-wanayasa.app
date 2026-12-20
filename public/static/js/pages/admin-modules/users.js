@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
-import { debounce, escapeHtml, skeletonTable, parseDate, formatRelativeTime, formatDateTime, sanitizeCsvCell } from '../../utils.js';
+import { debounce, escapeHtml, skeletonTable, parseDate, formatRelativeTime, formatDateTime, sanitizeCsvCell, confirm } from '../../utils.js';
 import {
   adminUsersPagination,
   pendingApprovalState,
@@ -145,14 +145,41 @@ function renderUsersPagination() {
 }
 
 const USER_ROLE_META = {
-  super_admin: { label: 'Super Admin', cls: 'bg-amber-50 text-amber-800 border-amber-200', icon: 'fa-crown' },
-  admin: { label: 'Admin', cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: 'fa-crown' },
-  operator: { label: 'Operator', cls: 'bg-blue-50 text-blue-700 border-blue-200', icon: 'fa-user-gear' },
-  ketua_kkg: { label: 'Ketua KKG', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: 'fa-user-graduate' },
-  pengawas: { label: 'Pengawas Pembina', cls: 'bg-teal-50 text-teal-700 border-teal-200', icon: 'fa-stamp' },
-  kepala_sekolah: { label: 'Kepala Sekolah', cls: 'bg-purple-50 text-purple-700 border-purple-200', icon: 'fa-school' },
-  user: { label: 'User / Guru', cls: 'bg-slate-50 text-slate-700 border-slate-200', icon: '' },
+  super_admin: { label: 'Super Admin', cls: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800', icon: 'fa-crown' },
+  admin: { label: 'Admin', cls: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800', icon: 'fa-crown' },
+  operator: { label: 'Operator', cls: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800', icon: 'fa-user-gear' },
+  ketua_kkg: { label: 'Ketua KKG', cls: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800', icon: 'fa-user-graduate' },
+  pengawas: { label: 'Pengawas Pembina', cls: 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800', icon: 'fa-stamp' },
+  kepala_sekolah: { label: 'Kepala Sekolah', cls: 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800', icon: 'fa-school' },
+  user: { label: 'User / Guru', cls: 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700', icon: '' },
 };
+
+const ROLE_ORDER = ['user', 'kepala_sekolah', 'operator', 'ketua_kkg', 'pengawas', 'admin', 'super_admin'];
+
+export function syncUserRoleDropdownOptions(selectEl, targetCurrentRole = '') {
+  if (!selectEl) return;
+  const actorRole = getEffectiveUserRole(state.user);
+  const canAssignSuperAdmin = actorRole === 'super_admin';
+  const keepSuperAdmin = canAssignSuperAdmin || targetCurrentRole === 'super_admin';
+  const prevValue = targetCurrentRole || selectEl.value || 'user';
+
+  const allowedRoles = ROLE_ORDER.filter((r) => r !== 'super_admin' || keepSuperAdmin);
+  selectEl.innerHTML = allowedRoles.map((r) => {
+    const label = USER_ROLE_META[r]?.label || r;
+    const disabledAttr = (r === 'super_admin' && !canAssignSuperAdmin) ? ' disabled' : '';
+    return `<option value="${escapeHtml(r)}"${disabledAttr}>${escapeHtml(label)}</option>`;
+  }).join('');
+
+  if (prevValue && !allowedRoles.includes(prevValue)) {
+    const opt = document.createElement('option');
+    opt.value = prevValue;
+    opt.textContent = USER_ROLE_META[prevValue]?.label || prevValue.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    opt.dataset.dynamicRole = 'true';
+    selectEl.appendChild(opt);
+  }
+  selectEl.value = prevValue;
+  selectEl.disabled = (targetCurrentRole === 'super_admin' && !canAssignSuperAdmin);
+}
 
 function getEffectiveUserRole(u) {
   return String(u?.role_label || u?.role_extended || u?.role || 'user').toLowerCase();
@@ -200,14 +227,14 @@ function renderAdminUsersTable() {
     const isRecent = parsedLogin && (Date.now() - parsedLogin.getTime() < 48 * 3600 * 1000);
     const lastLoginHtml = u.last_login_at ? `
       <div class="flex items-center gap-2" title="Waktu Login: ${escapeHtml(formatDateTime(u.last_login_at))}">
-        <span class="w-2 h-2 rounded-full shrink-0 ${isRecent ? 'bg-emerald-500 animate-pulse ring-4 ring-emerald-500/20' : 'bg-slate-300'}"></span>
+        <span class="w-2 h-2 rounded-full shrink-0 ${isRecent ? 'bg-emerald-500 animate-pulse ring-4 ring-emerald-500/20' : 'bg-slate-300 dark:bg-slate-600'}"></span>
         <div>
-          <p class="text-xs font-semibold text-slate-800 leading-tight">${escapeHtml(formatRelativeTime(u.last_login_at))}</p>
-          <p class="text-[10px] text-slate-400 font-mono">${escapeHtml(formatDateTime(u.last_login_at))}</p>
+          <p class="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-tight">${escapeHtml(formatRelativeTime(u.last_login_at))}</p>
+          <p class="text-[10px] text-slate-400 dark:text-slate-400 font-mono">${escapeHtml(formatDateTime(u.last_login_at))}</p>
         </div>
       </div>
     ` : `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200/80">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-700">
         <i class="fas fa-clock-rotate-left text-[10px] opacity-60"></i> Belum login
       </span>
     `;
@@ -215,22 +242,22 @@ function renderAdminUsersTable() {
     const initialChar = escapeHtml((u.nama || '?').trim().charAt(0).toUpperCase() || '?');
     const effectiveRole = getEffectiveUserRole(u);
     return `
-      <tr tabindex="0" class="border-t border-slate-200/70 odd:bg-white even:bg-slate-50/70 hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors group ${spacing.row}">
+      <tr tabindex="0" class="border-t border-slate-200/70 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-800/60 hover:bg-slate-100/70 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors group ${spacing.row}">
         <td class="px-4 py-3 text-center"><input type="checkbox" onchange="toggleUserRowSelection('${Number(u.id)}', this.checked)"></td>
         <td class="${spacing.td}">
-           <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs ring-2 ring-white">
+           <div class="flex items-center gap-3 relative">
+              <div class="w-8 h-8 rounded-full bg-primary-100 dark:bg-slate-700 text-primary-700 dark:text-slate-100 flex items-center justify-center font-bold text-xs ring-2 ring-white dark:ring-slate-800 shrink-0">
                   ${initialChar}
               </div>
-              <div>
-                  <p class="font-medium text-slate-900 flex items-center gap-1.5">${escapeHtml(u.nama)}${u.is_approved === 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Pending</span>' : ''}</p>
-                  <p class="text-xs text-white group-hover:block hidden absolute bg-slate-900 px-2 py-1 rounded -mt-8 shadow-lg z-50">ID: ${Number(u.id)}</p>
+              <div class="relative">
+                  <p class="font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5">${escapeHtml(u.nama)}${u.is_approved === 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">Pending</span>' : ''}</p>
+                  <p class="text-[10px] text-white group-hover:block hidden absolute left-0 -top-7 bg-slate-900 dark:bg-slate-700 px-2 py-0.5 rounded shadow-lg z-50 whitespace-nowrap pointer-events-none">ID: ${Number(u.id)}</p>
               </div>
            </div>
         </td>
-        <td class="${spacing.td} text-slate-600 font-mono text-xs">${escapeHtml(u.email)}</td>
-        <td class="${spacing.td} text-slate-600">
-          ${u.sekolah ? `<span class="flex items-center gap-1.5"><i class="fas fa-building text-slate-500 text-xs"></i>${escapeHtml(u.sekolah)}</span>` : '<span class="text-slate-500 italic">-</span>'}
+        <td class="${spacing.td} text-slate-600 dark:text-slate-300 font-mono text-xs">${escapeHtml(u.email)}</td>
+        <td class="${spacing.td} text-slate-600 dark:text-slate-300">
+          ${u.sekolah ? `<span class="flex items-center gap-1.5"><i class="fas fa-building text-slate-500 dark:text-slate-400 text-xs"></i>${escapeHtml(u.sekolah)}</span>` : '<span class="text-slate-500 dark:text-slate-400 italic">-</span>'}
         </td>
         <td class="${spacing.td}">
           ${lastLoginHtml}
@@ -241,18 +268,18 @@ function renderAdminUsersTable() {
         <td class="${spacing.td} text-center">
           ${canManageUsers ? `
           <div class="flex items-center justify-center gap-1 opacity-100 md:opacity-70 md:group-hover:opacity-100 transition-opacity">
-            <button type="button" onclick="editUserById(${Number(u.id)})" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors" title="Edit User" aria-label="Edit pengguna">
+            <button type="button" onclick="editUserById(${Number(u.id)})" class="p-2 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors" title="Edit User" aria-label="Edit pengguna">
               <i class="fas fa-pen"></i>
             </button>
-            <button type="button" onclick="resetUserPassword(${Number(u.id)})" class="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors" title="Reset Password" aria-label="Reset password pengguna">
+            <button type="button" onclick="resetUserPassword(${Number(u.id)})" class="p-2 rounded-lg text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/60 transition-colors" title="Reset Password" aria-label="Reset password pengguna">
               <i class="fas fa-key"></i>
             </button>
             ${(effectiveRole !== 'admin' && effectiveRole !== 'super_admin') || u.id !== state.user?.id ? `
-            <button type="button" onclick="deleteUser(${Number(u.id)})" class="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors" title="Hapus User" aria-label="Hapus pengguna">
+            <button type="button" onclick="deleteUser(${Number(u.id)})" class="p-2 rounded-lg text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/60 transition-colors" title="Hapus User" aria-label="Hapus pengguna">
               <i class="fas fa-trash-alt"></i>
             </button>` : ''}
           </div>
-          ` : '<span class="text-xs text-slate-500">Operator mode</span>'}
+          ` : '<span class="text-xs text-slate-500 dark:text-slate-400">Operator mode</span>'}
         </td>
       </tr>
     `;
@@ -364,21 +391,21 @@ function renderPendingApprovalsTable() {
   }
 
   tbody.innerHTML = items.map((u) => `
-    <tr tabindex="0" class="border-b border-slate-200/70 odd:bg-white even:bg-slate-50/70 hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-primary-400">
+    <tr tabindex="0" class="border-b border-slate-200/70 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-800/60 hover:bg-slate-100/70 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-400">
       <td class="px-4 py-3 text-center">
         <input type="checkbox" data-user-id="${Number(u.id)}" ${pendingApprovalState.selectedIds.has(String(u.id)) ? 'checked' : ''} onchange="togglePendingUserSelection('${Number(u.id)}', this.checked)">
       </td>
       <td class="px-4 py-3">
-        <div class="font-medium text-slate-900">${escapeHtml(u.nama || '-')}</div>
-        ${u.nip ? `<div class="text-[11px] font-mono text-slate-500">NIP. ${escapeHtml(u.nip)}</div>` : ''}
+        <div class="font-medium text-slate-900 dark:text-slate-100">${escapeHtml(u.nama || '-')}</div>
+        ${u.nip ? `<div class="text-[11px] font-mono text-slate-500 dark:text-slate-400">NIP. ${escapeHtml(u.nip)}</div>` : ''}
       </td>
-      <td class="px-4 py-3 text-slate-600 text-xs font-mono">${escapeHtml(u.email || '-')}</td>
-      <td class="px-4 py-3 text-slate-600">${escapeHtml(u.sekolah || '-')}</td>
-      <td class="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">${u.created_at ? escapeHtml(formatDateTime(u.created_at)) : '-'}</td>
+      <td class="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs font-mono">${escapeHtml(u.email || '-')}</td>
+      <td class="px-4 py-3 text-slate-600 dark:text-slate-300">${escapeHtml(u.sekolah || '-')}</td>
+      <td class="px-4 py-3 text-slate-500 dark:text-slate-400 text-xs whitespace-nowrap">${u.created_at ? escapeHtml(formatDateTime(u.created_at)) : '-'}</td>
       <td class="px-4 py-3">
         <div class="flex items-center justify-center gap-1.5">
-          <button onclick="approvePendingUser(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Setujui</button>
-          <button onclick="rejectPendingUser(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Tolak</button>
+          <button type="button" onclick="approvePendingUser(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 cursor-pointer">Setujui</button>
+          <button type="button" onclick="rejectPendingUser(${Number(u.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/70 cursor-pointer">Tolak</button>
         </div>
       </td>
     </tr>
@@ -456,6 +483,12 @@ window.bulkRejectPendingUsers = async function () {
   const reasonInput = document.getElementById('bulk-reject-reason');
   const reason = reasonInput?.value?.trim() || '';
 
+  const confirmed = await confirm(
+    `Tolak dan hapus permanen ${ids.length} pendaftar yang terpilih?${reason ? `\nAlasan: ${reason}` : ''}\n\nTindakan ini menghapus data pendaftaran akun yang belum disetujui.`,
+    'Konfirmasi Penolakan Massal'
+  );
+  if (!confirmed) return;
+
   showUndoActionBar(
     `${ids.length} penolakan user dijadwalkan (5 detik).`,
     async () => {
@@ -518,7 +551,64 @@ window.approvePendingUser = async function (id) {
 
 window.rejectPendingUser = async function (id, name = '') {
   const resolvedName = name || pendingApprovalState.items.find((u) => String(u.id) === String(id))?.nama || '';
-  openRejectUserModal(id, resolvedName);
+  const modal = document.getElementById('reject-user-modal');
+  if (modal && typeof window.openRejectUserModal === 'function') {
+    window.openRejectUserModal(id, resolvedName);
+    return;
+  }
+  const confirmed = await confirm(
+    `Tolak dan hapus permanen pendaftaran "${resolvedName || '#' + id}"?`,
+    'Konfirmasi Tolak Pendaftaran'
+  );
+  if (!confirmed) return;
+  showUndoActionBar(
+    `Penolakan user "${resolvedName || '#' + id}" dijadwalkan (5 detik).`,
+    async () => {
+      try {
+        await api(`/admin/users/${id}/reject`, { method: 'POST', body: { reason: '' } });
+        moduleToast('Approval', 'Pengguna berhasil ditolak', 'success');
+        await Promise.all([loadPendingApprovals(), loadAdminUsers(adminUsersPagination.page || 1), loadAdminDashboard(true)]);
+      } catch (e2) {
+        moduleToast('Approval', e2.message || 'Gagal menolak pengguna', 'error');
+      }
+    },
+    () => moduleToast('Approval', 'Aksi penolakan dibatalkan', 'info')
+  );
+}
+
+// Enforce explicit destructive confirmation dialog when submitting the Reject User modal
+window.submitRejectUser = async function (e) {
+  e.preventDefault();
+  const userId = document.getElementById('reject-user-id')?.value;
+  const reason = document.getElementById('reject-user-reason')?.value?.trim() || '';
+  const subtitle = document.getElementById('reject-user-modal-subtitle')?.textContent || '';
+  const targetLabel = subtitle.replace(/^Pengguna:\s*/i, '').trim() || `#${userId}`;
+
+  const confirmed = await confirm(
+    `Yakin menolak dan menghapus permanen pendaftaran ${targetLabel}?${reason ? `\nAlasan: ${reason}` : ''}`,
+    'Konfirmasi Penolakan User'
+  );
+  if (!confirmed) return;
+
+  if (typeof window.closeRejectUserModal === 'function') {
+    window.closeRejectUserModal();
+  } else {
+    closeAdminModal('reject-user-modal');
+  }
+
+  showUndoActionBar(
+    `Penolakan user "${targetLabel}" dijadwalkan (5 detik).`,
+    async () => {
+      try {
+        await api(`/admin/users/${userId}/reject`, { method: 'POST', body: { reason } });
+        moduleToast('Approval', 'Pengguna berhasil ditolak', 'success');
+        await Promise.all([loadPendingApprovals(), loadAdminUsers(adminUsersPagination.page || 1), loadAdminDashboard(true)]);
+      } catch (e2) {
+        moduleToast('Approval', e2.message || 'Gagal menolak pengguna', 'error');
+      }
+    },
+    () => moduleToast('Approval', 'Aksi penolakan dibatalkan', 'info')
+  );
 }
 
 window.editUserById = function (id) {
@@ -535,7 +625,9 @@ window.editUserById = function (id) {
 window.showAddUserModal = function () {
   const modal = document.getElementById('add-user-modal');
   openAdminModal('add-user-modal', 'input[name="nama"]');
-  const select = modal.querySelector('select[name="sekolah"]');
+  const roleSelect = modal?.querySelector('select[name="role"]');
+  if (roleSelect) syncUserRoleDropdownOptions(roleSelect, 'user');
+  const select = modal?.querySelector('select[name="sekolah"]');
   if (select) populateSekolahSelect(select);
   validateUserForm('add');
 }
@@ -625,14 +717,7 @@ window.editUser = async function (user) {
     if (form.nip) form.nip.value = user.nip || '';
     if (form.role) {
       const targetRole = getEffectiveUserRole(user);
-      if (!Array.from(form.role.options).some((opt) => opt.value === targetRole)) {
-        const opt = document.createElement('option');
-        opt.value = targetRole;
-        opt.textContent = USER_ROLE_META[targetRole]?.label || targetRole.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-        opt.dataset.dynamicRole = 'true';
-        form.role.appendChild(opt);
-      }
-      form.role.value = targetRole;
+      syncUserRoleDropdownOptions(form.role, targetRole);
     }
 
     // Load sekolah options
@@ -668,10 +753,7 @@ window.saveUser = async function (e) {
 
     moduleToast('Users', 'Pengguna berhasil diperbarui', 'success');
     closeAdminModal('edit-user-modal');
-    const nextPage = adminUsersPagination.users.length <= 1 && (adminUsersPagination.page || 1) > 1
-      ? adminUsersPagination.page - 1
-      : (adminUsersPagination.page || 1);
-    await Promise.all([loadAdminUsers(nextPage), loadPendingApprovals(), loadAdminDashboard(true)]);
+    await Promise.all([loadAdminUsers(adminUsersPagination.page || 1), loadPendingApprovals(), loadAdminDashboard(true)]);
   } catch (e) {
     console.error('Error saving user:', e);
     moduleToast('Users', e.message || 'Gagal memperbarui pengguna', 'error');

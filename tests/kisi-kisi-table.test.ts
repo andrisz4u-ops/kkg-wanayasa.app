@@ -109,9 +109,9 @@ describe('Kisi-Kisi 9-column table (Elemen & CP + TP)', () => {
     expect(blob).toBeDefined();
     expect(capturedDocs).toHaveLength(1);
 
-    const sections = (capturedDocs[0] as unknown as FakeNode).options.sections as Array<{ children: FakeNode[] }>;
-    const children = sections[0].children;
-    const kisiTable = children.find((node) => {
+    const sections = (capturedDocs[0] as unknown as FakeNode).options.sections as Array<{ properties?: any; children: FakeNode[] }>;
+    const allChildren = sections.flatMap((section) => section.children || []);
+    const kisiTable = allChildren.find((node) => {
       const rows = node?.options?.rows as FakeNode[] | undefined;
       if (!Array.isArray(rows) || rows.length < 2) return false;
       return extractText(rows[0]).includes('Elemen & Capaian Pembelajaran (CP)');

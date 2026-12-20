@@ -4,7 +4,7 @@ export function renderLoadFailure(title, page) {
   return `<section class="ui-load-state" role="alert">
     <h2>${escapeHtml(title)}</h2>
     <p>Data belum berhasil dimuat. Periksa koneksi Anda, lalu coba lagi.</p>
-    <button type="button" onclick="navigate('${escapeHtml(page)}')">Coba Lagi</button>
+    <button type="button" data-retry-page="${escapeHtml(page)}" onclick="navigate(this.dataset.retryPage)">Coba Lagi</button>
   </section>`;
 }
 

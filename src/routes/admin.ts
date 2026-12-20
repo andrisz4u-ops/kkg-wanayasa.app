@@ -76,54 +76,135 @@ admin.get('/dashboard', async (c) => {
   try {
     const period = c.req.query('period') || '30'; // days
     const periodDays = Math.min(365, Math.max(1, parseInt(period) || 30));
+    const db = c.env.DB;
+    const activeApprovedSql = '(is_active = 1 OR is_active IS NULL) AND is_approved = 1';
+
+    const queryActiveUsersTodayWib = async (): Promise<number> => {
+      try {
+        const row: any = await db.prepare(`
+          SELECT COUNT(DISTINCT uid) as cnt FROM (
+            SELECT a.user_id AS uid
+            FROM audit_logs a
+            INNER JOIN users u ON u.id = a.user_id
+            WHERE a.user_id IS NOT NULL
+              AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND DATE(a.created_at, '+7 hours') = DATE('now', '+7 hours')
+            UNION
+            SELECT g.user_id AS uid
+            FROM ai_generation_logs g
+            INNER JOIN users u ON u.id = g.user_id
+            WHERE g.user_id IS NOT NULL
+              AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND DATE(g.created_at, '+7 hours') = DATE('now', '+7 hours')
+            UNION
+            SELECT ab.user_id AS uid
+            FROM absensi ab
+            INNER JOIN users u ON u.id = ab.user_id
+            WHERE ab.user_id IS NOT NULL
+              AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND DATE(ab.waktu_checkin, '+7 hours') = DATE('now', '+7 hours')
+            UNION
+            SELECT u.id AS uid
+            FROM users u
+            WHERE (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND u.last_login_at IS NOT NULL
+              AND DATE(u.last_login_at, '+7 hours') = DATE('now', '+7 hours')
+          )
+        `).first();
+        return Number(row?.cnt || 0);
+      } catch {
+        const fallbackRow: any = await db.prepare(`
+          SELECT COUNT(DISTINCT a.user_id) as cnt
+          FROM audit_logs a
+          INNER JOIN users u ON u.id = a.user_id
+          WHERE a.user_id IS NOT NULL
+            AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+            AND DATE(a.created_at, '+7 hours') = DATE('now', '+7 hours')
+        `).first().catch(() => ({ cnt: 0 }));
+        return Number(fallbackRow?.cnt || 0);
+      }
+    };
+
+    const queryErrorLogs24h = async () => {
+      const [auditErrRow, aiFailoverRow, aiFailedJobsRow] = await Promise.all([
+        db.prepare(`
+          SELECT COUNT(*) as cnt FROM audit_logs
+          WHERE datetime(created_at) >= datetime('now', '-24 hours')
+            AND (
+              UPPER(action) LIKE '%ERROR%'
+              OR UPPER(action) LIKE '%FAIL%'
+              OR LOWER(COALESCE(details, '')) LIKE '%"status":"failed"%'
+            )
+        `).first().catch(() => ({ cnt: 0 })),
+        db.prepare(`
+          SELECT COUNT(*) as cnt FROM ai_generation_logs
+          WHERE datetime(created_at) >= datetime('now', '-24 hours')
+            AND (
+              (failover_from IS NOT NULL AND TRIM(failover_from) != '')
+              OR UPPER(COALESCE(ai_provider, '')) LIKE '%ERROR%'
+              OR UPPER(COALESCE(ai_provider, '')) LIKE '%FAIL%'
+            )
+        `).first().catch(() => ({ cnt: 0 })),
+        db.prepare(`
+          SELECT COUNT(*) as cnt FROM ai_generation_jobs
+          WHERE state = 'failed'
+            AND datetime(created_at) >= datetime('now', '-24 hours')
+        `).first().catch(() => ({ cnt: 0 })),
+      ]) as any[];
+
+      const auditErrors = Number(auditErrRow?.cnt || 0);
+      const aiFailovers = Number(aiFailoverRow?.cnt || 0);
+      const aiFailedJobs = Number(aiFailedJobsRow?.cnt || 0);
+      return {
+        total: auditErrors + aiFailovers + aiFailedJobs,
+        breakdown: {
+          audit_errors: auditErrors,
+          ai_failovers: aiFailovers,
+          ai_failed_jobs: aiFailedJobs,
+        },
+      };
+    };
 
     const [
       guru, surat, proker, kegiatan, materi, pengumuman, threads,
-      newUsersInPeriod, activeUsersToday, errorLogs24h, userGrowth, topUsers
+      newUsersInPeriod, activeUsersTodayCount, errorLogs24h, userGrowth, topUsers
     ] = await Promise.all([
-      // Basic counts
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM users WHERE is_active = 1 OR is_active IS NULL').first(),
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM surat_undangan').first(),
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM program_kerja').first(),
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM kegiatan').first(),
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM materi').first(),
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM pengumuman').first(),
-      c.env.DB.prepare('SELECT COUNT(*) as cnt FROM forum_threads').first(),
+      // Basic counts (only active & approved users)
+      db.prepare(`SELECT COUNT(*) as cnt FROM users WHERE ${activeApprovedSql}`).first(),
+      db.prepare('SELECT COUNT(*) as cnt FROM surat_undangan').first(),
+      db.prepare('SELECT COUNT(*) as cnt FROM program_kerja').first(),
+      db.prepare('SELECT COUNT(*) as cnt FROM kegiatan').first(),
+      db.prepare('SELECT COUNT(*) as cnt FROM materi').first(),
+      db.prepare('SELECT COUNT(*) as cnt FROM pengumuman').first(),
+      db.prepare('SELECT COUNT(*) as cnt FROM forum_threads').first(),
 
-      // Enhanced analytics aligned with selected periodDays
-      c.env.DB.prepare(`
-        SELECT COUNT(*) as cnt FROM users 
-        WHERE created_at >= datetime('now', '-${periodDays} days')
-        AND (is_active = 1 OR is_active IS NULL)
+      // Enhanced analytics aligned with selected periodDays in WIB (+7 hours)
+      db.prepare(`
+        SELECT COUNT(*) as cnt FROM users
+        WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${periodDays} days')
+          AND ${activeApprovedSql}
       `).first(),
 
-      c.env.DB.prepare(`
-        SELECT COUNT(DISTINCT user_id) as cnt FROM audit_logs 
-        WHERE created_at >= datetime('now', '-24 hours')
-        AND DATE(created_at, '+7 hours') = DATE('now', '+7 hours')
-        AND action = 'USER_LOGIN'
-      `).first(),
+      queryActiveUsersTodayWib(),
 
-      c.env.DB.prepare(`
-        SELECT COUNT(*) as cnt FROM audit_logs
-        WHERE created_at >= datetime('now', '-24 hours')
-        AND (action LIKE '%ERROR%' OR action LIKE '%FAIL%')
-      `).first(),
+      queryErrorLogs24h(),
 
-      c.env.DB.prepare(`
-        SELECT DATE(created_at, '+7 hours') as date, COUNT(*) as count 
-        FROM users 
-        WHERE created_at >= datetime('now', '-${periodDays} days')
-        AND (is_active = 1 OR is_active IS NULL)
+      db.prepare(`
+        SELECT DATE(created_at, '+7 hours') as date, COUNT(*) as count
+        FROM users
+        WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${periodDays} days')
+          AND ${activeApprovedSql}
         GROUP BY DATE(created_at, '+7 hours')
         ORDER BY date
       `).all(),
 
-      c.env.DB.prepare(`
+      db.prepare(`
         SELECT u.nama, COUNT(a.id) as activity_count
         FROM users u
-        LEFT JOIN audit_logs a ON u.id = a.user_id
-        WHERE a.created_at >= datetime('now', '-${periodDays} days')
+        INNER JOIN audit_logs a ON u.id = a.user_id
+        WHERE DATE(a.created_at, '+7 hours') >= DATE('now', '+7 hours', '-${periodDays} days')
+          AND (u.is_active = 1 OR u.is_active IS NULL)
+          AND u.is_approved = 1
         GROUP BY u.id
         ORDER BY activity_count DESC
         LIMIT 5
@@ -131,20 +212,22 @@ admin.get('/dashboard', async (c) => {
     ]) as any[];
 
     const stats: DashboardStats & { analytics: any } = {
-      total_guru: guru?.cnt || 0,
-      total_surat: surat?.cnt || 0,
-      total_proker: proker?.cnt || 0,
-      total_kegiatan: kegiatan?.cnt || 0,
-      total_materi: materi?.cnt || 0,
-      total_pengumuman: pengumuman?.cnt || 0,
-      total_threads: threads?.cnt || 0,
+      total_guru: Number(guru?.cnt || 0),
+      total_surat: Number(surat?.cnt || 0),
+      total_proker: Number(proker?.cnt || 0),
+      total_kegiatan: Number(kegiatan?.cnt || 0),
+      total_materi: Number(materi?.cnt || 0),
+      total_pengumuman: Number(pengumuman?.cnt || 0),
+      total_threads: Number(threads?.cnt || 0),
       analytics: {
-        new_users_this_month: newUsersInPeriod?.cnt || 0,
-        active_users_today: activeUsersToday?.cnt || 0,
-        error_logs_24h: errorLogs24h?.cnt || 0,
+        new_users_this_month: Number(newUsersInPeriod?.cnt || 0),
+        active_users_today: activeUsersTodayCount,
+        error_logs_24h: errorLogs24h.total,
+        error_breakdown_24h: errorLogs24h.breakdown,
         user_growth: userGrowth.results || [],
         top_active_users: topUsers.results || [],
-        period_days: periodDays
+        period_days: periodDays,
+        timezone: 'WIB',
       }
     };
 
@@ -279,13 +362,15 @@ admin.put('/settings', requireStrictAdmin, writeRateLimit, async (c) => {
       updates.push({ key: 'region_profile', value: inferredRegion });
     }
 
-    // Handle legacy API keys separately (encrypt at rest with AES-GCM; ignore masked placeholders)
+    // Handle legacy API keys separately (encrypt at rest with AES-GCM; ignore masked placeholders; explicit '' clears stored key)
     const legacyApiKeyFields = ['mistral_api_key', 'z_ai_api_key', 'gemini_api_key', 'bedrock_api_key', 'vertex_api_key', 'vultr_api_key'] as const;
     for (const k of legacyApiKeyFields) {
       const val = validatedData[k];
       if (val && !val.includes('****')) {
         const encryptedVal = isEncrypted(val) ? val : await encrypt(val, c.env);
         updates.push({ key: k, value: encryptedVal });
+      } else if (val === '') {
+        updates.push({ key: k, value: '' });
       }
     }
 

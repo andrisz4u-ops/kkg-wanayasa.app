@@ -5,10 +5,19 @@ import { logger } from '../lib/logger';
 import { createAuditLog } from '../lib/audit';
 import { resolveProfileSchool } from '../lib/profile-school-resolver';
 import { isSafeLogoOrKopUrl } from '../lib/url-safety';
+import { validateUpload } from '../lib/file-ownership';
+import { uploadFile, deleteFile, StorageBindings } from '../lib/storage';
+import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 
-type Bindings = { DB: D1Database };
+type Bindings = { DB: D1Database } & StorageBindings;
 
 const profile = new Hono<{ Bindings: Bindings }>();
+
+function extractInternalProfilePhotoKey(url: string | null | undefined): string | null {
+    if (!url || typeof url !== 'string') return null;
+    const match = url.match(/(?:^|\/)(profiles\/[a-zA-Z0-9._-]+)$/);
+    return match ? match[1] : null;
+}
 
 // Get current user profile
 profile.get('/', async (c) => {
@@ -41,7 +50,7 @@ profile.get('/', async (c) => {
     }
 });
 
-// Update user profile
+// Update user profile (supports both JSON and multipart/form-data with optional photo upload)
 profile.put('/', async (c) => {
     const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user: any = await getCurrentUser(c.env.DB, sessionId);
@@ -51,30 +60,75 @@ profile.put('/', async (c) => {
     }
 
     try {
-        const body = await c.req.json();
-        const { nama, nip, nik, mata_pelajaran, sekolah, no_hp, alamat } = body;
+        const contentType = (c.req.header('Content-Type') || '').toLowerCase();
+        const isMultipart = contentType.includes('multipart/form-data');
+        const body: any = isMultipart ? await c.req.parseBody() : await c.req.json();
+        const nama = typeof body.nama === 'string' ? body.nama : '';
+        const nip = typeof body.nip === 'string' ? body.nip : undefined;
+        const hasNikField = Object.prototype.hasOwnProperty.call(body, 'nik') && body.nik !== undefined;
+        const nik = typeof body.nik === 'string' ? body.nik : undefined;
+        const mata_pelajaran = typeof body.mata_pelajaran === 'string' ? body.mata_pelajaran : undefined;
+        const sekolah = typeof body.sekolah === 'string' ? body.sekolah : undefined;
+        const no_hp = typeof body.no_hp === 'string' ? body.no_hp : undefined;
+        const alamat = typeof body.alamat === 'string' ? body.alamat : undefined;
+        const foto = isMultipart ? (body.foto as File | undefined) : undefined;
 
-        if (!nama) {
-            return Errors.validation(c, 'Nama tidak boleh kosong');
+        if (!nama || nama.trim().length < 2) {
+            return Errors.validation(c, 'Nama tidak boleh kosong (minimal 2 karakter)');
         }
 
         const resolvedSchool = await resolveProfileSchool(c.env.DB, sekolah);
+        const existingRow: any = await c.env.DB.prepare('SELECT foto_url, nik FROM users WHERE id = ?').bind(user.id).first();
+        const nextNik: string | null = hasNikField ? (nik?.trim() || null) : (existingRow?.nik ?? null);
+        const previousFotoUrl: string | null = existingRow?.foto_url ?? user.foto_url ?? null;
+        let fotoUrl: string | null = previousFotoUrl;
+        let uploadedNewPhoto = false;
+
+        if (foto && typeof foto === 'object' && foto.name) {
+            if (!foto.type || !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(foto.type.toLowerCase())) {
+                return Errors.validation(c, 'File foto harus berupa gambar JPG, PNG, GIF, atau WebP yang valid');
+            }
+            if (foto.size > 5 * 1024 * 1024) {
+                return Errors.validation(c, 'Ukuran foto maksimal 5MB');
+            }
+            const fotoBytes = new Uint8Array(await foto.arrayBuffer());
+            const validationErr = validateUpload(foto, fotoBytes);
+            if (validationErr) {
+                return Errors.validation(c, validationErr);
+            }
+
+            const uploadResult = await uploadFile(c.env, foto, 'profiles');
+            if (uploadResult.error) {
+                return Errors.internal(c, `Upload foto gagal: ${uploadResult.error}`);
+            }
+            fotoUrl = uploadResult.url;
+            uploadedNewPhoto = true;
+        }
 
         await c.env.DB.prepare(`
       UPDATE users 
-      SET nama = ?, nip = ?, nik = ?, mata_pelajaran = ?, sekolah = ?, sekolah_id = ?, no_hp = ?, alamat = ?, updated_at = datetime('now')
+      SET nama = ?, nip = ?, nik = ?, mata_pelajaran = ?, sekolah = ?, sekolah_id = ?, no_hp = ?, alamat = ?, foto_url = ?, updated_at = datetime('now')
       WHERE id = ?
     `).bind(
             nama.trim(),
             nip?.trim() || null,
-            nik?.trim() || null,
+            nextNik,
             mata_pelajaran?.trim() || null,
             resolvedSchool.sekolah,
             resolvedSchool.sekolah_id,
             no_hp?.trim() || null,
             alamat?.trim() || null,
+            fotoUrl,
             user.id
         ).run();
+
+        // Clean up old internal R2 profile photo after successful DB update
+        if (uploadedNewPhoto && previousFotoUrl && previousFotoUrl !== fotoUrl) {
+            const oldKey = extractInternalProfilePhotoKey(previousFotoUrl);
+            if (oldKey) {
+                await deleteFile(c.env, oldKey).catch(() => {});
+            }
+        }
 
         invalidateSessionUserCache(sessionId);
         logger.info('Profile updated', { userId: user.id });
@@ -84,20 +138,21 @@ profile.put('/', async (c) => {
             action: 'USER_PROFILE_UPDATE',
             entity_type: 'users',
             entity_id: user.id,
-            details: { nama, nip, sekolah },
+            details: { nama: nama.trim(), nip: nip?.trim() || null, sekolah: resolvedSchool.sekolah, photo_updated: uploadedNewPhoto },
             ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || 'unknown',
             user_agent: c.req.header('User-Agent') || 'unknown'
         });
 
         return successResponse(c, {
             id: user.id,
-            nama,
-            nip,
-            nik,
-            mata_pelajaran,
-            sekolah,
-            no_hp,
-            alamat
+            nama: nama.trim(),
+            nip: nip?.trim() || null,
+            nik: nextNik,
+            mata_pelajaran: mata_pelajaran?.trim() || null,
+            sekolah: resolvedSchool.sekolah,
+            no_hp: no_hp?.trim() || null,
+            alamat: alamat?.trim() || null,
+            foto_url: fotoUrl,
         }, 'Profil berhasil diperbarui');
     } catch (e: any) {
         logger.error('Update profile error', e, { userId: user.id });
@@ -106,7 +161,7 @@ profile.put('/', async (c) => {
 });
 
 // Change password
-profile.put('/password', async (c) => {
+profile.put('/password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
     const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user: any = await getCurrentUser(c.env.DB, sessionId);
 

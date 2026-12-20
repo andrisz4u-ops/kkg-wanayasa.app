@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { showToast, showLoading, hideLoading, escapeHtml, populateAiModelSelect, detectUserDefaultKelas } from '../utils.js';
+import { showToast, showLoading, hideLoading, escapeHtml, sanitizeSafeUrl, populateAiModelSelect, detectUserDefaultKelas } from '../utils.js';
 import { state } from '../state.js';
 import { generateTtsDocx } from '../tts-docx.js';
 import { saveDocArchive, openArchiveDrawer } from '../storage-archive.js';
@@ -17,7 +17,7 @@ export function renderTts() {
       [
         'Generator TTS Kurikulum Merdeka Berbasis AI Cepat',
         'Mode Interaktif Layar Sentuh Proyektor & Smart Board',
-        'Ekspor LKPD Format Microsoft Word (.docx) & Cetak PDF',
+        'Ekspor LKM Format Microsoft Word (.docx) & Cetak PDF',
         'Bank Kata Kustom Sesuai Mata Pelajaran & Fase Kelas'
       ]
     );
@@ -26,10 +26,10 @@ export function renderTts() {
   const defaultKelas = `Kelas ${detectUserDefaultKelas(state.user)}`;
 
   return `
-    <div class="max-w-6xl mx-auto px-4 py-6 sm:py-8 animate-fade-in">
+    <div class="max-w-6xl mx-auto px-4 py-6 sm:py-8 animate-fade-in text-[var(--color-text-primary)]">
       
       <!-- HEADER -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b border-[var(--color-border-subtle)]">
+      <div class="print:hidden no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b border-[var(--color-border-subtle)]">
         <div>
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 text-xs font-bold uppercase tracking-wider mb-2">
             <i class="fas fa-puzzle-piece"></i> TTS Studio & Game Edukasi 2.0
@@ -38,7 +38,7 @@ export function renderTts() {
             Teka-Teki Silang Pembelajaran
           </h1>
           <p class="text-sm text-[var(--color-text-secondary)] mt-1 max-w-2xl">
-            Rancang TTS Kurikulum Merdeka secara otomatis dengan AI atau susun kata kustom sendiri untuk LKPD cetak dan Game Interaktif di kelas.
+            Rancang TTS Kurikulum Merdeka secara otomatis dengan AI atau susun kata kustom sendiri untuk LKM cetak dan Game Interaktif di kelas.
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -84,10 +84,10 @@ export function renderTts() {
               <div>
                 <label class="label">Jenjang Kelas <span class="text-rose-500">*</span></label>
                 <select name="jenjangKelas" class="input-field" required>
-                  <option value="Kelas 1">Kelas 1 SD (Fase A)</option>
-                  <option value="Kelas 2">Kelas 2 SD (Fase A)</option>
-                  <option value="Kelas 3">Kelas 3 SD (Fase B)</option>
-                  <option value="Kelas 4">Kelas 4 SD (Fase B)</option>
+                  <option value="Kelas 1" ${defaultKelas === 'Kelas 1' ? 'selected' : ''}>Kelas 1 SD (Fase A)</option>
+                  <option value="Kelas 2" ${defaultKelas === 'Kelas 2' ? 'selected' : ''}>Kelas 2 SD (Fase A)</option>
+                  <option value="Kelas 3" ${defaultKelas === 'Kelas 3' ? 'selected' : ''}>Kelas 3 SD (Fase B)</option>
+                  <option value="Kelas 4" ${defaultKelas === 'Kelas 4' ? 'selected' : ''}>Kelas 4 SD (Fase B)</option>
                   <option value="Kelas 5" ${defaultKelas === 'Kelas 5' ? 'selected' : ''}>Kelas 5 SD (Fase C)</option>
                   <option value="Kelas 6" ${defaultKelas === 'Kelas 6' ? 'selected' : ''}>Kelas 6 SD (Fase C)</option>
                 </select>
@@ -112,10 +112,10 @@ export function renderTts() {
               <!-- Quick Topics -->
               <div class="flex flex-wrap gap-2 mt-3 items-center">
                 <span class="text-[11px] text-[var(--color-text-tertiary)] font-semibold">Inspirasi Topik:</span>
-                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 text-[11px] font-medium transition-colors cursor-pointer">Sistem Pencernaan Manusia</button>
-                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 text-[11px] font-medium transition-colors cursor-pointer">Bumi, Bulan & Tata Surya</button>
-                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 text-[11px] font-medium transition-colors cursor-pointer">Pahlawan & Kemerdekaan</button>
-                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 text-[11px] font-medium transition-colors cursor-pointer">Kearifan Lokal & Budaya</button>
+                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-[11px] font-medium transition-colors cursor-pointer">Sistem Pencernaan Manusia</button>
+                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-[11px] font-medium transition-colors cursor-pointer">Bumi, Bulan & Tata Surya</button>
+                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-[11px] font-medium transition-colors cursor-pointer">Pahlawan & Kemerdekaan</button>
+                <button type="button" class="quick-tts-btn px-2.5 py-1 rounded-lg bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-[11px] font-medium transition-colors cursor-pointer">Kearifan Lokal & Budaya</button>
               </div>
             </div>
 
@@ -226,22 +226,22 @@ export function renderTts() {
       <div id="tts-result-view" class="hidden space-y-6">
         
         <!-- Result Toolbar -->
-        <div class="flex items-center justify-between flex-wrap gap-3 p-4 bg-[var(--color-bg-elevated)] border border-[var(--color-border-subtle)] rounded-2xl sticky top-4 z-40 shadow-md">
-          <button id="btn-tts-back-form" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] hover:bg-[var(--color-bg-tertiary)] transition-colors flex items-center gap-2 cursor-pointer">
+        <div class="print:hidden no-print flex items-center justify-between flex-wrap gap-3 p-4 bg-[var(--color-bg-elevated)] border border-[var(--color-border-subtle)] rounded-2xl sticky top-4 z-40 shadow-md">
+          <button type="button" id="btn-tts-back-form" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-tertiary)] transition-colors flex items-center gap-2 cursor-pointer">
             <i class="fas fa-arrow-left"></i> Kembali ke Form
           </button>
           
           <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <button id="btn-play-projector" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 shadow-md hover:shadow-orange-500/30 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer">
+            <button type="button" id="btn-play-projector" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 shadow-md hover:shadow-orange-500/30 hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer">
               <i class="fas fa-gamepad"></i> <span>Mainkan di Kelas</span>
             </button>
-            <button id="btn-download-tts-docx" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-emerald-500/30 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors flex items-center gap-2 cursor-pointer">
+            <button type="button" id="btn-download-tts-docx" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors flex items-center gap-2 cursor-pointer">
               <i class="fas fa-download"></i> <span>Unduh .docx</span>
             </button>
-            <button id="btn-print-tts" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer">
+            <button type="button" id="btn-print-tts" class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-colors flex items-center gap-2 cursor-pointer">
               <i class="fas fa-print"></i> <span>Cetak / PDF</span>
             </button>
-            <button id="btn-tts-result-archive" class="px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-purple-500/30 bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors cursor-pointer" title="Buka Riwayat">
+            <button type="button" id="btn-tts-result-archive" class="px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-purple-500/30 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer" title="Buka Riwayat" aria-label="Buka Riwayat TTS">
               <i class="fas fa-folder-open text-amber-500"></i>
             </button>
           </div>
@@ -457,18 +457,25 @@ export function initTts() {
       
       const origin = window.location.origin;
       const kopSuratUrl = state.user?.kop_surat_url || `${origin}/static/kop_surat.png`;
-      const blob = await generateTtsDocx(_lastTtsData, _lastTtsFormData, kopSuratUrl);
+      const enrichedForm = {
+        ..._lastTtsFormData,
+        namaGuru: _lastTtsFormData?.namaGuru || state.user?.nama || '',
+        nipGuru: _lastTtsFormData?.nipGuru || state.user?.nip || '',
+        namaKepalaSekolah: _lastTtsFormData?.namaKepalaSekolah || state.user?.kepala_sekolah || '',
+        nipKepalaSekolah: _lastTtsFormData?.nipKepalaSekolah || state.user?.nip_kepala_sekolah || '',
+      };
+      const blob = await generateTtsDocx(_lastTtsData, enrichedForm, kopSuratUrl);
       
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const fileName = `LKPD_TTS_${_lastTtsFormData.topik || 'Soal'}_${_lastTtsFormData.jenjangKelas || 'SD'}`.replace(/\s+/g, '_');
+      const fileName = `LKM_TTS_${_lastTtsFormData.topik || 'Soal'}_${_lastTtsFormData.jenjangKelas || 'SD'}`.replace(/\s+/g, '_');
       a.download = `${fileName}.docx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('File .docx LKPD TTS berhasil diunduh!', 'success');
+      showToast('File .docx LKM TTS berhasil diunduh!', 'success');
     } catch (e) {
       console.error(e);
       showToast('Gagal membuat DOCX: ' + e.message, 'error');
@@ -502,7 +509,7 @@ export function initTts() {
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          const fileName = `LKPD_TTS_${item.inputData?.topik || 'Soal'}`.replace(/\s+/g, '_');
+          const fileName = `LKM_TTS_${item.inputData?.topik || 'Soal'}`.replace(/\s+/g, '_');
           a.download = `${fileName}.docx`;
           document.body.appendChild(a);
           a.click();
@@ -531,7 +538,7 @@ function renderTtsResult(data, formData) {
   if (!canvas) return;
 
   const origin = window.location.origin;
-  const kopSuratUrl = state.user?.kop_surat_url || `${origin}/static/kop_surat.png`;
+  const kopSuratUrl = escapeHtml(sanitizeSafeUrl(state.user?.kop_surat_url || '') || `${origin}/static/kop_surat.png`);
 
   const cw = data.crossword || {};
   const mendatar = [];
@@ -540,7 +547,7 @@ function renderTtsResult(data, formData) {
     cw.placements.forEach(p => {
       const wObj = (data.words || [])[p.originalIndex] || {};
       const cleanClue = (wObj.clue || p.word).replace(/^(Mendatar:|Menurun:)\s*/i, '').trim();
-      const item = { num: p.number, text: `${p.number}. ${cleanClue}`, word: p.word, len: p.word.length };
+      const item = { num: p.number, text: `${Number(p.number) || ''}. ${escapeHtml(cleanClue)}`, word: p.word, len: p.word.length };
       if (p.direction === 'H') mendatar.push(item);
       else menurun.push(item);
     });
@@ -590,8 +597,11 @@ function renderTtsResult(data, formData) {
 
   // GRID TABLE
   if (cw.success && Array.isArray(cw.grid)) {
+    if (Array.isArray(cw.unplaced) && cw.unplaced.length > 0) {
+      html += `<div class="print:hidden mb-3 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-sans"><strong>Catatan perakitan:</strong> ${cw.unplaced.length} kata tidak dapat disilangkan ke kotak (${cw.unplaced.map(w => escapeHtml(w)).join(', ')}).</div>`;
+    }
     html += `<div style="margin: 20px 0; overflow-x:auto;">`;
-    html += `<table style="border-collapse:collapse; margin:0 auto; table-layout:fixed; width:auto;">`;
+    html += `<table class="tts-grid-table" style="border-collapse:collapse; margin:0 auto; table-layout:fixed; width:auto;">`;
     for (let r = 0; r < cw.grid.length; r++) {
       html += `<tr>`;
       for (let c = 0; c < cw.grid[r].length; c++) {
@@ -652,7 +662,7 @@ function renderTtsResult(data, formData) {
               <tr>
                 <td style="text-align:center; padding:5px;">${p.number}</td>
                 <td style="text-align:center; padding:5px;">${p.direction === 'H' ? 'Mendatar' : 'Menurun'}</td>
-                <td style="padding:5px; font-weight:bold;">${p.word}</td>
+                <td style="padding:5px; font-weight:bold;">${escapeHtml(p.word)}</td>
                 <td style="padding:5px;">${escapeHtml((wObj.clue || p.word).replace(/^(Mendatar:|Menurun:)\s*/i, '').trim())}</td>
               </tr>
             `;
@@ -772,7 +782,7 @@ function openTtsGameModal(cw, data, formData) {
           </div>
           <div class="flex-1 overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
             ${mendatar.map(item => `
-              <div class="p-2.5 rounded-2xl bg-slate-900/70 hover:bg-cyan-950/40 border border-slate-700/60 hover:border-cyan-500/50 transition-all cursor-pointer clue-item group" data-num="${item.num}" data-row="${item.row}" data-col="${item.col}">
+              <div class="p-2.5 rounded-2xl bg-slate-900/70 hover:bg-cyan-950/40 border border-slate-700/60 hover:border-cyan-500/50 transition-all cursor-pointer clue-item group" data-dir="H" data-num="${item.num}" data-row="${item.row}" data-col="${item.col}" tabindex="0" role="button">
                 <div class="flex items-baseline justify-between mb-1">
                   <span class="font-extrabold text-xs text-cyan-400 group-hover:text-cyan-300 font-mono">${item.num}.</span>
                   <span class="text-[9px] text-slate-400 font-semibold px-1.5 py-0.5 bg-slate-800/80 rounded border border-slate-700/60">${item.word.length} huruf</span>
@@ -795,7 +805,7 @@ function openTtsGameModal(cw, data, formData) {
           </div>
           <div class="flex-1 overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
             ${menurun.map(item => `
-              <div class="p-2.5 rounded-2xl bg-slate-900/70 hover:bg-purple-950/40 border border-slate-700/60 hover:border-purple-500/50 transition-all cursor-pointer clue-item group" data-num="${item.num}" data-row="${item.row}" data-col="${item.col}">
+              <div class="p-2.5 rounded-2xl bg-slate-900/70 hover:bg-purple-950/40 border border-slate-700/60 hover:border-purple-500/50 transition-all cursor-pointer clue-item group" data-dir="V" data-num="${item.num}" data-row="${item.row}" data-col="${item.col}" tabindex="0" role="button">
                 <div class="flex items-baseline justify-between mb-1">
                   <span class="font-extrabold text-xs text-purple-400 group-hover:text-purple-300 font-mono">${item.num}.</span>
                   <span class="text-[9px] text-slate-400 font-semibold px-1.5 py-0.5 bg-slate-800/80 rounded border border-slate-700/60">${item.word.length} huruf</span>
@@ -847,59 +857,144 @@ function openTtsGameModal(cw, data, formData) {
     if (timerEl) timerEl.textContent = `${m}:${s}`;
   }, 1000);
 
-  // Navigation Logic
+  // Navigation Logic (preserves active direction H vs V so Menurun never jumps to Mendatar)
   const inputs = Array.from(modal.querySelectorAll('.tts-cell'));
+  const cellMap = new Map(inputs.map(i => [`${i.dataset.row},${i.dataset.col}`, i]));
+  const getCell = (r, c) => cellMap.get(`${r},${c}`) || null;
+  const hasHorizontalWord = (r, c) => Boolean(getCell(r, c - 1) || getCell(r, c + 1));
+  const hasVerticalWord = (r, c) => Boolean(getCell(r - 1, c) || getCell(r + 1, c));
+  let activeDirection = 'H';
+  let focusedCellKey = '';
+
+  const updateActiveWordHighlight = (r, c) => {
+    inputs.forEach(i => i.parentElement?.classList.remove('ring-1', 'ring-cyan-400/70', 'ring-purple-400/70'));
+    const ringCls = activeDirection === 'V' ? 'ring-purple-400/70' : 'ring-cyan-400/70';
+    let sr = r;
+    let sc = c;
+    if (activeDirection === 'V') {
+      while (getCell(sr - 1, sc)) sr--;
+      while (getCell(sr, sc)) {
+        getCell(sr, sc)?.parentElement?.classList.add('ring-1', ringCls);
+        sr++;
+      }
+    } else {
+      while (getCell(sr, sc - 1)) sc--;
+      while (getCell(sr, sc)) {
+        getCell(sr, sc)?.parentElement?.classList.add('ring-1', ringCls);
+        sc++;
+      }
+    }
+  };
+
   inputs.forEach((input) => {
+    input.addEventListener('pointerdown', () => {
+      const r = parseInt(input.dataset.row, 10);
+      const c = parseInt(input.dataset.col, 10);
+      const key = `${r},${c}`;
+      const hasH = hasHorizontalWord(r, c);
+      const hasV = hasVerticalWord(r, c);
+      if (document.activeElement === input && focusedCellKey === key && hasH && hasV) {
+        activeDirection = activeDirection === 'H' ? 'V' : 'H';
+        updateActiveWordHighlight(r, c);
+      }
+    });
+
+    input.addEventListener('focus', () => {
+      const r = parseInt(input.dataset.row, 10);
+      const c = parseInt(input.dataset.col, 10);
+      focusedCellKey = `${r},${c}`;
+      const hasH = hasHorizontalWord(r, c);
+      const hasV = hasVerticalWord(r, c);
+      if (hasV && !hasH) {
+        activeDirection = 'V';
+      } else if (hasH && !hasV) {
+        activeDirection = 'H';
+      }
+      updateActiveWordHighlight(r, c);
+    });
+
     input.addEventListener('input', (e) => {
       const val = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
       e.target.value = val;
       if (val) {
-        const r = parseInt(input.dataset.row);
-        const c = parseInt(input.dataset.col);
-        const nextHorizontal = inputs.find(i => parseInt(i.dataset.row) === r && parseInt(i.dataset.col) === c + 1);
-        const nextVertical = inputs.find(i => parseInt(i.dataset.row) === r + 1 && parseInt(i.dataset.col) === c);
-        const next = nextHorizontal || nextVertical;
+        const r = parseInt(input.dataset.row, 10);
+        const c = parseInt(input.dataset.col, 10);
+        const next = activeDirection === 'V' ? getCell(r + 1, c) : getCell(r, c + 1);
         if (next) next.focus();
       }
     });
 
     input.addEventListener('keydown', (e) => {
-      const r = parseInt(input.dataset.row);
-      const c = parseInt(input.dataset.col);
+      const r = parseInt(input.dataset.row, 10);
+      const c = parseInt(input.dataset.col, 10);
 
       if (e.key === 'Backspace' && !input.value) {
-        const prevH = inputs.find(i => parseInt(i.dataset.row) === r && parseInt(i.dataset.col) === c - 1);
-        const prevV = inputs.find(i => parseInt(i.dataset.row) === r - 1 && parseInt(i.dataset.col) === c);
-        const prev = prevH || prevV;
+        e.preventDefault();
+        const prev = activeDirection === 'V' ? getCell(r - 1, c) : getCell(r, c - 1);
         if (prev) {
           prev.focus();
           prev.value = '';
         }
       } else if (e.key === 'ArrowRight') {
-        const target = inputs.find(i => parseInt(i.dataset.row) === r && parseInt(i.dataset.col) === c + 1);
+        e.preventDefault();
+        activeDirection = 'H';
+        const target = getCell(r, c + 1);
         if (target) target.focus();
+        else updateActiveWordHighlight(r, c);
       } else if (e.key === 'ArrowLeft') {
-        const target = inputs.find(i => parseInt(i.dataset.row) === r && parseInt(i.dataset.col) === c - 1);
+        e.preventDefault();
+        activeDirection = 'H';
+        const target = getCell(r, c - 1);
         if (target) target.focus();
+        else updateActiveWordHighlight(r, c);
       } else if (e.key === 'ArrowDown') {
-        const target = inputs.find(i => parseInt(i.dataset.row) === r + 1 && parseInt(i.dataset.col) === c);
+        e.preventDefault();
+        activeDirection = 'V';
+        const target = getCell(r + 1, c);
         if (target) target.focus();
+        else updateActiveWordHighlight(r, c);
       } else if (e.key === 'ArrowUp') {
-        const target = inputs.find(i => parseInt(i.dataset.row) === r - 1 && parseInt(i.dataset.col) === c);
+        e.preventDefault();
+        activeDirection = 'V';
+        const target = getCell(r - 1, c);
         if (target) target.focus();
+        else updateActiveWordHighlight(r, c);
       }
     });
   });
 
-  // Clue item click: Focus first cell of word
+  // Clue item click / keyboard activation: Set active direction & focus first cell of word
   modal.querySelectorAll('.clue-item').forEach(item => {
-    item.addEventListener('click', () => {
-      const row = parseInt(item.dataset.row);
-      const col = parseInt(item.dataset.col);
-      const targetInput = inputs.find(i => parseInt(i.dataset.row) === row && parseInt(i.dataset.col) === col);
-      if (targetInput) targetInput.focus();
+    const activateClue = () => {
+      const row = parseInt(item.dataset.row, 10);
+      const col = parseInt(item.dataset.col, 10);
+      activeDirection = item.dataset.dir === 'V' ? 'V' : 'H';
+      modal.querySelectorAll('.clue-item').forEach(el => el.classList.remove('ring-2', 'ring-cyan-400', 'ring-purple-400'));
+      item.classList.add('ring-2', activeDirection === 'V' ? 'ring-purple-400' : 'ring-cyan-400');
+      const targetInput = getCell(row, col);
+      if (targetInput) {
+        targetInput.focus();
+        updateActiveWordHighlight(row, col);
+      }
+    };
+    item.addEventListener('click', activateClue);
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activateClue();
+      }
     });
   });
+
+  const closeTtsModal = () => {
+    clearInterval(timerInterval);
+    document.removeEventListener('keydown', handleTtsModalEsc);
+    modal.remove();
+  };
+  const handleTtsModalEsc = (e) => {
+    if (e.key === 'Escape') closeTtsModal();
+  };
+  document.addEventListener('keydown', handleTtsModalEsc);
 
   // Button Check
   document.getElementById('btn-tts-check')?.addEventListener('click', () => {
@@ -951,8 +1046,5 @@ function openTtsGameModal(cw, data, formData) {
   });
 
   // Button Close
-  document.getElementById('btn-tts-close')?.addEventListener('click', () => {
-    clearInterval(timerInterval);
-    modal.remove();
-  });
+  document.getElementById('btn-tts-close')?.addEventListener('click', closeTtsModal);
 }

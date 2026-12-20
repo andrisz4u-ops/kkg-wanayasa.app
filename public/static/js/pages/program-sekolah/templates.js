@@ -1,4 +1,5 @@
 // public/static/js/pages/program-sekolah/templates.js
+import { isPurwakartaRegion } from '../../lib/region-profile.js';
 
 export const PROGRAM_TEMPLATES = [
   {
@@ -86,7 +87,7 @@ export const PROGRAM_TEMPLATES = [
     gradient: 'from-indigo-500 to-purple-600',
     description: 'Program pembiasaan 7 Kebiasaan Resmi: Bangun pagi, beribadah, berolahraga, makan sehat & bergizi, gemar belajar, bermasyarakat, dan tidur cepat.',
     defaultJudul: 'PROGRAM PEMBIASAAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH)',
-    defaultSubjudul: 'Gerakan Penumbuhan Karakter dan Budaya Positif Siswa Terintegrasi Rumah dan Sekolah',
+    defaultSubjudul: 'Gerakan Penumbuhan Karakter dan Budaya Positif Murid Terintegrasi Rumah dan Sekolah',
     notesPlaceholder: 'Contoh: Penyambutan pagi 5S dimulai pukul 06.45, pembiasaan senam Pagi Ceria tiap Jumat, dan validasi jurnal orang tua tiap akhir pekan lewat grup kelas.',
     fields: [
       {
@@ -104,14 +105,14 @@ export const PROGRAM_TEMPLATES = [
       },
       {
         id: 'mekanismeJurnal',
-        label: 'Mekanisme Jurnal Siswa',
+        label: 'Mekanisme Jurnal Murid',
         type: 'select',
         options: [
-          'Jurnal Karakter Harian Cetak (Buku Kendali Siswa dengan Paraf Orang Tua & Wali Kelas)',
+          'Jurnal Karakter Harian Cetak (Buku Kendali Murid dengan Paraf Orang Tua & Wali Kelas)',
           'Jurnal Karakter Digital (Google Form / WhatsApp Komite Mingguan)',
           'Papan Bintang Kebaikan di Dinding Kelas',
         ],
-        default: 'Jurnal Karakter Harian Cetak (Buku Kendali Siswa dengan Paraf Orang Tua & Wali Kelas)',
+        default: 'Jurnal Karakter Harian Cetak (Buku Kendali Murid dengan Paraf Orang Tua & Wali Kelas)',
         hint: 'Alat bukti autentik monitoring habituasi anak.',
       },
       {
@@ -133,7 +134,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Program pengembangan keprofesian berkelanjutan pendidik melalui Komunitas Belajar (Kombel) intra sekolah ramah guru dan berpusat pada murid.',
     defaultJudul: 'PROGRAM HARI BELAJAR GURU (HBG) DAN KOMUNITAS BELAJAR',
     defaultSubjudul: 'Wahana Refleksi Kolektif, Berbagi Praktik Baik, dan Peningkatan Mutu Pembelajaran',
-    notesPlaceholder: 'Contoh: Sesi HBG dilaksanakan pukul 13.00–14.30 setelah siswa pulang, tiap pekan bergilir 1 guru berbagi praktik baik kelas rendah/tinggi, dan hasilnya diunggah ke PMM/Komunitas Belajar.',
+    notesPlaceholder: 'Contoh: Sesi HBG dilaksanakan pukul 13.00–14.30 setelah murid pulang, tiap pekan bergilir 1 guru berbagi praktik baik kelas rendah/tinggi, dan hasilnya diunggah ke PMM/Komunitas Belajar.',
     fields: [
       {
         id: 'frekuensi',
@@ -147,13 +148,13 @@ export const PROGRAM_TEMPLATES = [
           'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)',
         ],
         default: 'Setiap Hari Jumat Siang (Setelah Proses Belajar Selesai)',
-        hint: 'Dilaksanakan rutin 1 pekan sekali pada hari belajar efektif (Senin–Jumat) siang setelah proses belajar siswa selesai.',
+        hint: 'Dilaksanakan rutin 1 pekan sekali pada hari belajar efektif (Senin–Jumat) siang setelah proses belajar murid selesai.',
       },
       {
         id: 'fokusMateri',
         label: 'Fokus Topik Pembelajaran Guru',
         type: 'text',
-        default: 'Refleksi Asesmen Siswa, Pembelajaran Terdiferensiasi, Pemanfaatan AI Edukasi, dan Pembuatan Media Interaktif',
+        default: 'Refleksi Asesmen Murid, Pembelajaran Terdiferensiasi, Pemanfaatan AI Edukasi, dan Pembuatan Media Interaktif',
         hint: 'Fokus materi berbasis hasil evaluasi Rapor Pendidikan sekolah.',
       },
       {
@@ -193,6 +194,7 @@ export const PROGRAM_TEMPLATES = [
           'Optimalisasi Pojok Baca Ramah Anak di Setiap Ruang Kelas',
         ],
         hint: 'Klik untuk memilih satu atau lebih fokus kegiatan (termasuk pembiasaan Selasa pagi 20–30 menit membaca bersama khas Purwakarta).',
+        customHint: 'Klik untuk memilih satu atau lebih fokus kegiatan pembiasaan literasi harian/mingguan di sekolah Anda.',
       },
       {
         id: 'targetBuku',
@@ -213,7 +215,7 @@ export const PROGRAM_TEMPLATES = [
     description: 'Pelaksanaan Trias UKS: Pendidikan kesehatan, pelayanan kesehatan rutin bekerjasama dengan Puskesmas, dan pembinaan lingkungan sehat.',
     defaultJudul: 'PROGRAM KERJA USAHA KESEHATAN SEKOLAH (UKS) DAN SEKOLAH SEHAT',
     defaultSubjudul: 'Mewujudkan Murid Sehat Bergizi, Sehat Fisik, Sehat Imunisasi, Sehat Jiwa, dan Sehat Lingkungan (GSS 5 Sehat)',
-    notesPlaceholder: 'Contoh: Jadwalkan pemeriksaan gigi & gizi bersama Puskesmas Wanayasa tiap Oktober dan April, plus gerakan membawa bekal sehat tiap Rabu.',
+    notesPlaceholder: 'Contoh: Jadwalkan pemeriksaan gigi & gizi bersama Puskesmas setempat tiap Oktober dan April, plus gerakan membawa bekal sehat tiap Rabu.',
     fields: [
       {
         id: 'mitra',
@@ -245,9 +247,11 @@ export const PROGRAM_TEMPLATES = [
     color: 'green',
     gradient: 'from-green-600 to-emerald-700',
     description: 'Gerakan peduli dan berbudaya lingkungan hidup di sekolah (PBLHS) mencakup pemilahan sampah, hemat energi, dan kebun sekolah tatanen.',
+    customDescription: 'Gerakan peduli dan berbudaya lingkungan hidup di sekolah (PBLHS) mencakup pemilahan sampah, hemat energi, konservasi air, dan kebun edukasi sekolah.',
     defaultJudul: 'PROGRAM KERJA SEKOLAH ADIWIYATA DAN LINGKUNGAN HIDUP',
     defaultSubjudul: 'Gerakan Peduli dan Berbudaya Lingkungan Hidup di Satuan Pendidikan (PBLHS)',
     notesPlaceholder: 'Contoh: Lahan kebun TdBA terbatas sehingga menggunakan polybag/vertikultur di teras kelas, serta program piket komposter oleh kelas 4–6.',
+    customNotesPlaceholder: 'Contoh: Lahan kebun sekolah terbatas sehingga menggunakan polybag/vertikultur di teras kelas, serta program piket komposter oleh kelas 4–6.',
     fields: [
       {
         id: 'targetLevel',
@@ -267,6 +271,7 @@ export const PROGRAM_TEMPLATES = [
         label: 'Program Aksi Lingkungan Unggulan',
         type: 'text',
         default: 'Bank Sampah Sekolah, Kebun Edukasi Sayur (Tatanen), dan Gerakan Bawa Tumbler Tanpa Plastik Sekali Pakai',
+        customDefault: 'Bank Sampah Sekolah, Kebun Edukasi Sayur Organik, dan Gerakan Bawa Tumbler Tanpa Plastik Sekali Pakai',
         hint: 'Aksi nyata yang melibatkan seluruh ekosistem sekolah.',
       },
     ],
@@ -305,7 +310,7 @@ export const PROGRAM_TEMPLATES = [
         id: 'toleransi',
         label: 'Kebijakan Inklusivitas & Toleransi',
         type: 'text',
-        default: 'Penyediaan ruang bimbingan ibadah khusus bagi siswa non-muslim dan penanaman sikap toleransi',
+        default: 'Penyediaan ruang bimbingan ibadah khusus bagi murid non-muslim dan penanaman sikap toleransi',
         hint: 'Menjamin hak beribadah setiap anak sesuai keyakinannya.',
       },
     ],
@@ -338,12 +343,14 @@ export const PROGRAM_TEMPLATES = [
         label: 'Penyesuaian Kegiatan Keagamaan (PHBI)',
         type: 'textarea',
         default: 'Peringatan Maulid Nabi Muhammad SAW 1448 H (25 Agustus 2026), Peringatan Isra Mi\'raj / Rajaban (5 Februari 2027), Program Masantren di Sakola Ramadhan 1448 H (11 Feb - 5 Mar 2027), Sholat Idul Adha & Latihan Qurban (17 Mei 2027)',
+        customDefault: 'Peringatan Maulid Nabi Muhammad SAW 1448 H (25 Agustus 2026), Peringatan Isra Mi\'raj (5 Februari 2027), Program Pesantren Kilat Ramadhan 1448 H (11 Feb - 5 Mar 2027), Sholat Idul Adha & Latihan Qurban (17 Mei 2027)',
         hint: 'Dapat disesuaikan atau ditambahkan hari peringatan hari besar keagamaan di sekolah Anda.',
       },
       {
         id: 'agendaPurwakarta',
         label: 'Agenda Khas Dinas Pendidikan Purwakarta',
         type: 'text',
+        purwakartaOnly: true,
         default: 'Peringatan Hari Jadi Purwakarta (20 Juli), Hari Bambu Sedunia TdBA (18 September), Hari Udara Bersih, dan Pembiasaan 7 Poé Atikan',
         hint: 'Harmonisasi kearifan lokal dan program karakter Kabupaten Purwakarta.',
       },
@@ -352,6 +359,7 @@ export const PROGRAM_TEMPLATES = [
         label: 'Kegiatan Tambahan Khas Satuan Pendidikan',
         type: 'textarea',
         default: 'Porseni antarkelas / Classmeeting (Desember), Kemah Akbar Pramuka Gugus (Februari), Karyawisata Edukasi TdBA (Maret), dan Gelar Karya Pentas Seni Profil Lulusan / P5 (Juni)',
+        customDefault: 'Porseni antarkelas / Classmeeting (Desember), Kemah Akbar Pramuka Gugus (Februari), Karyawisata Edukasi Lingkungan (Maret), dan Gelar Karya Pentas Seni Profil Lulusan (Juni)',
         hint: 'Tuliskan kegiatan khas sekolah Anda yang ingin dijadwalkan pada kalender pendidikan.',
       },
     ],
@@ -402,16 +410,51 @@ export const PROGRAM_TEMPLATES = [
         id: 'deskripsiKustom',
         label: 'Latar Belakang Singkat & Ruang Lingkup',
         type: 'textarea',
-        default: 'Program ini dirancang untuk mewadahi minat, bakat, dan potensi kepemimpinan siswa melalui pembinaan terstruktur yang melibatkan pelatih profesional dan sarana memadai.',
+        default: 'Program ini dirancang untuk mewadahi minat, bakat, dan potensi kepemimpinan murid melalui pembinaan terstruktur yang melibatkan pelatih profesional dan sarana memadai.',
         hint: 'Jelaskan konteks dan alasan disusunnya program dalam 1–3 kalimat.',
       },
       {
         id: 'tujuanKustom',
         label: 'Target & Indikator Keberhasilan Utama',
         type: 'text',
-        default: 'Meningkatkan partisipasi aktif siswa minimal 85% dan melahirkan karya/prestasi nyata tiap semester',
+        default: 'Meningkatkan partisipasi aktif murid minimal 85% dan melahirkan karya/prestasi nyata tiap semester',
         hint: 'Tuliskan target capaian terukur yang ingin dicapai sekolah.',
       },
     ],
   },
 ];
+
+/**
+ * Mengembalikan template program sekolah yang telah diselaraskan dengan profil wilayah aktif.
+ * Pada profil wilayah non-Purwakarta (region_profile === 'custom'), seluruh field, default,
+ * deskripsi, dan petunjuk khas Purwakarta/TdBA/Masantren otomatis disembunyikan atau dinetralkan.
+ */
+export function resolveTemplateForRegion(tmpl, overrideSettings) {
+  if (!tmpl) return null;
+  const isPwk = isPurwakartaRegion(overrideSettings);
+  if (isPwk) return tmpl;
+
+  const fields = (tmpl.fields || [])
+    .filter(f => !f.purwakartaOnly)
+    .map(f => ({
+      ...f,
+      default: f.customDefault !== undefined ? f.customDefault : f.default,
+      hint: f.customHint !== undefined ? f.customHint : f.hint,
+    }));
+
+  return {
+    ...tmpl,
+    description: tmpl.customDescription !== undefined ? tmpl.customDescription : tmpl.description,
+    notesPlaceholder: tmpl.customNotesPlaceholder !== undefined ? tmpl.customNotesPlaceholder : tmpl.notesPlaceholder,
+    fields,
+  };
+}
+
+export function getRegionalProgramTemplates(overrideSettings) {
+  return PROGRAM_TEMPLATES.map(t => resolveTemplateForRegion(t, overrideSettings));
+}
+
+export function getRegionalProgramTemplateById(tmplId, overrideSettings) {
+  const base = PROGRAM_TEMPLATES.find(t => t.id === tmplId) || PROGRAM_TEMPLATES[0];
+  return resolveTemplateForRegion(base, overrideSettings);
+}

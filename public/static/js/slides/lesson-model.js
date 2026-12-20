@@ -62,7 +62,7 @@ export function slideIssues(input) {
   if (words(s.title) > 15 || s.title.length > 120) issues.push('Ringkas judul menjadi paling banyak 15 kata / 120 karakter.');
   if (words(s.subtitle) > 35) issues.push('Ringkas subjudul menjadi paling banyak 35 kata.');
   const points = ['twoColumn', 'comparison'].includes(s.layout) ? [...s.leftContent, ...s.rightContent] : s.content;
-  if (points.some(point => words(point) > 50 || point.length > 320)) issues.push('Ringkas setiap poin agar tetap nyaman dibaca siswa (maksimal 50 kata / 320 karakter).');
+  if (points.some(point => words(point) > 50 || point.length > 320)) issues.push('Ringkas setiap poin agar tetap nyaman dibaca murid (maksimal 50 kata / 320 karakter).');
   if (s.content.length > 6 || s.leftContent.length > 4 || s.rightContent.length > 4) issues.push('Gunakan paling banyak 6 poin materi atau 4 poin per kolom.');
   if (['content', 'summary', 'imageText'].includes(s.layout) && !s.content.length) issues.push('Tambahkan konsep inti yang akan dipelajari.');
   if (s.layout === 'imageText' && !s.visual && !s.image && !s.imageQuery) issues.push('Tambahkan diagram yang terkait materi atau pilih layout Konsep inti.');
@@ -85,8 +85,8 @@ export function deckIssues(deck, expectedCount, { allowCountMismatch = false } =
   if (expectedCount != null && deck.slides.length) {
     if (deck.slides[0].layout !== 'title') issues.push('Awali deck dengan pembuka yang memberi konteks pelajaran.');
     if (!['summary', 'thankyou'].includes(deck.slides.at(-1).layout)) issues.push('Akhiri deck dengan rangkuman atau pertanyaan refleksi.');
-    if (deck.slides.length >= 6 && !deck.slides.some(s => s.layout === 'activity')) issues.push('Sertakan aktivitas konkret yang dapat dilakukan siswa.');
-    if (deck.slides.length >= 6 && !deck.slides.some(s => ['quiz', 'flipcard'].includes(s.layout))) issues.push('Sertakan pemeriksaan pemahaman siswa.');
+    if (deck.slides.length >= 6 && !deck.slides.some(s => s.layout === 'activity')) issues.push('Sertakan aktivitas konkret yang dapat dilakukan murid.');
+    if (deck.slides.length >= 6 && !deck.slides.some(s => ['quiz', 'flipcard'].includes(s.layout))) issues.push('Sertakan pemeriksaan pemahaman murid.');
   }
   if (!deck.slides.length) issues.unshift('Presentasi belum mempunyai slide.');
   if (deck.slides.length >= 6 && new Set(deck.slides.map(s => s.layout)).size < 3) issues.push('Variasikan setidaknya 3 jenis layout untuk deck 6 slide atau lebih.');

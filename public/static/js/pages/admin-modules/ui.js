@@ -184,26 +184,7 @@ window.closeRejectUserModal = function () {
   closeAdminModal('reject-user-modal');
 }
 
-window.submitRejectUser = async function (e) {
-  e.preventDefault();
-  const userId = document.getElementById('reject-user-id').value;
-  const reason = document.getElementById('reject-user-reason').value || '';
-  closeRejectUserModal();
-
-  showUndoActionBar(
-    'Penolakan user dijadwalkan (5 detik).',
-    async () => {
-      try {
-        await api(`/admin/users/${userId}/reject`, { method: 'POST', body: { reason } });
-        moduleToast('Approval', 'Pengguna berhasil ditolak', 'success');
-        await Promise.all([loadPendingApprovals(), loadAdminUsers(adminUsersPagination.page || 1), loadAdminDashboard(true)]);
-      } catch (e2) {
-        moduleToast('Approval', e2.message || 'Gagal menolak pengguna', 'error');
-      }
-    },
-    () => moduleToast('Approval', 'Aksi penolakan dibatalkan', 'info')
-  );
-}
+// Note: Official window.submitRejectUser (with destructive confirmation dialog) lives in admin-modules/users.js
 
 // ============================================
 // Reset Password Modal

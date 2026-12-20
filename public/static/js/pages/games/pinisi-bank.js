@@ -43,16 +43,16 @@ export const PINISI_QUESTION_BANK = {
       ],
       // Paket 4: Perlengkapan Sekolah & Belajar
       [
-        { q: "Siswa menulis catatan pelajaran menggunakan _____.", a: "pensil", opts: ["pensil", "sendok", "sisir", "garpu"], exp: "Pensil digunakan untuk menulis dan menggambar di atas kertas." },
+        { q: "Murid menulis catatan pelajaran menggunakan _____.", a: "pensil", opts: ["pensil", "sendok", "sisir", "garpu"], exp: "Pensil digunakan untuk menulis dan menggambar di atas kertas." },
         { q: "Murid-murid belajar dengan tertib di dalam ruang _____.", a: "kelas", opts: ["kelas", "pasar", "stasiun", "dapur"], exp: "Ruang kelas adalah tempat kegiatan belajar mengajar berlangsung." },
         { q: "Tulisan yang salah di buku dihapus menggunakan _____.", a: "penghapus", opts: ["penghapus", "penggaris", "gunting", "lem"], exp: "Penghapus karet menghilangkan bekas coretan pensil secara rapi." },
-        { q: "Buku dan kotak pensil dimasukkan ke dalam _____ sekolah.", a: "tas", opts: ["tas", "sepatu", "piring", "topi"], exp: "Tas ransel memudahkan siswa membawa perlengkapan belajar." },
-        { q: "Sebelum memulai pelajaran, ketua kelas memimpin doa bersama _____.", a: "guru", opts: ["guru", "pedagang", "sopir", "satpam"], exp: "Guru membimbing dan mendampingi siswa dalam proses belajar di kelas." },
+        { q: "Buku dan kotak pensil dimasukkan ke dalam _____ sekolah.", a: "tas", opts: ["tas", "sepatu", "piring", "topi"], exp: "Tas ransel memudahkan murid membawa perlengkapan belajar." },
+        { q: "Sebelum memulai pelajaran, ketua kelas memimpin doa bersama _____.", a: "guru", opts: ["guru", "pedagang", "sopir", "satpam"], exp: "Guru membimbing dan mendampingi murid dalam proses belajar di kelas." },
         { q: "Kita mengukur garis lurus menggunakan alat bernama _____.", a: "penggaris", opts: ["penggaris", "batu", "sapu", "sisir"], exp: "Penggaris memiliki satuan centimeter untuk membuat garis lurus." }
       ],
       // Paket 5: Adab & Kegiatan Sehari-hari
       [
-        { q: "Saat bertemu bapak atau ibu guru, kita mengucapkan _____.", a: "salam", opts: ["salam", "teriakan", "kemarahan", "keluhan"], exp: "Mengucapkan salam merupakan tanda hormat dan kesopanan siswa." },
+        { q: "Saat bertemu bapak atau ibu guru, kita mengucapkan _____.", a: "salam", opts: ["salam", "teriakan", "kemarahan", "keluhan"], exp: "Mengucapkan salam merupakan tanda hormat dan kesopanan murid." },
         { q: "Sampah daun dan kertas dibuang ke dalam _____.", a: "tong sampah", opts: ["tong sampah", "sungai", "lantai", "kolam"], exp: "Membuang sampah pada tempatnya menjaga lingkungan tetap bersih." },
         { q: "Setiap malam kita beristirahat dengan cara _____ teratur.", a: "tidur", opts: ["tidur", "berlari", "berteriak", "berkelahi"], exp: "Tidur yang cukup memulihkan tenaga dan menjaga daya tahan tubuh." },
         { q: "Sepatu sekolah dipakai dengan rapi di kedua _____.", a: "kaki", opts: ["kaki", "tangan", "kepala", "leher"], exp: "Sepatu melindungi telapak kaki saat berjalan dan beraktivitas." },
@@ -66,7 +66,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Nelayan mendayung perahu mencari ikan di tengah _____.", a: "laut", opts: ["laut", "kolam", "sawah", "sungai kecil"], exp: "Nelayan menangkap ikan laut untuk dijual dan mencukupi gizi masyarakat." },
         { q: "Sopir bus mengemudikan kendaraannya di _____ raya.", a: "jalan", opts: ["jalan", "rel kereta", "awan", "atap rumah"], exp: "Bus melaju di jalan raya mengantarkan penumpang antar tujuan." },
         { q: "Pak Polisi bertugas dengan gagah mengatur arus _____.", a: "lalu lintas", opts: ["lalu lintas", "masak", "kebun", "pasar"], exp: "Polisi lalu lintas menjaga ketertiban dan keselamatan di jalan raya." },
-        { q: "Pelajar mengenakan seragam putih merah saat upacara di _____.", a: "sekolah", opts: ["sekolah", "pantai", "bioskop", "pasar"], exp: "Seragam putih merah adalah identitas resmi siswa Sekolah Dasar (SD)." },
+        { q: "Pelajar mengenakan seragam putih merah saat upacara di _____.", a: "sekolah", opts: ["sekolah", "pantai", "bioskop", "pasar"], exp: "Seragam putih merah adalah identitas resmi murid Sekolah Dasar (SD)." },
         { q: "Pesawat terbang mendarat dengan mulus di landasan _____.", a: "bandara", opts: ["bandara", "pelabuhan", "terminal", "halte"], exp: "Bandar udara (bandara) adalah pangkalan lepas landas dan mendaratnya pesawat." },
         { q: "Kapal layar pinisi bersandar dengan aman di dermaga _____.", a: "pelabuhan", opts: ["pelabuhan", "stasiun", "bandara", "terminal"], exp: "Pelabuhan laut adalah tempat berlabuh kapal feri dan perahu layar." }
       ],
@@ -76,7 +76,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Bintang-bintang bersinar gemerlap di langit saat malam _____.", a: "hari", opts: ["hari", "siang", "pagi", "panas"], exp: "Bintang tampak jelas terlihat saat langit malam dalam keadaan cerah." },
         { q: "Udara pagi di daerah pegunungan terasa sangat _____ dan sejuk.", a: "segar", opts: ["segar", "panas", "kering", "gersang"], exp: "Pepohonan di pegunungan menghasilkan banyak oksigen segar." },
         { q: "Lampu teplok dinyalakan untuk menerangi ruangan yang _____.", a: "gelap", opts: ["gelap", "terang", "panas", "silau"], exp: "Cahaya lampu menghalau kegelapan di malam hari." },
-        { q: "Bel tanda istirahat berbunyi pada pukul sepuluh _____.", a: "pagi", opts: ["pagi", "malam", "fajar", "subuh"], exp: "Pukul 10 pagi adalah waktu istirahat pertama siswa di sekolah." },
+        { q: "Bel tanda istirahat berbunyi pada pukul sepuluh _____.", a: "pagi", opts: ["pagi", "malam", "fajar", "subuh"], exp: "Pukul 10 pagi adalah waktu istirahat pertama murid di sekolah." },
         { q: "Matahari terbenam perlahan di ufuk barat saat petang _____.", a: "tiba", opts: ["tiba", "hilang", "subuh", "siang"], exp: "Matahari terbenam menandakan pergantian waktu siang menjadi malam." }
       ],
       // Paket 3: Tumbuhan & Kebun Sekolah
@@ -110,7 +110,7 @@ export const PINISI_QUESTION_BANK = {
     'hebat': [
       // Paket 1: Pemahaman Konsep Benda & Sifat
       [
-        { q: "Air sirup yang dituangkan ke dalam mangkuk akan berubah bentuk menyerupai _____.", a: "mangkuk", opts: ["mangkuk", "gelas", "botol", "piring"], exp: "Benda cair memiliki sifat bentuk yang mengikuti wadah yang ditempatinya." },
+        { q: "Air sirup yang dituangkan ke dalam tempat minum akan berubah bentuk mengikuti _____.", a: "wadahnya", opts: ["wadahnya", "warnanya", "beratnya", "baunya"], exp: "Benda cair memiliki sifat bentuk yang selalu mengikuti wadah yang ditempatinya." },
         { q: "Balon karet ditiup membesar karena di dalamnya terisi oleh gas _____.", a: "udara", opts: ["udara", "air", "pasir", "batu"], exp: "Benda gas mengisi seluruh ruang dalam wadah tertutup seperti balon." },
         { q: "Minyak goreng dan bensin termasuk kelompok benda berwujud _____.", a: "cair", opts: ["cair", "padat", "gas", "keras"], exp: "Minyak dan bensin mengalir dari tempat tinggi ke tempat rendah." },
         { q: "Batu kali dan balok kayu termasuk kelompok benda berwujud _____.", a: "padat", opts: ["padat", "cair", "uap", "gas"], exp: "Benda padat memiliki bentuk dan volume yang tetap tidak berubah wadah." },
@@ -142,7 +142,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Anak-anak dilarang bermain korek api di dekat minyak tanah karena mudah memicu _____.", a: "kebakaran", opts: ["kebakaran", "hujan", "banjir", "gempa"], exp: "Minyak tanah adalah bahan yang sangat mudah menyambar kobaran api." },
         { q: "Sebelum menyeberang jalan, kita harus menengok ke arah kanan dan _____.", a: "kiri", opts: ["kiri", "atas", "bawah", "belakang"], exp: "Memastikan kedua arah jalan aman adalah kewaspadaan dasar pejalan kaki." },
         { q: "Jika ada orang tak dikenal memberi permen dan mengajak pergi, kita harus tegas menolak dan meminta izin orang _____.", a: "tua", opts: ["tua", "jahat", "asing", "lewat"], exp: "Menjaga keselamatan diri dari orang mencurigakan wajib diterapkan setiap anak." },
-        { q: "Obat-obatan harus diminum sesuai dengan aturan dan petunjuk dari dokter atau ibu _____.", a: "guru", opts: ["guru", "pedagang", "sopir", "tetangga"], exp: "Minum obat memerlukan pengawasan orang dewasa agar takarannya tepat." }
+        { q: "Obat-obatan harus diminum sesuai aturan dokter atau apoteker serta dalam pengawasan _____.", a: "orang tua", opts: ["orang tua", "teman bermain", "sopir", "orang asing"], exp: "Minum obat harus mengikuti petunjuk dokter/apoteker dan selalu diawasi orang tua agar takarannya aman." }
       ],
       // Paket 5: Simbol Budaya & Kebersamaan
       [
@@ -151,7 +151,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Kain tradisional bermotif indah warisan leluhur bangsa Indonesia yang mendunia adalah kain _____.", a: "batik", opts: ["batik", "wol", "jeans", "nilon"], exp: "Batik ditulis atau dicap menggunakan lilin malam dengan pola sarat makna." },
         { q: "Tari Saman yang dilakukan dengan gerakan tangan kompak dan ritmis berasal dari Provinsi Daerah Istimewa _____.", a: "Aceh", opts: ["Aceh", "Bali", "Papua", "Jawa Timur"], exp: "Tari Saman dikenal dengan keharmonisan tepukan dada dan tangan para penarinya." },
         { q: "Makanan olahan kedelai khas Indonesia yang bergizi tinggi dan murah meriah adalah tahu dan _____.", a: "tempe", opts: ["tempe", "sosis", "kornet", "keju"], exp: "Tempe difermentasi dengan jamur Rhizopus dan kaya protein nabati." },
-        { q: "Senjata tradisional khas Jawa yang memiliki lekukan bilah bergelombang indah disebut keris pusaka suku _____.", a: "Jawa", opts: ["Jawa", "Dayak", "Asmat", "Bugis"], exp: "Keris merupakan warisan seni tempa logam adiluhung dari Pulau Jawa." }
+        { q: "Senjata tradisional berbilah lekuk bergelombang indah yang menjadi warisan budaya Nusantara disebut keris pusaka dari Pulau _____.", a: "Jawa", opts: ["Jawa", "Kalimantan", "Papua", "Sulawesi"], exp: "Keris merupakan warisan seni tempa logam adiluhung dari Pulau Jawa." }
       ]
     ]
   },
@@ -164,7 +164,7 @@ export const PINISI_QUESTION_BANK = {
       // Paket 1: Profesi & Tempat Pelayanan
       [
         { q: "Dokter memeriksa dan mengobati pasien di dalam ruangan rumah _____.", a: "sakit", opts: ["sakit", "makan", "panggung", "ibadah"], exp: "Rumah sakit adalah pusat rujukan kesehatan dengan fasilitas medis lengkap." },
-        { q: "Guru mengajar dan mendidik siswa dengan penuh kesabaran di ruang perpustakaan dan ruang _____.", a: "kelas", opts: ["kelas", "tunggu", "rapat", "bengkel"], exp: "Guru mendampingi tumbuh kembang dan pencapaian karakter murid." },
+        { q: "Guru mengajar dan mendidik murid dengan penuh kesabaran di ruang perpustakaan dan ruang _____.", a: "kelas", opts: ["kelas", "tunggu", "rapat", "bengkel"], exp: "Guru mendampingi tumbuh kembang dan pencapaian karakter murid." },
         { q: "Koki meracik bumbu dan memasak hidangan lezat di restoran berbintang lima bersama staf _____.", a: "dapur", opts: ["dapur", "resepsionis", "keamanan", "parkir"], exp: "Koki atau chef bertanggung jawab atas kelezatan dan kebersihan sajian menu." },
         { q: "Masinis mengendalikan lokomotif agar melaju dengan aman di atas lintasan rel kereta _____.", a: "api", opts: ["api", "kuda", "gantung", "dorong"], exp: "Masinis bertanggung jawab mengantarkan ribuan penumpang kereta api." },
         { q: "Pilot menerbangkan burung besi berbadan besar menembus awan dengan kecepatan tinggi di jalur lalu lintas _____.", a: "udara", opts: ["udara", "laut", "darat", "sungai"], exp: "Pilot memiliki keahlian terbang dan navigasi pesawat komersial." },
@@ -173,7 +173,7 @@ export const PINISI_QUESTION_BANK = {
       // Paket 2: Bagian Tumbuhan & Siklus Hidup
       [
         { q: "Tumbuhan hijau memasak makanannya sendiri melalui proses alami bernama _____.", a: "fotosintesis", opts: ["fotosintesis", "metamorfosis", "reboisasi", "adaptasi"], exp: "Fotosintesis menyerap karbon dioksida dan air dengan bantuan sinar matahari." },
-        { q: "Zat hijau daun yang berfungsi menyerap cahaya matahari pada tumbuhan disebut klorofil atau zat _____.", a: "hijau daun", opts: ["hijau daun", "akar tunggang", "serat kayu", "getah pohon"], exp: "Klorofil terdapat pada kloroplas di daun untuk menangkap energi matahari." },
+        { q: "Zat warna alami bernama klorofil pada tumbuhan yang berfungsi menyerap cahaya matahari disebut juga zat _____.", a: "hijau daun", opts: ["hijau daun", "akar tunggang", "serat kayu", "getah pohon"], exp: "Klorofil terdapat pada kloroplas di daun untuk menangkap energi matahari." },
         { q: "Gas oksigen yang kita hirup untuk bernapas dihasilkan oleh tumbuhan dari proses pengolahan zat hijau daun di waktu _____.", a: "siang", opts: ["siang", "tengah malam", "gelap gulita", "hujan badai"], exp: "Fotosintesis menghasilkan gas oksigen (O2) saat ada paparan cahaya matahari." },
         { q: "Batang pohon jati kokoh berdiri dan mengalirkan air dari bagian akar menuju ke pucuk ranting dan helaian _____.", a: "daun", opts: ["daun", "tanah", "batu", "biji"], exp: "Batang memiliki pembuluh xilem dan floem untuk mendistribusikan nutrisi." },
         { q: "Kupu-kupu mengalami perubahan bentuk fisik sempurna yang berawal dari telur, ulat, kepompong, hingga menjadi hewan _____.", a: "dewasa", opts: ["dewasa", "kecil", "mati", "pupa"], exp: "Metamorfosis sempurna pada serangga terdiri dari empat tahap perubahan." },
@@ -213,9 +213,9 @@ export const PINISI_QUESTION_BANK = {
         { q: "Magnet memiliki dua buah kutub medan magnetik, yaitu kutub utara dan kutub bagian _____.", a: "selatan", opts: ["selatan", "barat", "timur", "tengah"], exp: "Setiap batang magnet selalu memiliki sepasang kutub utara dan selatan." },
         { q: "Dua kutub magnet yang senama jika didekatkan akan saling menolak, sedangkan dua kutub berbeda akan saling tarik-_____.", a: "menarik", opts: ["menarik", "menolak", "menjauh", "menghindar"], exp: "Hukum magnet menyatakan kutub tak sejenis menghasilkan gaya tarik menarik." },
         { q: "Benda yang dapat ditarik dengan kuat oleh gaya magnet terbuat dari bahan logam besi atau logam _____.", a: "baja", opts: ["baja", "kayu", "karet", "plastik"], exp: "Benda feromagnetik seperti besi dan baja ditarik sangat kuat oleh magnet." },
-        { q: "Buah kelapa jatuh dari tangkai pohon menuju ke tanah karena adanya pengaruh gaya tarik bumi atau gaya gravitasi yang berpusat di _____.", a: "bumi", opts: ["bumi", "awan", "matahari", "langit"], exp: "Gaya gravitasi menarik seluruh benda bermassa ke arah pusat bumi." },
+        { q: "Buah kelapa jatuh dari tangkai pohon menuju ke tanah karena adanya pengaruh gaya gravitasi yang berpusat di inti _____.", a: "bumi", opts: ["bumi", "awan", "matahari", "langit"], exp: "Gaya gravitasi menarik seluruh benda bermassa ke arah pusat bumi." },
         { q: "Gaya gesek antara tapak sepatu dengan permukaan jalan aspal yang kasar mencegah kita agar tidak tergelincir dan jatuh _____.", a: "terpeleset", opts: ["terpeleset", "melayang", "terbang", "berlari"], exp: "Kekasaran permukaan menimbulkan gaya gesek yang memberi cengkeraman pijakan." },
-        { q: "Benda elastis seperti karet gelang dan pegas spiral akan kembali ke bentuk semula setelah ditarik karena memiliki gaya lenting atau gaya _____.", a: "pegas", opts: ["pegas", "gesek", "magnet", "listrik"], exp: "Gaya pegas timbul dari sifat kelenturan bahan yang meregang." }
+        { q: "Benda elastis seperti karet gelang dan ketapel akan kembali ke bentuk semula setelah ditarik karena memiliki gaya lenting atau gaya _____.", a: "pegas", opts: ["pegas", "gesek", "magnet", "listrik"], exp: "Gaya pegas timbul dari sifat kelenturan bahan yang meregang." }
       ],
       // Paket 2: Kosakata Ilmiah Kontekstual
       [
@@ -231,7 +231,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Semboyan persatuan bangsa Indonesia yang bermakna berbeda-beda tetapi tetap satu jua adalah semboyan Bhinneka Tunggal _____.", a: "Ika", opts: ["Ika", "Karsa", "Karya", "Dharma"], exp: "Semboyan ini berasal dari Kitab Sutasoma karya Mpu Tantular era Majapahit." },
         { q: "Upacara pembakaran mayat tradisional umat Hindu di Pulau Dewata Bali dikenal di seluruh pelosok dunia dengan sebutan upacara _____.", a: "Ngaben", opts: ["Ngaben", "Kasada", "Sekaten", "Rambu Solo"], exp: "Ngaben adalah ritual kremasi sakral untuk menyucikan roh leluhur di Bali." },
         { q: "Perayaan Sekaten untuk memperingati hari kelahiran Nabi Muhammad SAW secara turun-temurun digelar oleh masyarakat di Keraton Surakarta dan Kesultanan _____.", a: "Yogyakarta", opts: ["Yogyakarta", "Cirebon", "Banten", "Banjarmasin"], exp: "Tradisi Sekaten dimeriahkan dengan gamelan pusaka Kyai Gunturmadu." },
-        { q: "Senjata tradisional suku Dayak di Pulau Kalimantan yang memiliki ukiran khas sarat tuah magis disebut mandau pusaka suku _____.", a: "Dayak", opts: ["Dayak", "Asmat", "Bugis", "Minahasa"], exp: "Mandau adalah pusaka kehormatan yang melambangkan keberanian ksatria Dayak." },
+        { q: "Senjata tradisional berbentuk parang berukir khas dari Pulau Kalimantan bernama mandau merupakan pusaka suku _____.", a: "Dayak", opts: ["Dayak", "Asmat", "Bugis", "Minahasa"], exp: "Mandau adalah pusaka kehormatan yang melambangkan keberanian ksatria Dayak." },
         { q: "Alat musik petik khas suku Rote di Nusa Tenggara Timur yang terbuat dari wadah anyaman daun lontar bernama alat musik tradisional _____.", a: "sasando", opts: ["sasando", "kolintang", "tifa", "talempong"], exp: "Sasando menghasilkan denting dawai melodis yang merdu dan khas." },
         { q: "Tari Piring yang dibawakan penari dengan lincah mengayunkan dua piring porselen di kedua telapak tangannya berasal dari ranah Minangkabau di Provinsi Sumatra _____.", a: "Barat", opts: ["Barat", "Utara", "Selatan", "Tengah"], exp: "Tari Piring melambangkan rasa syukur para petani atas hasil panen melimpah." }
       ],
@@ -287,7 +287,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Hubungan timbal balik yang saling menguntungkan antara dua makhluk hidup berbeda jenis seperti lebah dengan bunga tanaman dinamakan simbiosis mutualisme atau kerja sama yang saling memberi _____.", a: "manfaat", opts: ["manfaat", "kerugian", "racun", "penyakit"], exp: "Lebah mendapat nektar manis, sedangkan bunga terbantu dalam proses penyerbukan." },
         { q: "Hubungan antara benalu yang menempel pada pohon inang dan menyerap zat makanan hingga merugikan inang dinamakan contoh nyata dari hubungan simbiosis jenis _____.", a: "parasitisme", opts: ["parasitisme", "komensalisme", "mutualisme", "netralisme"], exp: "Parasit mengambil keuntungan sepihak dengan merugikan inang yang ditumpanginya." },
         { q: "Ikan remora yang berenang di dekat ikan hiu untuk mencari perlindungan tanpa merugikan maupun menguntungkan sang hiu adalah contoh bentuk hubungan simbiosis jenis _____.", a: "komensalisme", opts: ["komensalisme", "parasitisme", "mutualisme", "kanibalisme"], exp: "Komensalisme menguntungkan satu pihak tanpa memberi dampak rugi bagi pihak lain." },
-        { q: "Hewan mamalia langka bercula satu yang dilindungi keberadaannya di kawasan Taman Nasional Ujung Kulon Banten adalah satwa langka badak cula _____.", a: "satu", opts: ["satu", "dua", "tiga", "banyak"], exp: "Badak Jawa bercula satu terancam punah dan dilindungi ketat oleh undang-undang." },
+        { q: "Hewan mamalia langka yang dilindungi keberadaannya di kawasan Taman Nasional Ujung Kulon, Banten, adalah badak Jawa bercula _____.", a: "satu", opts: ["satu", "dua", "tiga", "banyak"], exp: "Badak Jawa bercula satu terancam punah dan dilindungi ketat oleh undang-undang." },
         { q: "Kawasan hutan lindung yang dimanfaatkan secara resmi untuk melindungi hewan dan tumbuhan langka beserta habitat aslinya dinamakan kawasan suaka margasatwa atau cagar _____.", a: "alam", opts: ["alam", "wisata", "budaya", "permainan"], exp: "Cagar alam menjaga ekosistem tetap perawan tanpa campur tangan eksploitasi manusia." },
         { q: "Orangutan Sumatra dan Orangutan Kalimantan yang populasinya kian menyusut membutuhkan perlindungan habitat hutan tropis agar terhindar dari ancaman kemusnahan total atau _____.", a: "kepunahan", opts: ["kepunahan", "perkembangbiakan", "kemakmuran", "kejayaan"], exp: "Perburuan dan perusakan hutan menjadi pemicu utama ancaman kepunahan satwa." }
       ],
@@ -376,8 +376,8 @@ export const PINISI_QUESTION_BANK = {
       // Paket 3: Adaptasi Fisiologi & Anatomi Tubuh
       [
         { q: "Daun kaktus bermodifikasi menjadi duri bertujuan untuk mengurangi laju penguapan air atau proses _____.", a: "transpirasi", opts: ["transpirasi", "respirasi", "absorpsi", "fiksasi"], exp: "Bentuk duri pada kaktus menekan laju kehilangan air di lingkungan tandus panas." },
-        { q: "Tumbuhan teratai memiliki daun tipis dan lebar untuk mempercepat penguapan melalui pori-pori stomata di permukaan _____.", a: "daun", opts: ["daun", "bunga", "akar", "batang"], exp: "Daun teratai yang lebar menangkap sinar matahari maksimal dan membuang kelebihan cairan." },
-        { q: "Tumbuhan bakau memiliki akar khusus yang menjulang ke atas permukaan lumpur pantai untuk menghirup oksigen langsung yang dinamakan akar napas tanaman _____.", a: "bakau", opts: ["bakau", "beringin", "kelapa", "anggrek"], exp: "Lumpur pantai miskin oksigen sehingga akar bakau menjulur ke udara untuk bernapas." },
+        { q: "Tumbuhan teratai beradaptasi di lingkungan berair dengan pori-pori stomata tipis dan lebar untuk mempercepat penguapan di permukaan _____.", a: "daun", opts: ["daun", "bunga", "akar", "batang"], exp: "Daun teratai yang lebar menangkap sinar matahari maksimal dan membuang kelebihan cairan." },
+        { q: "Tumbuhan pesisir pantai yang memiliki akar napas menjulang ke atas permukaan lumpur untuk menghirup oksigen langsung adalah pohon _____.", a: "bakau", opts: ["bakau", "beringin", "kelapa", "anggrek"], exp: "Lumpur pantai miskin oksigen sehingga akar bakau menjulur ke udara untuk bernapas." },
         { q: "Enzim ptialin (amilase) yang dihasilkan oleh kelenjar ludah berfungsi memecah karbohidrat zat tepung menjadi maltosa di dalam rongga _____.", a: "mulut", opts: ["mulut", "lambung", "usus besar", "hati"], exp: "Pencernaan kimiawi karbohidrat telah dimulai sejak makanan dikunyah di mulut." },
         { q: "Penyerapan sari-sari makanan hasil pencernaan ke dalam aliran pembuluh darah berlangsung melalui jonjot vili pada dinding usus _____.", a: "halus", opts: ["halus", "besar", "buntu", "dua belas jari"], exp: "Vili usus halus memperluas bidang penyerapan nutrisi makanan ke seluruh tubuh." },
         { q: "Penyerapan kembali air sisa pencernaan dan pembusukan ampas makanan oleh bakteri Escherichia coli berlangsung di dalam usus _____.", a: "besar", opts: ["besar", "halus", "lambung", "kerongkongan"], exp: "Bakteri E. coli di usus besar membantu pembentukan vitamin K dan pembusukan feses." }
@@ -388,7 +388,7 @@ export const PINISI_QUESTION_BANK = {
         { q: "Bunyi pantul yang terdengar jelas sesaat setelah bunyi asli selesai diucapkan saat berteriak di tebing curam dinamakan _____.", a: "gema", opts: ["gema", "gaung", "desah", "nada"], exp: "Gema terjadi karena dinding pemantul berjarak sangat jauh dari sumber bunyi asli." },
         { q: "Benda yang dapat meneruskan hampir seluruh berkas cahaya yang mengenainya seperti kaca jendela dinamakan kelompok benda _____.", a: "bening", opts: ["bening", "gelap", "buram", "hitam"], exp: "Benda bening mentransmisikan berkas cahaya tanpa mengalami hamburan yang berarti." },
         { q: "Pensil yang dimasukkan miring ke dalam gelas berisi air tampak patah karena terjadinya peristiwa pembiasan atau refraksi _____.", a: "cahaya", opts: ["cahaya", "bayangan", "cermin", "panas"], exp: "Pembiasan terjadi karena cahaya merambat melalui dua medium dengan kerapatan optik berbeda." },
-        { q: "Cermin yang permukaannya melengkung ke dalam seperti bagian cekung sendok dan bersifat mengumpulkan cahaya adalah cermin _____.", a: "cekung", opts: ["cekung", "cembung", "datar", "ganda"], exp: "Cermin cekung (konkaf) bersifat konvergen dan digunakan pada lampu sorot mobil." },
+        { q: "Cermin yang permukaannya melengkung ke dalam seperti bagian dalam sendok dan bersifat mengumpulkan cahaya adalah cermin _____.", a: "cekung", opts: ["cekung", "cembung", "datar", "ganda"], exp: "Cermin cekung (konkaf) bersifat konvergen dan digunakan pada lampu sorot mobil." },
         { q: "Cermin cembung menghasilkan bayangan tegak, maya, dan diperkecil sehingga sangat cocok dipasang sebagai cermin spion pada _____.", a: "kendaraan", opts: ["kendaraan", "pesawat", "kapal", "rumah"], exp: "Cermin cembung memberikan jangkauan sudut pandang lebih luas bagi pengemudi." }
       ],
       // Paket 5: Keterampilan Menulis & Berpikir Kritis
@@ -440,7 +440,7 @@ export const PINISI_QUESTION_BANK = {
       ],
       // Paket 5: Keterampilan Menulis Ilmiah & Bahasa Baku Tingkat Mahir
       [
-        { q: "Penulisan judul karya ilmiah diawali huruf kapital, kecuali kata tugas atau konjungsi seperti di, ke, dan, serta kata _____.", a: "atau", opts: ["atau", "Maka", "Serta", "Juga"], exp: "Konjungsi dan preposisi di tengah judul karya tulis ditulis menggunakan huruf kecil." },
+        { q: "Penulisan judul karya ilmiah diawali huruf kapital, kecuali kata tugas dan kata hubung seperti di, ke, dan, serta kata _____.", a: "atau", opts: ["atau", "Maka", "Serta", "Juga"], exp: "Konjungsi dan preposisi di tengah judul karya tulis ditulis menggunakan huruf kecil." },
         { q: "Kata baku bahasa Indonesia untuk menyebut orang yang merintis usaha bisnis mandiri dengan inovasi kreatif adalah pelaku _____.", a: "wirausaha", opts: ["wirausaha", "entreprener", "bisnisman", "pedagang"], exp: "Wirausaha berasal dari kata wira (pejuang/berani) dan usaha (daya upaya mandiri)." },
         { q: "Ringkasan padat yang memuat masalah, metode, dan kesimpulan akhir pada awal laporan karya ilmiah dinamakan _____.", a: "abstrak", opts: ["abstrak", "daftar isi", "glosarium", "lampiran"], exp: "Abstrak memudahkan pembaca memahami garis besar isi penelitian dalam 1-2 paragraf." },
         { q: "Daftar penjelasan istilah teknis atau kata-kata sulit yang disusun secara alfabetis di akhir buku pelajaran dinamakan _____.", a: "glosarium", opts: ["glosarium", "indeks", "katalog", "bibliografi"], exp: "Glosarium memuat definisi ringkas istilah-istilah khusus yang dipakai dalam buku teks." },

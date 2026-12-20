@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { api } from '../../api.js';
-import { escapeHtml, sanitizeSafeUrl, parseDate } from '../../utils.js';
+import { escapeHtml, sanitizeSafeUrl, parseDate, confirm } from '../../utils.js';
 import { organizationIdentity } from '../../organization.js';
 import { openAdminModal, closeAdminModal, showUndoActionBar, setBusyButton } from './shared-state.js';
 
@@ -9,6 +9,83 @@ const moduleToast = (section, message, type = 'info') => window.showToast?.(mess
 let editingProviderId = null;
 let currentProviders = [];
 let priorityMoving = false;
+let syncedPresets = null;
+
+// Synced 1-to-1 with GET /api/admin/ai-providers/presets (src/routes/admin/ai-providers.ts)
+export const DEFAULT_AI_PRESETS = [
+  { name: 'OpenAI GPT-4o', slug: 'openai-gpt4o', api_type: 'openai_compat', base_url: 'https://api.openai.com/v1', model: 'gpt-4o', max_tokens: 8192 },
+  { name: 'OpenAI GPT-4o Mini', slug: 'openai-gpt4o-mini', api_type: 'openai_compat', base_url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', max_tokens: 16384 },
+  { name: 'Google Gemini 2.0 Flash', slug: 'gemini-flash', api_type: 'openai_compat', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash', max_tokens: 8192 },
+  { name: 'Google Gemini 2.5 Flash', slug: 'gemini-25-flash', api_type: 'openai_compat', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash-preview-05-20', max_tokens: 8192 },
+  { name: 'Claude Sonnet 4.6 (Direct)', slug: 'claude-anthropic', api_type: 'anthropic', base_url: 'https://api.anthropic.com', model: 'claude-sonnet-4-6-20250514', max_tokens: 8192 },
+  { name: 'Mistral Large', slug: 'mistral-large', api_type: 'openai_compat', base_url: 'https://api.mistral.ai/v1', model: 'mistral-large-latest', max_tokens: 16384 },
+  { name: 'Groq LLaMA 3.3 70B', slug: 'groq-llama', api_type: 'openai_compat', base_url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', max_tokens: 8192 },
+  { name: 'OpenRouter (Auto)', slug: 'openrouter-auto', api_type: 'openai_compat', base_url: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o', max_tokens: 8192 },
+  { name: 'Together AI', slug: 'together-ai', api_type: 'openai_compat', base_url: 'https://api.together.xyz/v1', model: 'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo', max_tokens: 8192 },
+  { name: 'DeepSeek V3', slug: 'deepseek-v3', api_type: 'openai_compat', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', max_tokens: 8192 },
+  { name: 'GLM-4 Flash (Zhipu)', slug: 'glm4-flash', api_type: 'openai_compat', base_url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', max_tokens: 8192 },
+  { name: 'ModelScope (Z-Image-Turbo Gratis)', slug: 'modelscope-image', api_type: 'openai_compat', base_url: 'https://api-inference.modelscope.ai/v1', model: 'Tongyi-MAI/Z-Image-Turbo', max_tokens: 4096, capability: 'image' },
+  { name: 'Vultr Serverless (Z-Image Turbo)', slug: 'vultr-inference', api_type: 'openai_compat', base_url: 'https://api.vultrinference.com/v1', model: 'z-image-turbo', max_tokens: 4096, capability: 'image' },
+  { name: 'Ollama (Local)', slug: 'ollama-local', api_type: 'openai_compat', base_url: 'http://localhost:11434/v1', model: 'llama3', max_tokens: 4096 },
+];
+
+const LEGACY_PRESET_ALIASES = {
+  openai_gpt4o: 'openai-gpt4o',
+  openai_gpt4o_mini: 'openai-gpt4o-mini',
+  gemini_flash: 'gemini-flash',
+  gemini_25_flash: 'gemini-25-flash',
+  claude_anthropic: 'claude-anthropic',
+  mistral_large: 'mistral-large',
+  groq_llama: 'groq-llama',
+  openrouter: 'openrouter-auto',
+  together_ai: 'together-ai',
+  deepseek_v3: 'deepseek-v3',
+  glm4_flash: 'glm4-flash',
+  modelscope_image: 'modelscope-image',
+  vultr_inference: 'vultr-inference',
+  vultr_image: 'vultr-inference',
+  ollama_local: 'ollama-local',
+};
+
+function getPresetList() {
+  return Array.isArray(syncedPresets) && syncedPresets.length > 0 ? syncedPresets : DEFAULT_AI_PRESETS;
+}
+
+export function resolveAiPreset(presetKey) {
+  if (!presetKey) return null;
+  const normalized = LEGACY_PRESET_ALIASES[presetKey] || String(presetKey).trim();
+  return getPresetList().find((p) => p.slug === normalized) || null;
+}
+
+function renderAiPresetsBar() {
+  const bar = document.getElementById('ai-presets-bar-buttons');
+  if (!bar) return;
+  const presets = getPresetList();
+  bar.innerHTML = presets.map((preset) => {
+    const isImage = preset.capability === 'image';
+    const toneCls = isImage
+      ? 'text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 font-semibold'
+      : 'text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-slate-700 font-medium';
+    return `<button type="button" data-preset-slug="${escapeHtml(preset.slug)}" onclick="showAddAiProviderModal(this.dataset.presetSlug)" class="px-3 py-1.5 bg-white dark:bg-slate-800 ${toneCls} rounded-lg border shadow-2xs transition-all cursor-pointer">+ ${escapeHtml(preset.name)}</button>`;
+  }).join('');
+}
+
+window.loadAiProviderPresets = async function loadAiProviderPresets(force = false) {
+  if (syncedPresets && !force) {
+    renderAiPresetsBar();
+    return syncedPresets;
+  }
+  try {
+    const res = await api('/admin/ai-providers/presets');
+    if (Array.isArray(res?.data) && res.data.length > 0) {
+      syncedPresets = res.data;
+    }
+  } catch {
+    // Fall back silently to DEFAULT_AI_PRESETS synced with backend
+  }
+  renderAiPresetsBar();
+  return getPresetList();
+};
 
 // ============================================
 // Robust JSON Unwrapping Helper
@@ -73,16 +150,19 @@ window.loadAdminAiProviders = async function loadAdminAiProviders(retryCount = 0
   }
 
   try {
-    const res = await api('/admin/ai-providers');
+    const [res] = await Promise.all([
+      api('/admin/ai-providers'),
+      window.loadAiProviderPresets().catch(() => null),
+    ]);
     currentProviders = res.data || [];
 
     if (currentProviders.length === 0) {
       container.innerHTML = `
-        <div class="text-center py-12 text-slate-500 bg-white/50 rounded-2xl border border-dashed border-slate-200">
+        <div class="text-center py-12 text-slate-500 dark:text-slate-400 bg-white/50 dark:bg-slate-900/60 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
           <i class="fas fa-robot text-4xl opacity-20 mb-3 block"></i>
-          <p class="font-medium">Belum ada provider AI yang terdaftar</p>
-          <p class="text-xs text-slate-400 mt-1 mb-4">Tambahkan provider AI custom untuk digunakan pada generator surat, RPP, dan modul ajar.</p>
-          <button onclick="showAddAiProviderModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all">
+          <p class="font-medium text-slate-700 dark:text-slate-200">Belum ada provider AI yang terdaftar</p>
+          <p class="text-xs text-slate-400 dark:text-slate-400 mt-1 mb-4">Tambahkan provider AI custom untuk digunakan pada generator surat, RPP, dan modul ajar.</p>
+          <button onclick="showAddAiProviderModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer">
             <i class="fas fa-plus mr-1.5"></i> Tambah Provider
           </button>
         </div>
@@ -98,21 +178,21 @@ window.loadAdminAiProviders = async function loadAdminAiProviders(retryCount = 0
 
     const healthBanner = `
       <div id="ai-health-summary-banner" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-        <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Provider Aktif</div>
-          <div class="text-lg font-extrabold text-slate-900 font-mono mt-0.5">${activeCount} <span class="text-xs font-normal text-slate-500">/ ${currentProviders.length}</span></div>
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Provider Aktif</div>
+          <div class="text-lg font-extrabold text-slate-900 dark:text-slate-100 font-mono mt-0.5">${activeCount} <span class="text-xs font-normal text-slate-500 dark:text-slate-400">/ ${currentProviders.length}</span></div>
         </div>
-        <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Live &amp; Sehat</div>
-          <div class="text-lg font-extrabold text-emerald-700 font-mono mt-0.5">${healthyCount}</div>
+        <div class="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Live &amp; Sehat</div>
+          <div class="text-lg font-extrabold text-emerald-700 dark:text-emerald-300 font-mono mt-0.5">${healthyCount}</div>
         </div>
-        <div class="rounded-2xl border ${failedCount > 0 ? 'border-rose-200 bg-rose-50/70' : 'border-slate-200 bg-white'} px-4 py-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider ${failedCount > 0 ? 'text-rose-700' : 'text-slate-500'}">Cooldown / Gagal</div>
-          <div class="text-lg font-extrabold ${failedCount > 0 ? 'text-rose-700' : 'text-slate-800'} font-mono mt-0.5">${failedCount}</div>
+        <div class="rounded-2xl border ${failedCount > 0 ? 'border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/40' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70'} px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider ${failedCount > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'}">Cooldown / Gagal</div>
+          <div class="text-lg font-extrabold ${failedCount > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-800 dark:text-slate-100'} font-mono mt-0.5">${failedCount}</div>
         </div>
-        <div class="rounded-2xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Total Panggilan</div>
-          <div class="text-lg font-extrabold text-indigo-700 font-mono mt-0.5">${totalCalls}x <span class="text-xs font-normal text-indigo-500">· ${totalTokens > 1000 ? (totalTokens / 1000).toFixed(1) + 'k' : totalTokens} tok</span></div>
+        <div class="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40 px-4 py-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Total Panggilan</div>
+          <div class="text-lg font-extrabold text-indigo-700 dark:text-indigo-300 font-mono mt-0.5">${totalCalls}x <span class="text-xs font-normal text-indigo-500 dark:text-indigo-400">· ${totalTokens > 1000 ? (totalTokens / 1000).toFixed(1) + 'k' : totalTokens} tok</span></div>
         </div>
       </div>
     `;
@@ -181,36 +261,36 @@ function renderProviderCard(p, idx) {
     : '';
 
   return `
-    <div class="bg-white/90 backdrop-blur-xl rounded-2xl p-5 border ${p.is_active ? 'border-slate-200/80 shadow-sm' : 'border-slate-200/40 opacity-60'} hover:shadow-md transition-all relative group" id="provider-card-${p.id}">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl rounded-2xl p-5 border ${p.is_active ? 'border-slate-200/80 dark:border-slate-700 shadow-sm' : 'border-slate-200/40 dark:border-slate-800 opacity-60'} hover:shadow-md transition-all relative group" id="provider-card-${p.id}">
       <!-- Top header -->
       <div class="flex items-start justify-between gap-3 mb-3">
         <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl ${p.is_active ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400'} flex items-center justify-center font-bold text-xs border border-indigo-100/50">
+          <span class="w-8 h-8 rounded-xl ${p.is_active ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 border-indigo-100/50 dark:border-indigo-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'} flex items-center justify-center font-bold text-xs border">
             #${p.priority}
           </span>
           <div>
-            <h4 class="font-display font-semibold text-slate-800 text-sm flex items-center gap-2">
+            <h4 class="font-display font-semibold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
               ${escapeHtml(p.name)}
-              ${!p.is_active ? '<span class="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Nonaktif</span>' : ''}
+              ${!p.is_active ? '<span class="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded">Nonaktif</span>' : ''}
             </h4>
             <p class="text-[11px] text-slate-400 font-mono">${escapeHtml(p.slug)}</p>
           </div>
         </div>
 
         <div class="flex items-center gap-1">
-          <button type="button" onclick="moveAiProviderPriority(${Number(p.id)}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Naikkan prioritas failover" aria-label="Naikkan prioritas">
+          <button type="button" onclick="moveAiProviderPriority(${Number(p.id)}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Naikkan prioritas failover" aria-label="Naikkan prioritas">
             <i class="fas fa-chevron-up"></i>
           </button>
-          <button type="button" onclick="moveAiProviderPriority(${Number(p.id)}, 1)" ${idx === currentProviders.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Turunkan prioritas failover" aria-label="Turunkan prioritas">
+          <button type="button" onclick="moveAiProviderPriority(${Number(p.id)}, 1)" ${idx === currentProviders.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Turunkan prioritas failover" aria-label="Turunkan prioritas">
             <i class="fas fa-chevron-down"></i>
           </button>
-          <button type="button" onclick="toggleAiProviderActive(${Number(p.id)})" class="p-1.5 rounded-lg text-xs ${p.is_active ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'} transition-colors" title="${p.is_active ? 'Klik untuk nonaktifkan' : 'Klik untuk aktifkan'}" aria-label="Toggle aktif">
+          <button type="button" onclick="toggleAiProviderActive(${Number(p.id)})" class="p-1.5 rounded-lg text-xs ${p.is_active ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'} transition-colors" title="${p.is_active ? 'Klik untuk nonaktifkan' : 'Klik untuk aktifkan'}" aria-label="Toggle aktif">
             <i class="fas ${p.is_active ? 'fa-toggle-on text-lg' : 'fa-toggle-off text-lg'}"></i>
           </button>
-          <button onclick="showEditAiProviderModal(${p.id})" class="p-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 transition-colors" title="Edit">
+          <button type="button" onclick="showEditAiProviderModal(${p.id})" class="p-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Edit">
             <i class="fas fa-pen"></i>
           </button>
-          <button onclick="deleteAiProvider(${Number(p.id)})" class="p-1.5 rounded-lg text-xs text-rose-500 hover:bg-rose-50 transition-colors" title="Hapus">
+          <button type="button" onclick="deleteAiProvider(${Number(p.id)})" class="p-1.5 rounded-lg text-xs text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors" title="Hapus">
             <i class="fas fa-trash-alt"></i>
           </button>
         </div>
@@ -224,37 +304,37 @@ function renderProviderCard(p, idx) {
         <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${capBadge.color}">
           ${capBadge.label}
         </span>
-        <span class="text-[10px] font-mono bg-slate-50 text-slate-600 px-2 py-0.5 rounded-full border border-slate-200/60 truncate max-w-[180px]" title="${escapeHtml(p.model)}">
+        <span class="text-[10px] font-mono bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full border border-slate-200/60 dark:border-slate-700 truncate max-w-[180px]" title="${escapeHtml(p.model)}">
           <i class="fas fa-cube text-[9px] mr-1 text-slate-400"></i>${escapeHtml(p.model)}
         </span>
         ${poolBadge}
-        <span class="text-[10px] font-mono bg-indigo-50/70 text-indigo-700 px-2 py-0.5 rounded-full border border-indigo-100/80" title="Total penggunaan token: ${p.total_tokens_used || 0}">
+        <span class="text-[10px] font-mono bg-indigo-50/70 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-100/80 dark:border-indigo-800" title="Total penggunaan token: ${p.total_tokens_used || 0}">
           <i class="fas fa-chart-simple text-[9px] mr-1 text-indigo-400"></i>${p.total_calls || 0}x · ${(p.total_tokens_used || 0) > 1000 ? ((p.total_tokens_used || 0) / 1000).toFixed(1) + 'k' : (p.total_tokens_used || 0)} tok
         </span>
         ${statusBadge}
       </div>
 
       <!-- Endpoint & detail -->
-      <div class="bg-slate-50/70 rounded-xl p-2.5 text-[11px] font-mono text-slate-600 space-y-1 mb-3 border border-slate-100">
+      <div class="bg-slate-50/70 dark:bg-slate-800/80 rounded-xl p-2.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-1 mb-3 border border-slate-100 dark:border-slate-700">
         <div class="truncate" title="${escapeHtml(p.base_url)}">
           <span class="text-slate-400 select-none">URL:</span> ${escapeHtml(p.base_url)}
         </div>
-        <div class="flex items-center justify-between text-[10px] text-slate-500">
-          <span>Key: <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200/50 ${keyCount > 1 ? 'text-violet-700 font-semibold' : ''}">${keyCount > 1 ? `${keyCount} Kunci (Pool)` : escapeHtml(p.api_key || '(dari env / kosong)')}</code></span>
+        <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+          <span>Key: <code class="bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200/50 dark:border-slate-700 ${keyCount > 1 ? 'text-violet-700 dark:text-violet-300 font-semibold' : 'text-slate-700 dark:text-slate-200'}">${keyCount > 1 ? `${keyCount} Kunci (Pool)` : escapeHtml(p.api_key || '(dari env / kosong)')}</code></span>
           <span>Max: ${p.max_tokens || 8192} tok</span>
           <span>Temp: ${p.temperature ?? 0.7}</span>
         </div>
       </div>
 
       ${p.last_check_ok === -1 && p.last_error ? `
-      <div class="mb-3 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[11px] text-rose-700 flex items-start gap-2">
+      <div class="mb-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/50 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-300 flex items-start gap-2">
         <i class="fas fa-circle-exclamation mt-0.5 shrink-0"></i>
         <span class="line-clamp-2" title="${escapeHtml(p.last_error)}">${escapeHtml(p.last_error)}</span>
       </div>
       ` : ''}
 
       <!-- Bottom action: Check Live & Test Image -->
-      <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
+      <div class="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
         <span class="text-[11px] text-slate-400">
           ${p.last_check_at ? `Uji: ${escapeHtml((parseDate(p.last_check_at) || new Date(p.last_check_at)).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }))}` : 'Belum pernah diuji'}
         </span>
@@ -262,11 +342,11 @@ function renderProviderCard(p, idx) {
           ${(p.capability === 'image' || p.capability === 'both' ||
              (p.slug && (p.slug.includes('vultr') || p.slug.includes('modelscope') || p.slug.includes('image') || p.slug.includes('flux'))) ||
              (p.model && (p.model.includes('image') || p.model.includes('turbo') || p.model.includes('flux') || p.model.includes('sd')))) ? `
-            <button id="test-img-btn-${p.id}" onclick="testAiProviderImageGen(${p.id})" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Uji generasi gambar langsung (ModelScope / Vultr)">
+            <button type="button" id="test-img-btn-${p.id}" onclick="testAiProviderImageGen(${p.id})" class="px-2.5 py-1 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Uji generasi gambar langsung (ModelScope / Vultr)">
               <i class="fas fa-image text-[10px]"></i> Tes Gambar
             </button>
           ` : ''}
-          <button id="check-btn-${p.id}" onclick="checkAiProviderLive(${p.id})" class="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer">
+          <button type="button" id="check-btn-${p.id}" onclick="checkAiProviderLive(${p.id})" class="px-3 py-1 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer">
             <i class="fas fa-bolt text-[10px]"></i> Check Live
           </button>
         </div>
@@ -442,7 +522,7 @@ window.testAiProviderImageGen = async function testAiProviderImageGen(id) {
       const providerTag = data.providerTag || (/modelscope/i.test(data.model || '') ? 'scope' : 'vultr');
       if (badgeElem) {
         badgeElem.className = `pointer-events-none select-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide shadow-sm text-white ${providerTag === 'scope' ? 'bg-teal-600/90 border-teal-300/60' : 'bg-indigo-600/90 border-indigo-300/60'}`;
-        badgeElem.innerHTML = `<i class="fas fa-wand-magic-sparkles text-[9px]"></i><span>${providerTag}</span>`;
+        badgeElem.innerHTML = `<i class="fas fa-wand-magic-sparkles text-[9px]"></i><span>${escapeHtml(providerTag)}</span>`;
       }
       if (latElem) latElem.textContent = `Latency: ${data.latency_ms || 0}ms`;
       if (promptElem) promptElem.textContent = data.prompt || '-';
@@ -551,13 +631,19 @@ window.toggleAiProviderActive = async function toggleAiProviderActive(id) {
 };
 
 // ============================================
-// Delete Provider
+// Delete Provider (requires confirmation modal)
 // ============================================
 
-window.deleteAiProvider = function deleteAiProvider(id, name) {
+window.deleteAiProvider = async function deleteAiProvider(id, name) {
   const resolvedName = name || currentProviders.find((p) => String(p.id) === String(id))?.name || ('Provider #' + id);
+  const ok = await confirm(
+    `Hapus AI provider "${resolvedName}" secara permanen?\n\nKonfigurasi endpoint dan pool API key terenkripsi milik provider ini akan dihapus dari sistem.`,
+    'Hapus Provider AI'
+  );
+  if (!ok) return;
+
   showUndoActionBar(
-    `Hapus provider "${resolvedName}"?`,
+    `Penghapusan provider "${resolvedName}" dijadwalkan (5 detik).`,
     async () => {
       try {
         await api(`/admin/ai-providers/${id}`, { method: 'DELETE' });
@@ -851,81 +937,11 @@ window.closeAiProviderModal = function closeAiProviderModal() {
 };
 
 // ============================================
-// Presets
+// Presets (Synced with GET /api/admin/ai-providers/presets)
 // ============================================
 
-const PRESETS = {
-  openai_gpt4o: {
-    name: 'OpenAI GPT-4o',
-    slug: 'openai-gpt4o',
-    api_type: 'openai_compat',
-    base_url: 'https://api.openai.com/v1',
-    model: 'gpt-4o',
-    max_tokens: 8192,
-  },
-  gemini_flash: {
-    name: 'Gemini 2.0 Flash',
-    slug: 'gemini-flash',
-    api_type: 'openai_compat',
-    base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-2.0-flash',
-    max_tokens: 8192,
-  },
-  claude_anthropic: {
-    name: 'Claude Sonnet 4.6',
-    slug: 'claude-anthropic',
-    api_type: 'anthropic',
-    base_url: 'https://api.anthropic.com',
-    model: 'claude-sonnet-4-6-20250514',
-    max_tokens: 8192,
-  },
-  groq_llama: {
-    name: 'Groq LLaMA 3.3 70B',
-    slug: 'groq-llama',
-    api_type: 'openai_compat',
-    base_url: 'https://api.groq.com/openai/v1',
-    model: 'llama-3.3-70b-versatile',
-    max_tokens: 8192,
-  },
-  openrouter: {
-    name: 'OpenRouter (Auto)',
-    slug: 'openrouter',
-    api_type: 'openai_compat',
-    base_url: 'https://openrouter.ai/api/v1',
-    model: 'openai/gpt-4o',
-    max_tokens: 8192,
-  },
-  modelscope_image: {
-    name: 'ModelScope (Z-Image-Turbo Gratis)',
-    slug: 'modelscope-image',
-    api_type: 'openai_compat',
-    base_url: 'https://api-inference.modelscope.ai/v1',
-    model: 'Tongyi-MAI/Z-Image-Turbo',
-    max_tokens: 4096,
-    capability: 'image',
-    priority: 1,
-  },
-  vultr_inference: {
-    name: 'Vultr Serverless (Z-Image Turbo)',
-    slug: 'vultr-image',
-    api_type: 'openai_compat',
-    base_url: 'https://api.vultrinference.com/v1',
-    model: 'z-image-turbo',
-    max_tokens: 4096,
-    capability: 'image',
-  },
-  ollama_local: {
-    name: 'Ollama (Lokal)',
-    slug: 'ollama-local',
-    api_type: 'openai_compat',
-    base_url: 'http://localhost:11434/v1',
-    model: 'llama3',
-    max_tokens: 4096,
-  },
-};
-
 window.applyAiPreset = function applyAiPreset(presetKey) {
-  const preset = PRESETS[presetKey];
+  const preset = resolveAiPreset(presetKey);
   if (!preset) return;
 
   document.getElementById('aip-name').value = preset.name;

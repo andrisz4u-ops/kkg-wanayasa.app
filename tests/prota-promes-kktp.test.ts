@@ -292,9 +292,11 @@ describe('4-in-1 Engine DOCX Generators (Prota, Promes, KKTP)', () => {
 describe('Analisis CP Endpoints for Prota, Promes, KKTP', () => {
   const mockEnv: any = {
     DB: {
-      prepare: () => ({
+      prepare: (sql: string) => ({
         bind: () => ({
-          first: async () => null,
+          first: async () => sql.includes('FROM sessions')
+            ? { id: 1, nama: 'Guru Uji', email: 'guru@test.id', role: 'user', sekolah: 'SDN 1', is_approved: 1, is_active: 1 }
+            : null,
           all: async () => ({ results: [] }),
           run: async () => ({ results: [{ id: 1 }] })
         })
@@ -306,7 +308,7 @@ describe('Analisis CP Endpoints for Prota, Promes, KKTP', () => {
     const res = await analisisCp.fetch(
       new Request('http://localhost/docx/prota', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-docx-session' },
         body: JSON.stringify(sampleInput)
       }),
       mockEnv
@@ -323,7 +325,7 @@ describe('Analisis CP Endpoints for Prota, Promes, KKTP', () => {
     const res = await analisisCp.fetch(
       new Request('http://localhost/docx/promes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-docx-session' },
         body: JSON.stringify({ ...sampleInput, semester: 1 })
       }),
       mockEnv
@@ -338,7 +340,7 @@ describe('Analisis CP Endpoints for Prota, Promes, KKTP', () => {
     const res = await analisisCp.fetch(
       new Request('http://localhost/docx/kktp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-docx-session' },
         body: JSON.stringify(sampleInput)
       }),
       mockEnv

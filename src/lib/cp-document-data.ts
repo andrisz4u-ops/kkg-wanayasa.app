@@ -41,7 +41,7 @@ interface SubjectMetaDef {
 
 const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   "Pendidikan Pancasila": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "Pendidikan Pancasila merupakan muatan pembelajaran strategis untuk menanamkan nilai-nilai luhur falsafah dasar negara, membina moralitas, konstitusionalisme, semangat kebangsaan, dan kebinekaan global bagi murid. Mata pelajaran ini berorientasi pada pembentukan karakter warga negara yang beriman, bertakwa kepada Tuhan Yang Maha Esa, berakhlak mulia, bergotong royong, mandiri, bernalar kritis, dan berjiwa patriotik.",
     tujuan: [
       "Menginternalisasi dan mengamalkan nilai-nilai Pancasila dalam kehidupan berkeluarga, bermasyarakat, berbangsa, dan bernegara.",
@@ -64,7 +64,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   },
 
   "Bahasa Indonesia": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "Bahasa Indonesia adalah wahana utama untuk mengembangkan kecakapan berpikir kritis, bernalar kreatif, berkomunikasi santun, dan menumbuhkan kecintaan terhadap karya sastra serta identitas kebangsaan. Pembelajaran bahasa membekali murid dengan literasi multi-moda yang relevan untuk mengakses ilmu pengetahuan dan berkontribusi positif di masyarakat.",
     tujuan: [
       "Menumbuhkan kemahiran berbahasa Indonesia lisan dan tulis secara tepat, santun, efektif, dan percaya diri dalam berbagai konteks sosial.",
@@ -87,7 +87,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   },
 
   "Matematika": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "Matematika merupakan ilmu universal yang mendasari perkembangan sains, teknologi, dan kecakapan bernalar logis, sistematis, kritis, dan analitis. Melalui pembelajaran matematika, murid dibimbing membangun kepekaan numerik (number sense), pemecahan masalah (problem solving), dan penalaran matematis yang konkret hingga abstrak dalam kehidupan sehari-hari.",
     tujuan: [
       "Memahami konsep matematis, operasi hitung, dan hubungan antar-konsep secara mendalam dan fleksibel.",
@@ -111,7 +111,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   },
 
   "Ilmu Pengetahuan Alam dan Sosial (IPAS)": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "IPAS merupakan integrasi holistik antara sains kealaman dan ilmu sosial yang dirancang untuk merawat rasa ingin tahu alami murid tentang dirinya, lingkungan fisik, ekosistem, sejarah peradaban, serta interaksi sosial-ekonomi. Pembelajaran IPAS melatih murid menjadi penyelidik cilik yang berwawasan ilmiah, peka terhadap kelestarian lingkungan, dan bangga akan warisan budaya nusantara.",
     tujuan: [
       "Menumbuhkan rasa ingin tahu, kecintaan terhadap alam, dan kepedulian sosial terhadap dinamika lingkungan tempat tinggal.",
@@ -155,7 +155,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   },
 
   "Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "PJOK merupakan sarana esensial untuk membentuk kebiasaan beraktivitas jasmani secara teratur, meningkatkan kebugaran jasmani, menumbuhkan sportivitas, serta mengembangkan pemahaman komprehensif tentang pola hidup bersih dan sehat sepanjang hayat.",
     tujuan: [
       "Mengembangkan keterampilan gerak dasar fundamental hingga variasi dan kombinasi gerak terstruktur.",
@@ -165,10 +165,10 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
     ],
     karakteristik: "Pembelajaran PJOK memadukan aktivitas fisik langsung, permainan edukatif, dan literasi kesehatan melalui 4 (empat) elemen kompetensi.",
     elemenDeskripsi: {
-      "Keterampilan Gerak": "Penguasaan gerak lokomotor, nonlokomotor, manipulatif, senam, gerak berirama, dan aktivitas air.",
-      "Pengetahuan Gerak": "Pemahaman konsep, prinsip, dan mekanika gerak untuk efisiensi dan keamanan aktivitas jasmani.",
-      "Pemanfaatan Gerak": "Penerapan aktivitas fisik untuk memelihara kebugaran jasmani, postur tubuh, dan pola hidup sehat.",
-      "Pengembangan Karakter dan Nilai-nilai Gerak": "Internalisasi nilai tanggung jawab personal dan sosial, kepemimpinan, dan etika berolahraga."
+      "Terampil Bergerak": "Penguasaan dan pengembangan keterampilan gerak fundamental hingga variasi gerak kompleks, penerapan strategi gerak, serta eksplorasi konsep gerak dalam berbagai situasi aktivitas jasmani.",
+      "Belajar melalui Gerak": "Penerapan strategi gerak dan pemecahan masalah gerak, kepatuhan serta modifikasi peraturan untuk fair play dan partisipasi inklusif, serta kolaborasi dan tanggung jawab dalam tim.",
+      "Bergaya Hidup Aktif": "Partisipasi rutin dan menyenangkan dalam berbagai aktivitas jasmani serta pemahaman pengaruh aktivitas jasmani teratur terhadap pencegahan perilaku sedenter.",
+      "Memilih Hidup yang Menyehatkan": "Pengenalan risiko gaya hidup, pemilihan pola makan sehat bergizi seimbang, keselamatan diri, serta praktik penanganan cedera ringan hingga sedang sesuai prinsip pertolongan pertama."
     },
     capaianUmum: {
       "Fase A": "Pada akhir Fase A, murid mempraktikkan gerak fundamental dalam situasi bermain, mematuhi aturan sederhana, memilih makanan bergizi, dan mengenali situasi aman untuk beraktivitas.",
@@ -178,7 +178,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   },
 
   "Bahasa Inggris": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "Bahasa Inggris di sekolah dasar membekali murid dengan rasa percaya diri, keterampilan interaksi verbal dasar, dan wawasan antarbudaya dalam bahasa komunikasi global melalui aktivitas yang menyenangkan, kontekstual, dan bermakna.",
     tujuan: [
       "Menumbuhkan minat dan keberanian berkomunikasi dalam Bahasa Inggris pada ranah kehidupan sehari-hari.",
@@ -198,7 +198,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
   },
 
   "Seni Rupa": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "Seni Rupa merupakan wadah pengembangan sensibilitas visual, imajinasi kreatif, keterampilan motorik halus, serta apresiasi nilai keindahan karya seni dan alam sekitar untuk memperkaya kesejahteraan emosional murid.",
     tujuan: [
       "Mengembangkan kepekaan mengamati unsur-unsur rupa dan prinsip estetika di lingkungan sekitar.",
@@ -210,7 +210,7 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
     elemenDeskripsi: {
       "Mengalami (Experiencing)": "Mengamati, mengidentifikasi, dan merasakan unsur rupa (garis, bidang, warna, tekstur) pada objek visual.",
       "Merefleksikan (Reflecting)": "Menghargai dan mengevaluasi karya seni rupa diri dan teman menggunakan kosakata seni yang sesuai.",
-      "Berpikir dan Bekerja Artistik": "Mengenali dan menguji coba variasi alat, bahan, dan teknik berkarya seni secara aman dan kreatif.",
+      "Berpikir dan Bekerja Artistik (Thinking and Working Artistically)": "Mengenali dan menguji coba variasi alat, bahan, dan teknik berkarya seni secara aman dan kreatif.",
       "Menciptakan (Making/Creating)": "Membuat karya seni rupa dua atau tiga dimensi berdasarkan pengalaman nyata dan imajinasi.",
       "Berdampak (Impacting)": "Menghasilkan karya yang memberikan kepuasan batin bagi murid dan menyampaikan pesan positif."
     },
@@ -221,8 +221,80 @@ const SUBJECT_CP_METADATA: Record<string, SubjectMetaDef> = {
     }
   },
 
+  "Seni Musik": {
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
+    rasional: "Seni Musik membina kepekaan pendengaran, rasa irama, ekspresi artistik, dan apresiasi kekayaan musik nusantara maupun dunia untuk menumbuhkan kecerdasan emosional, kolaborasi, serta rasa gembira murid dalam berkarya.",
+    tujuan: [
+      "Mengenali dan menerapkan unsur-unsur musik (nada, irama, tempo, dan melodi) secara selaras.",
+      "Mengembangkan keterampilan memainkan dan merawat alat musik ritmis serta melodis sederhana.",
+      "Mengekspresikan ide dan kreativitas musikal berdasarkan pengalaman dan kearifan lokal daerah.",
+      "Memberikan umpan balik dan apresiasi terhadap karya musik diri sendiri maupun orang lain secara santun."
+    ],
+    karakteristik: "Pembelajaran Seni Musik berpusat pada pengalaman mendengarkan, menirukan, mengeksplorasi bunyi, dan berkreasi musikal secara aktif melalui 5 (lima) elemen artistik.",
+    elemenDeskripsi: {
+      "Mengalami (Experiencing)": "Mengenali, merasakan, dan menerapkan unsur-unsur musik (nada, irama, melodi) melalui anggota tubuh maupun alat musik.",
+      "Merefleksikan (Reflecting)": "Memberikan umpan balik dan apresiasi terhadap praktik dan karya musik diri sendiri atau orang lain.",
+      "Berpikir dan Bekerja Artistik (Thinking and Working Artistically)": "Menirukan, mengeksplorasi variasi pola irama/melodi, serta memainkan dan merawat instrumen musik dengan teknik yang tepat.",
+      "Menciptakan (Creating)": "Menciptakan dan mengembangkan bunyi serta pola irama menggunakan tubuh atau alat musik di lingkungan sekitar.",
+      "Berdampak (Impacting)": "Menunjukkan ekspresi gembira, minat, rasa ingin tahu, dan kepedulian melalui kegiatan bermusik."
+    },
+    capaianUmum: {
+      "Fase A": "Pada akhir Fase A, murid mengenali nada dan irama sederhana, menirukan pola ritmis, membuat pola irama sederhana dari benda sekitar, serta mengekspresikan rasa senang bermusik.",
+      "Fase B": "Pada akhir Fase B, murid mengenali pola irama dan melodi, memberikan umpan balik dengan istilah musik dasar, merawat alat musik, serta menghasilkan bunyi ritmis dan melodis.",
+      "Fase C": "Pada akhir Fase C, murid menerapkan nada, irama, dan melodi secara peka, mengeksplorasi notasi dan bunyi dari material sekitar, serta mengembangkan pola irama berbasis kearifan lokal."
+    }
+  },
+
+  "Seni Tari": {
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
+    rasional: "Seni Tari mengembangkan kesadaran kinestetik, kepekaan ritmis, ekspresi tubuh, etika pertunjukan, serta kecintaan terhadap keberagaman tari tradisi dan kreasi Indonesia sebagai bagian dari pembentukan karakter murid.",
+    tujuan: [
+      "Mengenal dan mengeksplorasi unsur utama tari (gerak, ruang, waktu, dan tenaga) serta unsur pendukungnya.",
+      "Mengembangkan kepercayaan diri, koordinasi gerak, dan kerja sama dalam meragakan rangkaian tari.",
+      "Menciptakan gerak tari sederhana hingga desain kelompok yang berpijak pada tradisi maupun kreasi.",
+      "Menumbuhkan apresiasi terhadap tari tradisi serta sikap santun sebagai penampil dan penonton."
+    ],
+    karakteristik: "Pembelajaran Seni Tari mengutamakan olah tubuh kontekstual, eksplorasi gerak bermakna, kolaborasi kelompok, dan apresiasi tari nusantara melalui 5 (lima) elemen artistik.",
+    elemenDeskripsi: {
+      "Mengalami (Experiencing)": "Mengamati bentuk penyajian tari serta mengeksplorasi unsur utama dan unsur pendukung tari.",
+      "Merefleksikan (Reflecting)": "Mengidentifikasi unsur tari dan menilai pencapaian diri dengan menghargai pendapat orang lain.",
+      "Berpikir dan Bekerja Artistik (Thinking and Working Artistically)": "Meragakan gerak tari secara percaya diri, beretika, dan kooperatif dalam kelompok.",
+      "Menciptakan (Creating)": "Mengembangkan dan merangkai gerak tari sederhana hingga desain kelompok berbasis tradisi atau kreasi.",
+      "Berdampak (Impacting)": "Menunjukkan antusiasme, usaha berkarya, dan kepekaan terhadap lingkungan sekitar melalui penyajian tari."
+    },
+    capaianUmum: {
+      "Fase A": "Pada akhir Fase A, murid mengenal tari sebagai media komunikasi, mengeksplorasi gerak di tempat dan berpindah, serta menampilkan gerak sederhana dengan percaya diri.",
+      "Fase B": "Pada akhir Fase B, murid mengamati tari berdasarkan latar belakangnya, mengeksplorasi level dan arah hadap, serta bekerja sama secara kooperatif dalam peragaan tari.",
+      "Fase C": "Pada akhir Fase C, murid mengamati tari tradisi beserta unsur pendukungnya, merangkai gerak tari dengan desain kelompok, serta menanggapi fenomena sekitar melalui penyajian tari."
+    }
+  },
+
+  "Seni Teater": {
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
+    rasional: "Seni Teater melatih empati, kecakapan berkomunikasi lisan dan non-verbal, keberanian berekspresi, imajinasi kolaboratif, serta pemahaman karakter tokoh dan nilai kemanusiaan melalui permainan peran dan pementasan lakon sederhana.",
+    tujuan: [
+      "Mengembangkan kepekaan gerak tubuh, ekspresi emosi, dan olah suara/vokal dalam permainan peran.",
+      "Melatih kemampuan improvisasi, aksi-reaksi, dan kolaborasi kelompok dalam pementasan cerita sederhana.",
+      "Mengenal dan memanfaatkan properti pendukung cerita secara kreatif dan aman.",
+      "Menumbuhkan keberanian menyampaikan pendapat dan refleksi terhadap tokoh serta amanat cerita."
+    ],
+    karakteristik: "Pembelajaran Seni Teater berlangsung melalui eksplorasi bermain peran, mimesis, improvisasi kelompok, dan apresiasi lakon melalui 5 (lima) elemen artistik.",
+    elemenDeskripsi: {
+      "Mengalami (Experiencing)": "Mengamati, meniru (mimesis), merespons gerak/suara, dan berlatih improvisasi aksi-reaksi dalam permainan peran.",
+      "Merefleksikan (Reflecting)": "Mengenali pengalaman, emosi, penokohan, dan perwatakan dalam cerita serta menyampaikan pendapat secara santun.",
+      "Berpikir dan Bekerja Artistik (Thinking and Working Artistically)": "Mengenal, mengidentifikasi, dan menggunakan properti sederhana yang sesuai dengan tokoh dan cerita.",
+      "Menciptakan (Creating)": "Mengeksplorasi dan memainkan ragam peran tokoh dari cerita sekitar maupun rekaan.",
+      "Berdampak (Impacting)": "Memerankan gerak, lagu, dan lakon secara individu maupun berkelompok berdasarkan minat dan pengalaman."
+    },
+    capaianUmum: {
+      "Fase A": "Pada akhir Fase A, murid meniru gerak tubuh dan suara untuk mengekspresikan emosi, mengenal properti pendukung peran, dan memainkan lakon sederhana sesuai arahan.",
+      "Fase B": "Pada akhir Fase B, murid mengenal teknik dasar pemeranan melalui mimesis, menggunakan properti sesuai tokoh, dan memainkan lakon dari cerita sederhana.",
+      "Fase C": "Pada akhir Fase C, murid melakukan improvisasi peran berkelompok, menyampaikan pendapat tentang penokohan cerita, serta mementaskan lakon individu maupun kelompok."
+    }
+  },
+
   "Koding dan Kecerdasan Artifisial": {
-    regulasi: "Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025",
+    regulasi: "Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025",
     rasional: "Koding dan Kecerdasan Artifisial (KA) membekali generasi muda dengan kompetensi berpikir komputasional, pemecahan masalah algoritmis, literasi kecerdasan artifisial, dan kesadaran etika digital di era revolusi industri 4.0 dan Society 5.0.",
     tujuan: [
       "Mengembangkan pola pikir komputasional (dekomposisi, pengenalan pola, abstraksi, dan algoritma) dalam menyelesaikan masalah.",

@@ -56,6 +56,8 @@ describe('Stage 2 report status and authorization', () => {
 
   it('rejects invalid status values on create and update', async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ id: 1, role: 'user' } as any);
+    expect((await request('/laporan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reportBody('approved')) })).status).toBe(403);
+    vi.mocked(getCurrentUser).mockResolvedValue({ id: 1, role: 'operator' } as any);
     expect((await request('/laporan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reportBody('approved')) })).status).toBe(400);
     expect((await request('/laporan/1', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reportBody('approved')) })).status).toBe(400);
     expect(db.sqlite.prepare('SELECT status FROM laporan_kegiatan WHERE id=1').get()).toMatchObject({ status: 'draft' });

@@ -13,8 +13,47 @@ import { reserveSuratNumbers, SuratNumberConflict } from '../lib/surat-numbering
 import { requireSession } from '../lib/session-middleware';
 import { requireAIAdmission } from '../lib/ai-admission';
 import { copyBytesToArrayBuffer } from '../lib/binary';
+import { getEffectiveRole, hasPermission, PERMISSIONS } from '../lib/permissions';
 
 let isSuratSchemaEnsured = false;
+
+async function resolveSuratUser(c: any): Promise<any> {
+  const existing = c.get?.('user');
+  if (existing) return existing;
+  const authHeader = c.req.header('Authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
+  const sessionId = getCookie(c.req.header('Cookie'), 'session') || bearerToken;
+  return await getCurrentUser(c.env.DB, sessionId);
+}
+
+function canManageAllSurat(user: any): boolean {
+  if (!user) return false;
+  const eff = getEffectiveRole(user);
+  return isAdminRole(user) || eff === 'ketua_kkg' || hasPermission(eff, PERMISSIONS.SURAT_MANAGE);
+}
+
+function canManageSurat(user: any): boolean {
+  if (!user) return false;
+  const eff = getEffectiveRole(user);
+  return ['super_admin', 'admin', 'operator', 'ketua_kkg'].includes(eff) || canManageAllSurat(user);
+}
+
+async function requireCanManageSurat(c: any, next: any) {
+  const user: any = await resolveSuratUser(c);
+  if (!user) {
+    return Errors.unauthorized(c);
+  }
+  if (!canManageSurat(user)) {
+    return Errors.forbidden(c, 'Hanya pengurus atau admin KKG yang dapat membuat surat resmi');
+  }
+  await next();
+}
+
+function canAccessSuratRecord(user: any, ownerId: number | string): boolean {
+  if (!user) return false;
+  if (String(user.id) === String(ownerId)) return true;
+  return canManageAllSurat(user);
+}
 
 export async function ensureSuratUndanganSchema(db: D1Database): Promise<void> {
   if (isSuratSchemaEnsured) return;
@@ -32,6 +71,14 @@ export async function ensureSuratUndanganSchema(db: D1Database): Promise<void> {
     } catch {
       try {
         await db.prepare("ALTER TABLE surat_undangan ADD COLUMN metadata TEXT").run();
+      } catch (_) {}
+    }
+
+    try {
+      await db.prepare('SELECT lampiran FROM surat_undangan LIMIT 1').first();
+    } catch {
+      try {
+        await db.prepare('ALTER TABLE surat_undangan ADD COLUMN lampiran TEXT').run();
       } catch (_) {}
     }
 
@@ -76,9 +123,8 @@ surat.get('/settings', async (c) => {
 // ============================================
 // Generate Surat Undangan (AI)
 // ============================================
-surat.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+surat.post('/generate', requireSession, requireCanManageSurat, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -112,6 +158,7 @@ surat.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(
       agenda,
       peserta,
       penanggung_jawab,
+      lampiran,
       model = 'vertex',
       aiProvider
     } = validation.data;
@@ -182,25 +229,51 @@ surat.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(
       }, 500);
     }
 
-    // Save to database
-    const insert = c.env.DB.prepare(`
-      INSERT INTO surat_undangan 
-      (user_id, nomor_surat, jenis_kegiatan, tanggal_kegiatan, waktu_kegiatan, 
-       tempat_kegiatan, agenda, peserta, penanggung_jawab, isi_surat, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'final')
-    `).bind(
-      user.id,
-      nomorSurat,
-      jenis_kegiatan,
-      tanggal_kegiatan,
-      waktu_kegiatan,
-      tempat_kegiatan,
-      agenda,
-      JSON.stringify(peserta || []),
-      penanggung_jawab || user.nama,
-      isiSurat
-    );
-    const [result] = await c.env.DB.batch([insert, reservation.issueStatement(nomorSurat)]);
+    // Save to database (with graceful fallback if lampiran column absent on unmigrated mock DB)
+    await ensureSuratUndanganSchema(c.env.DB);
+    const cleanLampiran = (lampiran && String(lampiran).trim()) ? String(lampiran).trim() : '-';
+    let result: any;
+    try {
+      const insert = c.env.DB.prepare(`
+        INSERT INTO surat_undangan 
+        (user_id, nomor_surat, lampiran, jenis_kegiatan, tanggal_kegiatan, waktu_kegiatan, 
+         tempat_kegiatan, agenda, peserta, penanggung_jawab, isi_surat, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'final')
+      `).bind(
+        user.id,
+        nomorSurat,
+        cleanLampiran,
+        jenis_kegiatan,
+        tanggal_kegiatan,
+        waktu_kegiatan,
+        tempat_kegiatan,
+        agenda,
+        JSON.stringify(peserta || []),
+        penanggung_jawab || user.nama,
+        isiSurat
+      );
+      [result] = await c.env.DB.batch([insert, reservation.issueStatement(nomorSurat)]);
+    } catch (insertErr: any) {
+      if (!String(insertErr?.message || '').toLowerCase().includes('no such column')) throw insertErr;
+      const insertLegacy = c.env.DB.prepare(`
+        INSERT INTO surat_undangan 
+        (user_id, nomor_surat, jenis_kegiatan, tanggal_kegiatan, waktu_kegiatan, 
+         tempat_kegiatan, agenda, peserta, penanggung_jawab, isi_surat, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'final')
+      `).bind(
+        user.id,
+        nomorSurat,
+        jenis_kegiatan,
+        tanggal_kegiatan,
+        waktu_kegiatan,
+        tempat_kegiatan,
+        agenda,
+        JSON.stringify(peserta || []),
+        penanggung_jawab || user.nama,
+        isiSurat
+      );
+      [result] = await c.env.DB.batch([insertLegacy, reservation.issueStatement(nomorSurat)]);
+    }
     saved = true;
 
     logger.info('Surat created', {
@@ -212,11 +285,12 @@ surat.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(
     return successResponse(c, {
       id: result.meta.last_row_id,
       nomor_surat: nomorSurat,
+      lampiran: cleanLampiran,
       isi_surat: isiSurat,
       jenis_kegiatan,
       tanggal_kegiatan,
       created_at: new Date().toISOString()
-    }, 'Surat undangan berhasil dibuat', 201);
+    }, isTugas ? 'Surat tugas berhasil dibuat' : 'Surat undangan berhasil dibuat', 201);
 
   } catch (e: any) {
     if (e instanceof SuratNumberConflict) return Errors.conflict(c, e.message);
@@ -230,9 +304,8 @@ surat.post('/generate', requireSession, requireAIAdmission, rateLimitMiddleware(
 // ============================================
 // Generate Surat Tugas & SPPD (AI + Auto-Fill)
 // ============================================
-surat.post('/generate-sppd', requireSession, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+surat.post('/generate-sppd', requireSession, requireCanManageSurat, requireAIAdmission, rateLimitMiddleware(RATE_LIMITS.ai), async (c) => {
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -466,43 +539,61 @@ surat.post('/generate-sppd', requireSession, requireAIAdmission, rateLimitMiddle
 // Get Surat History
 // ============================================
 surat.get('/history', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
   }
 
   try {
-    const page = parseInt(c.req.query('page') || '1');
-    const limit = Math.min(parseInt(c.req.query('limit') || '20'), 50);
+    const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '20', 10) || 20));
     const offset = (page - 1) * limit;
+    const showAll = canManageAllSurat(user);
 
     await ensureSuratUndanganSchema(c.env.DB);
 
     let results: any;
     try {
-      results = await c.env.DB.prepare(`
-        SELECT id, nomor_surat, jenis_kegiatan, tanggal_kegiatan, 
-               tempat_kegiatan, status, created_at, tipe_surat, metadata 
-        FROM surat_undangan 
-        WHERE user_id = ? 
-        ORDER BY created_at DESC
-        LIMIT ? OFFSET ?
-      `).bind(user.id, limit, offset).all();
+      results = showAll
+        ? await c.env.DB.prepare(`
+            SELECT id, user_id, nomor_surat, lampiran, jenis_kegiatan, tanggal_kegiatan, 
+                   tempat_kegiatan, status, created_at, tipe_surat, metadata 
+            FROM surat_undangan 
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
+          `).bind(limit, offset).all()
+        : await c.env.DB.prepare(`
+            SELECT id, user_id, nomor_surat, lampiran, jenis_kegiatan, tanggal_kegiatan, 
+                   tempat_kegiatan, status, created_at, tipe_surat, metadata 
+            FROM surat_undangan 
+            WHERE user_id = ? 
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
+          `).bind(user.id, limit, offset).all();
     } catch {
-      results = await c.env.DB.prepare(`
-        SELECT id, nomor_surat, jenis_kegiatan, tanggal_kegiatan, 
-               tempat_kegiatan, status, created_at, 'undangan' as tipe_surat, NULL as metadata 
-        FROM surat_undangan 
-        WHERE user_id = ? 
-        ORDER BY created_at DESC
-        LIMIT ? OFFSET ?
-      `).bind(user.id, limit, offset).all();
+      results = showAll
+        ? await c.env.DB.prepare(`
+            SELECT id, user_id, nomor_surat, '-' as lampiran, jenis_kegiatan, tanggal_kegiatan, 
+                   tempat_kegiatan, status, created_at, 'undangan' as tipe_surat, NULL as metadata 
+            FROM surat_undangan 
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
+          `).bind(limit, offset).all()
+        : await c.env.DB.prepare(`
+            SELECT id, user_id, nomor_surat, '-' as lampiran, jenis_kegiatan, tanggal_kegiatan, 
+                   tempat_kegiatan, status, created_at, 'undangan' as tipe_surat, NULL as metadata 
+            FROM surat_undangan 
+            WHERE user_id = ? 
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
+          `).bind(user.id, limit, offset).all();
     }
 
-    const countResult: any = await c.env.DB.prepare('SELECT COUNT(*) as total FROM surat_undangan WHERE user_id = ?')
-      .bind(user.id).first();
+    const countResult: any = showAll
+      ? await c.env.DB.prepare('SELECT COUNT(*) as total FROM surat_undangan').first()
+      : await c.env.DB.prepare('SELECT COUNT(*) as total FROM surat_undangan WHERE user_id = ?')
+          .bind(user.id).first();
 
     return successResponse(c, {
       items: results?.results || [],
@@ -523,15 +614,10 @@ surat.get('/history', async (c) => {
 // Get Surat Detail
 // ============================================
 surat.get('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
-  }
-
-  if (!isAdminRole(user)) {
-    return Errors.forbidden(c);
   }
 
   try {
@@ -540,13 +626,16 @@ surat.get('/:id', async (c) => {
       return Errors.validation(c, idValidation.message);
     }
 
-    const result: any = await c.env.DB.prepare(`
-      SELECT * FROM surat_undangan 
-      WHERE id = ? AND user_id = ?
-    `).bind(idValidation.id, user.id).first();
+    const result: any = await c.env.DB.prepare(
+      'SELECT * FROM surat_undangan WHERE id = ?'
+    ).bind(idValidation.id).first();
 
     if (!result) {
       return Errors.notFound(c, 'Surat');
+    }
+
+    if (!canAccessSuratRecord(user, result.user_id)) {
+      return Errors.forbidden(c);
     }
 
     // Parse peserta JSON
@@ -583,15 +672,10 @@ surat.get('/:id', async (c) => {
 // Update Surat
 // ============================================
 surat.put('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
-  }
-
-  if (!isAdminRole(user)) {
-    return Errors.forbidden(c);
   }
 
   try {
@@ -600,13 +684,17 @@ surat.put('/:id', async (c) => {
       return Errors.validation(c, idValidation.message);
     }
 
-    // Check ownership
+    // Check ownership or SURAT_MANAGE permission
     const existing: any = await c.env.DB.prepare(
-      'SELECT id FROM surat_undangan WHERE id = ? AND user_id = ?'
-    ).bind(idValidation.id, user.id).first();
+      'SELECT id, user_id FROM surat_undangan WHERE id = ?'
+    ).bind(idValidation.id).first();
 
     if (!existing) {
       return Errors.notFound(c, 'Surat');
+    }
+
+    if (!canAccessSuratRecord(user, existing.user_id)) {
+      return Errors.forbidden(c);
     }
 
     const { isi_surat } = await c.req.json();
@@ -618,8 +706,8 @@ surat.put('/:id', async (c) => {
     await c.env.DB.prepare(`
       UPDATE surat_undangan 
       SET isi_surat = ?, updated_at = datetime('now')
-      WHERE id = ? AND user_id = ?
-    `).bind(isi_surat, idValidation.id, user.id).run();
+      WHERE id = ?
+    `).bind(isi_surat, idValidation.id).run();
 
     logger.info('Surat updated', { userId: user.id, suratId: idValidation.id });
 
@@ -634,8 +722,7 @@ surat.put('/:id', async (c) => {
 // Delete Surat
 // ============================================
 surat.delete('/:id', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -648,16 +735,20 @@ surat.delete('/:id', async (c) => {
     }
 
     const existing: any = await c.env.DB.prepare(
-      'SELECT id FROM surat_undangan WHERE id = ? AND user_id = ?'
-    ).bind(idValidation.id, user.id).first();
+      'SELECT id, user_id FROM surat_undangan WHERE id = ?'
+    ).bind(idValidation.id).first();
 
     if (!existing) {
       return Errors.notFound(c, 'Surat');
     }
 
+    if (!canAccessSuratRecord(user, existing.user_id)) {
+      return Errors.forbidden(c);
+    }
+
     await c.env.DB.prepare(
-      'DELETE FROM surat_undangan WHERE id = ? AND user_id = ?'
-    ).bind(idValidation.id, user.id).run();
+      'DELETE FROM surat_undangan WHERE id = ?'
+    ).bind(idValidation.id).run();
 
     logger.info('Surat deleted', { userId: user.id, suratId: idValidation.id });
 
@@ -672,8 +763,7 @@ surat.delete('/:id', async (c) => {
 // Download Surat as DOCX
 // ============================================
 surat.get('/:id/download', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const user: any = await getCurrentUser(c.env.DB, sessionId);
+  const user: any = await resolveSuratUser(c);
 
   if (!user) {
     return Errors.unauthorized(c);
@@ -686,13 +776,16 @@ surat.get('/:id/download', async (c) => {
     }
 
     // Get surat data
-    const result: any = await c.env.DB.prepare(`
-      SELECT * FROM surat_undangan 
-      WHERE id = ? AND user_id = ?
-    `).bind(idValidation.id, user.id).first();
+    const result: any = await c.env.DB.prepare(
+      'SELECT * FROM surat_undangan WHERE id = ?'
+    ).bind(idValidation.id).first();
 
     if (!result) {
       return Errors.notFound(c, 'Surat');
+    }
+
+    if (!canAccessSuratRecord(user, result.user_id)) {
+      return Errors.forbidden(c);
     }
 
     // Get KKG settings
@@ -772,6 +865,7 @@ surat.get('/:id/download', async (c) => {
 
     const buffer = await generateSuratBuffer({
       nomor_surat: result.nomor_surat,
+      lampiran: result.lampiran || '-',
       jenis_kegiatan: result.jenis_kegiatan,
       tanggal_kegiatan: result.tanggal_kegiatan,
       waktu_kegiatan: result.waktu_kegiatan,
@@ -786,7 +880,10 @@ surat.get('/:id/download', async (c) => {
     // Generate filename - Sanitize for safe download
     const safeJenisKegiatan = result.jenis_kegiatan.replace(/[^a-zA-Z0-9]/g, '_');
     const safeNomorSurat = result.nomor_surat.replace(/[^a-zA-Z0-9]/g, '-');
-    const filename = `Surat_Undangan_${safeJenisKegiatan}_${safeNomorSurat}.docx`;
+    const isSuratTugas = /\/ST\//i.test(String(result.nomor_surat || ''))
+      || /tugas|spt|penugasan/i.test(String(result.jenis_kegiatan || ''))
+      || /tugas|spt|penugasan/i.test(String(result.agenda || ''));
+    const filename = `${isSuratTugas ? 'Surat_Tugas' : 'Surat_Undangan'}_${safeJenisKegiatan}_${safeNomorSurat}.docx`;
 
     logger.info('Surat downloaded', { userId: user.id, suratId: idValidation.id });
 

@@ -33,14 +33,14 @@ export function renderDenahKelasSdSvg(params: Record<string, any> = {}): string 
   });
 
   const content = `
-    ${svgHeader({ title: 'Denah Tempat Duduk Kelas', subtitle: 'Amati posisi duduk siswa (depan, belakang, sebelah kiri, kanan)', badge: 'LITERASI & POSISI SD', cx: 210, startY: 12 })}
+    ${svgHeader({ title: 'Denah Tempat Duduk Kelas', subtitle: 'Amati posisi duduk murid (depan, belakang, sebelah kiri, kanan)', badge: 'LITERASI & POSISI SD', cx: 210, startY: 12 })}
     <rect x="110" y="60" width="200" height="22" rx="4" fill="#1e293b"/>
     <text x="210" y="75" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#ffffff">PAPAN TULIS (DEPAN)</text>
     ${desks}
-    ${svgBottomPrompt(`Siapakah siswa yang duduk di meja bertanda [${label}]?`, 420, 206)}
+    ${svgBottomPrompt(`Siapakah murid yang duduk di meja bertanda [${label}]?`, 420, 206)}
   `;
 
-  return svgCanvas({ width: 420, height: 228, title: 'Denah Tempat Duduk Kelas SD', desc: 'Denah posisi meja siswa di ruang kelas SD', content, ariaId: 'denah-kelas-sd' });
+  return svgCanvas({ width: 420, height: 228, title: 'Denah Tempat Duduk Kelas SD', desc: 'Denah posisi meja murid di ruang kelas SD', content, ariaId: 'denah-kelas-sd' });
 }
 
 // 34. Rambu Keselamatan Sekolah Ramah Anak

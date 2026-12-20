@@ -273,7 +273,8 @@ const customLayoutPages = ['privacy-policy', 'privacy', 'terms', 'terms-of-servi
 const publicPages = ['home', 'login', 'reset-password', 'verifikasi', 'pengesahan-sertifikat', 'privacy-policy', 'privacy', 'terms', 'terms-of-service'];
 
 // Protected pages (require authentication)
-const protectedPages = ['surat', 'proker', 'absensi', 'profile', 'notifications', 'sertifikat', 'pengawas'];
+const protectedPages = ['surat', 'proker', 'laporan', 'absensi', 'profile', 'notifications', 'sertifikat', 'pengawas'];
+const docManagerPages = ['surat', 'proker', 'laporan'];
 const adminPages = ['admin'];
 const pengawasPages = ['pengawas'];
 
@@ -388,12 +389,12 @@ const navSections = [
     id: 'administrasi',
     title: 'Administrasi',
     icon: 'fa-shield-halved',
-    admin: true,
+    docManager: true,
     defaultOpen: true,
     items: [
-      { page: 'surat', label: 'Generator Surat', icon: 'fa-envelope-open-text', admin: true },
-      { page: 'proker', label: 'Program Kerja', icon: 'fa-tasks', admin: true },
-      { page: 'laporan', label: 'Laporan KKG', icon: 'fa-file-contract', admin: true },
+      { page: 'surat', label: 'Generator Surat', icon: 'fa-envelope-open-text', docManager: true },
+      { page: 'proker', label: 'Program Kerja', icon: 'fa-tasks', docManager: true },
+      { page: 'laporan', label: 'Laporan KKG', icon: 'fa-file-contract', docManager: true },
       { page: 'admin', label: 'Panel Kontrol', icon: 'fa-cog', admin: true },
     ]
   }
@@ -573,9 +574,16 @@ async function render() {
 
     // Check admin panel role for admin pages
     const effectiveRole = String(state.user?.role_extended || state.user?.role_label || state.user?.role || '').toLowerCase();
-    if (adminPages.includes(page) && !['super_admin', 'admin', 'operator'].includes(effectiveRole)) {
+    const baseRole = String(state.user?.role || '').toLowerCase();
+    if (adminPages.includes(page) && !['super_admin', 'admin', 'operator'].includes(effectiveRole) && !['super_admin', 'admin', 'operator'].includes(baseRole)) {
       showToast('Halaman ini hanya untuk admin atau operator', 'error');
       // announce disabled
+      navigate('home');
+      return;
+    }
+
+    if (docManagerPages.includes(page) && !['super_admin', 'admin', 'operator', 'ketua_kkg'].includes(effectiveRole) && !['super_admin', 'admin', 'operator', 'ketua_kkg'].includes(baseRole)) {
+      showToast('Halaman administrasi surat, proker, dan laporan hanya untuk pengurus, operator, atau admin KKG', 'error');
       navigate('home');
       return;
     }
@@ -726,7 +734,7 @@ async function render() {
     promes: { title: 'Program Semester (Promes)', icon: 'fa-calendar-check', category: 'Asisten AI' },
     atp: { title: 'Alur Tujuan Pembelajaran', icon: 'fa-project-diagram', category: 'Asisten AI' },
     kisi: { title: 'Buat Asesmen', icon: 'fa-list-check', category: 'Perangkat ajar' },
-    lkpd: { title: 'Lembar Kerja Peserta Didik', icon: 'fa-file-signature', category: 'Asisten AI' },
+    lkpd: { title: 'Lembar Kerja Murid (LKM)', icon: 'fa-file-signature', category: 'Asisten AI' },
     rubrik: { title: 'Rubrik Penilaian Berjenjang', icon: 'fa-tasks', category: 'Asisten AI' },
     slide: { title: 'Buat slide', icon: 'fa-file-powerpoint', category: 'Perangkat ajar' },
     games: { title: 'Pusat Game Edukasi Interaktif IFP', icon: 'fa-gamepad', category: 'Asisten AI' },
@@ -909,8 +917,13 @@ async function init() {
   initA11y();
   registerServiceWorker();
 
-  // Parse initial URL (strip leading/trailing slashes)
-  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  // Parse initial URL (strip leading/trailing slashes; support legacy hash links like /#/reset-password?token=...)
+  let path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  if (!path && window.location.hash && window.location.hash.startsWith('#/')) {
+    const hashBody = window.location.hash.slice(2);
+    const hashPath = hashBody.split('?')[0].replace(/^\/+|\/+$/g, '');
+    if (hashPath) path = hashPath;
+  }
   const validPages = Object.keys(pages);
 
   if (path && validPages.includes(path)) {

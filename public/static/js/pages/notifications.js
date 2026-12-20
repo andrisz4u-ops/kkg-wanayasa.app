@@ -1,14 +1,19 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { showToast, escapeHtml } from '../utils.js';
+import { showToast, escapeHtml, formatDateTime } from '../utils.js';
 import { fetchUnreadCount } from '../notifications.js';
 import { renderLoadingLines } from '../ui-load-state.js';
 
-export async function renderNotifications() {
-    // Mark all as read when visiting the page? Or better let user do it / click individual?
-    // Usually visiting the "All Notifications" page doesn't auto-mark all as read, 
-    // but let's provide a "Mark All as Read" button.
+function sanitizeNotificationLink(link) {
+    if (!link || typeof link !== 'string') return '';
+    const trimmed = link.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return '';
+}
 
+export async function renderNotifications() {
     return `
     <div class="max-w-4xl mx-auto py-8 px-4 fade-in">
         <div class="flex justify-between items-center mb-6">
@@ -24,9 +29,9 @@ export async function renderNotifications() {
             <div id="notifications-page-list" class="divide-y divide-gray-100">
                 ${renderLoadingLines('Memuat notifikasi')}
             </div>
-            
+
             <div id="notifications-page-footer" class="notification-footer hidden bg-gray-50 px-6 py-4 border-t border-gray-200 flex justify-center">
-                 <button onclick="loadMoreNotifications()" id="btn-load-more" class="text-sm text-blue-600 font-medium hover:text-blue-800 disabled:opacity-50">
+                 <button type="button" id="btn-load-more" class="text-sm text-blue-600 font-medium hover:text-blue-800 disabled:opacity-50">
                     Muat Lebih Banyak
                  </button>
             </div>
@@ -45,8 +50,9 @@ window.loadPageNotifications = async function (offset = 0, append = false) {
     try {
         const res = await api(`/notifications?limit=20&offset=${offset}`);
         const notifications = res.data.notifications || [];
+        const unreadTotal = Number(res.data.unreadCount ?? res.data.unread_count ?? 0);
         const markAll = document.getElementById('btn-mark-all-read');
-        if (markAll) markAll.disabled = !(res.data.unread_count > 0 || notifications.some(n => !n.is_read));
+        if (markAll) markAll.disabled = !(unreadTotal > 0 || notifications.some(n => !n.is_read));
         document.getElementById('notifications-page-footer')?.classList.toggle('hidden', notifications.length < 20);
 
         if (notifications.length === 0 && !append) {
@@ -59,15 +65,17 @@ window.loadPageNotifications = async function (offset = 0, append = false) {
                     <p class="text-gray-500 max-w-sm mt-1">Anda belum memiliki notifikasi apapun saat ini.</p>
                 </div>
             `;
-            loadMoreBtn.classList.add('hidden');
+            loadMoreBtn?.classList.add('hidden');
             return;
         }
 
-        if (notifications.length < 20) {
-            loadMoreBtn.classList.add('hidden');
-        } else {
-            loadMoreBtn.classList.remove('hidden');
-            loadMoreBtn.onclick = () => window.loadPageNotifications(offset + 20, true);
+        if (loadMoreBtn) {
+            if (notifications.length < 20) {
+                loadMoreBtn.classList.add('hidden');
+            } else {
+                loadMoreBtn.classList.remove('hidden');
+                loadMoreBtn.onclick = () => window.loadPageNotifications(offset + 20, true);
+            }
         }
 
         const html = notifications.map(n => {
@@ -78,6 +86,7 @@ window.loadPageNotifications = async function (offset = 0, append = false) {
                 error: 'text-red-500 bg-red-50 fa-exclamation-circle'
             };
             const iconClass = iconMap[n.type] || iconMap.info;
+            const safeLink = sanitizeNotificationLink(n.link);
 
             return `
                 <div class="p-4 hover:bg-gray-50 transition-colors ${n.is_read ? '' : 'notification-unread bg-blue-50/40 relative'} group">
@@ -93,15 +102,15 @@ window.loadPageNotifications = async function (offset = 0, append = false) {
                                 <span class="text-xs text-gray-500 whitespace-nowrap ml-2">${formatTime(n.created_at)}</span>
                             </div>
                             <p class="text-sm text-gray-600 mt-1 whitespace-pre-wrap">${escapeHtml(n.message)}</p>
-                            
+
                             <div class="mt-3 flex gap-3 items-center">
-                                ${n.link ? `
-                                    <a href="${n.link}" onclick="handlePageNotificationClick(${n.id}, '${n.link}'); return false;" class="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">
+                                ${safeLink ? `
+                                    <a href="${escapeHtml(safeLink)}" data-notif-id="${Number(n.id)}" data-notif-link="${escapeHtml(safeLink)}" onclick="handlePageNotificationClick(Number(this.dataset.notifId), this.dataset.notifLink); return false;" class="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">
                                         Lihat Detail <i class="fas fa-arrow-right"></i>
                                     </a>
                                 ` : ''}
                                 ${!n.is_read ? `
-                                    <button onclick="markAsRead(${n.id})" class="text-xs text-gray-500 hover:text-gray-700">Tandai dibaca</button>
+                                    <button type="button" onclick="markAsRead(${Number(n.id)})" class="text-xs text-gray-500 hover:text-gray-700">Tandai dibaca</button>
                                 ` : ''}
                             </div>
                         </div>
@@ -120,7 +129,7 @@ window.loadPageNotifications = async function (offset = 0, append = false) {
         console.error(e);
         if (!append) list.innerHTML = `<div class="p-8 text-center text-red-500">Gagal memuat notifikasi</div>`;
     }
-}
+};
 
 window.markAllReadAndRefresh = async function () {
     try {
@@ -131,53 +140,37 @@ window.markAllReadAndRefresh = async function () {
     } catch (e) {
         showToast(e.message, 'error');
     }
-}
+};
 
 window.markAsRead = async function (id) {
     try {
-        await api(`/notifications/${id}/read`, { method: 'PUT' });
+        await api(`/notifications/${Number(id)}/read`, { method: 'PUT' });
         fetchUnreadCount();
-        // Visual update (remove unread styling)
-        // Ideally re-render or toggle class, but simpler to reload for now or just let user see it on next refresh?
-        // Let's reload list to be clean.
         window.loadPageNotifications();
     } catch (e) {
         console.error(e);
     }
-}
+};
 
 window.handlePageNotificationClick = async function (id, link) {
     await window.markAsRead(id);
-    if (link) {
-        if (link.startsWith('/')) {
-            window.navigate(link.substring(1)); // Assuming navigate takes 'page' ID? No, navigate usually takes page ID.
-            // Wait, navigate in main.js takes 'page' name like 'home', 'surat'. 
-            // If link is real URL like '/surat/123', navigate might not work directly/
-            // Our system uses path-based routing in init, but navigate() just updates state?
-            // Actually `navigate` in `router.js` pushes state.
-
-            // If link is a route path, we should use pushState.
-            window.history.pushState({}, '', link);
-            // Then trigger router?
-            // `navigate` function in router.js usually takes a page ID for internal logic.
-            // If link is like '/surat', it matches a page.
-
-            const path = link.startsWith('/') ? link.substring(1) : link;
-            // Check if it's a known page
-            // Simple fallback:
-            window.location.href = link;
+    const safeLink = sanitizeNotificationLink(link);
+    if (!safeLink) return;
+    if (safeLink.startsWith('/')) {
+        const cleanPage = safeLink.replace(/^\/+/, '').split(/[?#]/)[0] || 'home';
+        if (typeof window.navigate === 'function') {
+            window.navigate(cleanPage);
         } else {
-            window.open(link, '_blank');
+            window.location.assign(safeLink);
         }
+    } else {
+        window.open(safeLink, '_blank', 'noopener,noreferrer');
     }
-}
+};
 
 function formatTime(dateStr) {
-    return new Date(dateStr).toLocaleString('id-ID', {
-        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
-    });
+    return formatDateTime(dateStr);
 }
-
 
 export function initNotifications() {
     if (document.getElementById('notifications-page-list')) {

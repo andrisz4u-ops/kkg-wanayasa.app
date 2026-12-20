@@ -21,7 +21,18 @@ export interface EmailMessage {
 // Email Templates
 // ============================================
 
+function escapeEmailHtml(value: string): string {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 export function getPasswordResetEmailTemplate(resetUrl: string, userName: string): { html: string; text: string } {
+    const safeUserName = escapeEmailHtml(userName);
+    const safeResetUrl = escapeEmailHtml(resetUrl);
     const html = `
 <!DOCTYPE html>
 <html lang="id">
@@ -51,7 +62,7 @@ export function getPasswordResetEmailTemplate(resetUrl: string, userName: string
           <tr>
             <td style="padding: 40px;">
               <h2 style="margin: 0 0 20px; color: #1e293b; font-size: 20px;">
-                Halo, ${userName}! 👋
+                Halo, ${safeUserName}! 👋
               </h2>
               
               <p style="margin: 0 0 20px; color: #475569; font-size: 16px; line-height: 1.6;">
@@ -62,7 +73,7 @@ export function getPasswordResetEmailTemplate(resetUrl: string, userName: string
               <table role="presentation" style="margin: 30px 0;">
                 <tr>
                   <td style="background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-radius: 12px;">
-                    <a href="${resetUrl}" 
+                    <a href="${safeResetUrl}" 
                        style="display: inline-block; padding: 16px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
                       🔐 Reset Password
                     </a>
@@ -83,7 +94,7 @@ export function getPasswordResetEmailTemplate(resetUrl: string, userName: string
               
               <p style="margin: 0; color: #94a3b8; font-size: 12px; line-height: 1.6;">
                 Jika tombol tidak berfungsi, salin dan tempel link berikut ke browser Anda:<br>
-                <a href="${resetUrl}" style="color: #3b82f6; word-break: break-all;">${resetUrl}</a>
+                <a href="${safeResetUrl}" style="color: #3b82f6; word-break: break-all;">${safeResetUrl}</a>
               </p>
             </td>
           </tr>
@@ -126,6 +137,8 @@ Komunitas Guru Berkualitas
 }
 
 export function getWelcomeEmailTemplate(userName: string, loginUrl: string): { html: string; text: string } {
+    const safeUserName = escapeEmailHtml(userName);
+    const safeLoginUrl = escapeEmailHtml(loginUrl);
     const html = `
 <!DOCTYPE html>
 <html lang="id">
@@ -149,7 +162,7 @@ export function getWelcomeEmailTemplate(userName: string, loginUrl: string): { h
           <tr>
             <td style="padding: 40px;">
               <h2 style="margin: 0 0 20px; color: #1e293b; font-size: 20px;">
-                Halo, ${userName}! 👋
+                Halo, ${safeUserName}! 👋
               </h2>
               <p style="margin: 0 0 20px; color: #475569; font-size: 16px; line-height: 1.6;">
                 Selamat bergabung dengan Portal Digital KKG!
@@ -167,7 +180,7 @@ export function getWelcomeEmailTemplate(userName: string, loginUrl: string): { h
               <table role="presentation" style="margin: 30px 0;">
                 <tr>
                   <td style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 12px;">
-                    <a href="${loginUrl}" style="display: inline-block; padding: 16px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
+                    <a href="${safeLoginUrl}" style="display: inline-block; padding: 16px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
                       🚀 Mulai Menggunakan Portal
                     </a>
                   </td>

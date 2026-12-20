@@ -112,21 +112,21 @@ export async function renderAdmin() {
         </div>
 
         <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div class="rounded-3xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
-            <p class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">User Baru Bulan Ini</p>
-            <p class="text-2xl font-display tracking-tight font-semibold text-slate-900" id="metric-new-users">0</p>
+          <div class="rounded-3xl border border-slate-200/80 dark:border-slate-700 bg-white/95 dark:bg-slate-900 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
+            <p id="metric-new-users-label" class="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 font-semibold mb-1">User Baru (30 Hari Terakhir)</p>
+            <p class="text-2xl font-display tracking-tight font-semibold text-slate-900 dark:text-slate-100" id="metric-new-users">0</p>
           </div>
-          <div class="rounded-3xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
-            <p class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">User Aktif Hari Ini</p>
-            <p class="text-2xl font-display tracking-tight font-semibold text-slate-900" id="metric-active-users">0</p>
+          <div class="rounded-3xl border border-slate-200/80 dark:border-slate-700 bg-white/95 dark:bg-slate-900 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
+            <p class="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 font-semibold mb-1">User Aktif Hari Ini</p>
+            <p class="text-2xl font-display tracking-tight font-semibold text-slate-900 dark:text-slate-100" id="metric-active-users">0</p>
           </div>
-          <div class="rounded-3xl border border-amber-200/80 bg-amber-50/80 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
-            <p class="text-[10px] uppercase tracking-widest text-amber-800 font-semibold mb-1">Menunggu Persetujuan</p>
-            <p class="text-2xl font-display tracking-tight font-semibold text-amber-900" id="metric-pending-users">0</p>
+          <div class="rounded-3xl border border-amber-200/80 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
+            <p class="text-[10px] uppercase tracking-widest text-amber-800 dark:text-amber-300 font-semibold mb-1">Menunggu Persetujuan</p>
+            <p class="text-2xl font-display tracking-tight font-semibold text-amber-900 dark:text-amber-200" id="metric-pending-users">0</p>
           </div>
-          <div class="rounded-3xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
-            <p class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Total Konten</p>
-            <p class="text-2xl font-display tracking-tight font-semibold text-slate-900" id="metric-content-total">0</p>
+          <div class="rounded-3xl border border-slate-200/80 dark:border-slate-700 bg-white/95 dark:bg-slate-900 px-5 py-4 shadow-xs hover:shadow-md transition-shadow">
+            <p class="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-400 font-semibold mb-1">Total Konten</p>
+            <p class="text-2xl font-display tracking-tight font-semibold text-slate-900 dark:text-slate-100" id="metric-content-total">0</p>
           </div>
         </div>
 
@@ -374,122 +374,158 @@ export async function renderAdmin() {
         </div>
 
         <!-- Enterprise Wave 2: FinOps AI, Kuota, Storage R2 & Backup D1 (collapsed by default) -->
-        <details id="admin-enterprise-ops-section" data-admin-only="true" class="group rounded-3xl border border-slate-200/80 bg-white shadow-xs overflow-hidden" ontoggle="if (this.open && window.loadEnterpriseOpsPanel) window.loadEnterpriseOpsPanel()">
-          <summary class="px-6 py-4 bg-slate-50/80 hover:bg-slate-100/80 cursor-pointer flex items-center justify-between gap-4 list-none select-none transition-colors">
+        <details id="admin-enterprise-ops-section" data-admin-only="true" class="group rounded-3xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden" ontoggle="if (this.open && window.loadEnterpriseOpsPanel) window.loadEnterpriseOpsPanel()">
+          <summary class="px-6 py-4 bg-slate-50/80 dark:bg-slate-800/80 hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-between gap-4 list-none select-none transition-colors">
             <div class="flex items-center gap-3 min-w-0">
-              <span class="w-9 h-9 rounded-2xl flex items-center justify-center text-sm shrink-0" style="background: var(--color-primary-light); color: var(--color-primary);">
+              <span class="w-9 h-9 rounded-2xl flex items-center justify-center text-sm shrink-0 bg-[var(--color-primary-light)] dark:bg-slate-700" style="color: var(--color-primary);">
                 <i class="fas fa-gauge-high" aria-hidden="true"></i>
               </span>
               <div class="min-w-0">
-                <h3 class="text-sm font-bold text-slate-900 truncate">FinOps AI, Kuota Sekolah, Penyimpanan R2 &amp; Backup D1</h3>
-                <p class="text-xs text-slate-500 truncate">Pantau token &amp; estimasi biaya AI, atur kuota sekolah, migrasikan gambar D1 ke R2, dan buat snapshot backup.</p>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">FinOps AI, Kuota Sekolah, Penyimpanan R2 &amp; Backup D1</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Pantau token &amp; estimasi biaya AI, atur kuota sekolah, migrasikan gambar D1 ke R2, purge cache gambar, dan buat snapshot backup.</p>
               </div>
             </div>
-            <span class="text-xs font-semibold text-slate-500 flex items-center gap-1.5 shrink-0">
+            <span class="text-xs font-semibold text-slate-500 dark:text-slate-300 flex items-center gap-1.5 shrink-0">
               <span class="group-open:hidden">Buka</span>
               <span class="hidden group-open:inline">Tutup</span>
               <i class="fas fa-chevron-down transition-transform group-open:rotate-180" aria-hidden="true"></i>
             </span>
           </summary>
 
-          <div class="p-6 space-y-6 border-t border-slate-200/70">
+          <div class="p-6 space-y-6 border-t border-slate-200/70 dark:border-slate-700">
             <!-- Row 1: FinOps Summary Cards -->
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h4 class="text-sm font-bold text-slate-900">Ringkasan FinOps AI (30 Hari Terakhir)</h4>
-                <p class="text-xs text-slate-500">Estimasi konsumsi token, biaya operasional, dan kesehatan failover lintas provider.</p>
+                <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100">Ringkasan FinOps AI (30 Hari Terakhir)</h4>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Estimasi konsumsi token, biaya operasional, rincian provider &amp; sekolah, dan kesehatan failover.</p>
               </div>
-              <button type="button" onclick="window.loadEnterpriseOpsPanel && window.loadEnterpriseOpsPanel(true)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+              <button type="button" onclick="window.loadEnterpriseOpsPanel && window.loadEnterpriseOpsPanel(true)" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-transparent dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer">
                 <i class="fas fa-rotate" aria-hidden="true"></i><span>Segarkan</span>
               </button>
             </div>
 
+            <!-- Truncation Warning Banner (shown when FinOps rows hit backend LIMIT) -->
+            <div id="finops-truncated-warning" role="alert" class="hidden rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/50 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+              <i class="fas fa-triangle-exclamation text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" aria-hidden="true"></i>
+              <span><strong>Data Parsial (Terpotong):</strong> Jumlah log AI pada periode ini mencapai batas pemindaian maksimum. Angka estimasi biaya &amp; breakdown di bawah hanya mencerminkan catatan terbaru.</span>
+            </div>
+
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Generasi</p>
-                <p id="finops-total-requests" class="text-xl font-bold text-slate-900 mt-1">-</p>
-                <p id="finops-avg-duration" class="text-[11px] text-slate-500 mt-0.5">Rata-rata - ms</p>
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total Generasi</p>
+                <p id="finops-total-requests" class="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">-</p>
+                <p id="finops-avg-duration" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Rata-rata - ms</p>
               </div>
-              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Token</p>
-                <p id="finops-total-tokens" class="text-xl font-bold text-slate-900 mt-1">-</p>
-                <p id="finops-token-split" class="text-[11px] text-slate-500 mt-0.5">In: - · Out: -</p>
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total Token</p>
+                <p id="finops-total-tokens" class="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">-</p>
+                <p id="finops-token-split" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">In: - · Out: -</p>
               </div>
-              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estimasi Biaya</p>
-                <p id="finops-cost-idr" class="text-xl font-bold text-emerald-700 mt-1">Rp 0</p>
-                <p id="finops-cost-usd" class="text-[11px] text-slate-500 mt-0.5">$0.0000 USD</p>
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Estimasi Biaya</p>
+                <p id="finops-cost-idr" class="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">Rp 0</p>
+                <p id="finops-cost-usd" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">$0.0000 USD</p>
               </div>
-              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Auto-Failover</p>
-                <p id="finops-failover-count" class="text-xl font-bold text-slate-900 mt-1">0</p>
-                <p id="finops-failover-rate" class="text-[11px] text-slate-500 mt-0.5">0% dari total</p>
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Auto-Failover</p>
+                <p id="finops-failover-count" class="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">0</p>
+                <p id="finops-failover-rate" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">0% dari total</p>
+              </div>
+            </div>
+
+            <!-- Row 1.5: FinOps Breakdown per Provider & per Sekolah -->
+            <div class="grid lg:grid-cols-2 gap-4">
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-white dark:bg-slate-800/60 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                    <i class="fas fa-microchip mr-1.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true"></i>Breakdown FinOps per Provider
+                  </h5>
+                  <span class="text-[10px] text-slate-500 dark:text-slate-400">Permintaan, token &amp; estimasi biaya</span>
+                </div>
+                <div id="finops-by-provider-box" class="text-xs text-slate-600 dark:text-slate-300 max-h-56 overflow-y-auto">
+                  <p class="text-slate-400 dark:text-slate-500">Memuat rincian provider...</p>
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-white dark:bg-slate-800/60 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                    <i class="fas fa-school mr-1.5 text-teal-600 dark:text-teal-400" aria-hidden="true"></i>Breakdown FinOps per Sekolah
+                  </h5>
+                  <span class="text-[10px] text-slate-500 dark:text-slate-400">Token, biaya &amp; utilisasi kuota</span>
+                </div>
+                <div id="finops-by-school-box" class="text-xs text-slate-600 dark:text-slate-300 max-h-56 overflow-y-auto">
+                  <p class="text-slate-400 dark:text-slate-500">Memuat rincian sekolah...</p>
+                </div>
               </div>
             </div>
 
             <!-- Row 2: Quota Policy + R2 Storage + Backup D1 -->
             <div class="grid lg:grid-cols-3 gap-4">
               <!-- Kuota AI Gugus & Per-Sekolah -->
-              <div class="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white">
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3 bg-white dark:bg-slate-800/60">
                 <div class="flex items-center justify-between gap-2">
-                  <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-sliders mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Kuota AI Sekolah</h5>
-                  <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <input type="checkbox" id="finops-quota-enabled" class="rounded border-slate-300">
+                  <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200"><i class="fas fa-sliders mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Kuota AI Sekolah</h5>
+                  <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" id="finops-quota-enabled" class="rounded border-slate-300 dark:border-slate-600">
                     <span>Aktifkan Batas</span>
                   </label>
                 </div>
                 <div class="grid grid-cols-2 gap-2.5 text-xs">
                   <div class="col-span-2">
-                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-target">Target Kebijakan</label>
-                    <select id="finops-quota-target" onchange="window.onSelectFinopsQuotaTarget && window.onSelectFinopsQuotaTarget(this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800">
+                    <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1" for="finops-quota-target">Target Kebijakan</label>
+                    <select id="finops-quota-target" onchange="window.onSelectFinopsQuotaTarget && window.onSelectFinopsQuotaTarget(this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
                       <option value="*">Default Semua Sekolah (Gugus)</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-daily">Maks/Hari</label>
-                    <input type="number" id="finops-quota-daily" min="0" max="100000" value="150" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                    <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1" for="finops-quota-daily">Maks/Hari</label>
+                    <input type="number" id="finops-quota-daily" min="0" max="100000" value="150" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-monthly">Maks/Bulan</label>
-                    <input type="number" id="finops-quota-monthly" min="0" max="1000000" value="3000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                    <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1" for="finops-quota-monthly">Maks/Bulan</label>
+                    <input type="number" id="finops-quota-monthly" min="0" max="1000000" value="3000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-tokens">Token/Bulan</label>
-                    <input type="number" id="finops-quota-tokens" min="0" max="1000000000" step="100000" value="6000000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                    <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1" for="finops-quota-tokens">Token/Bulan</label>
+                    <input type="number" id="finops-quota-tokens" min="0" max="1000000000" step="100000" value="6000000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-budget">Anggaran (USD)</label>
-                    <input type="number" id="finops-quota-budget" min="0" max="10000" step="0.5" value="15" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                    <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1" for="finops-quota-budget">Anggaran (USD)</label>
+                    <input type="number" id="finops-quota-budget" min="0" max="10000" step="0.5" value="15" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
                   </div>
                 </div>
-                <button type="button" onclick="window.saveDefaultAiQuota && window.saveDefaultAiQuota()" class="w-full py-2 rounded-xl text-xs font-semibold text-white transition-opacity hover:opacity-90" style="background: var(--color-primary);">
+                <button type="button" onclick="window.saveDefaultAiQuota && window.saveDefaultAiQuota()" class="w-full py-2 rounded-xl text-xs font-semibold text-white transition-opacity hover:opacity-90 cursor-pointer" style="background: var(--color-primary);">
                   Simpan Kebijakan Kuota
                 </button>
               </div>
 
-              <!-- Penyimpanan Gambar Asesmen (D1 -> R2 & GC) -->
-              <div class="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white">
-                <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-database mr-1.5 text-sky-600" aria-hidden="true"></i>Penyimpanan Gambar Asesmen</h5>
-                <div id="storage-summary-box" class="text-xs text-slate-600 space-y-1.5">
-                  <p class="text-slate-400">Memuat ringkasan penyimpanan...</p>
+              <!-- Penyimpanan Gambar Asesmen (D1 -> R2, GC & Purge Image Cache R2) -->
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3 bg-white dark:bg-slate-800/60">
+                <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200"><i class="fas fa-database mr-1.5 text-sky-600 dark:text-sky-400" aria-hidden="true"></i>Penyimpanan Gambar Asesmen</h5>
+                <div id="storage-summary-box" class="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
+                  <p class="text-slate-400 dark:text-slate-500">Memuat ringkasan penyimpanan...</p>
                 </div>
                 <div class="grid grid-cols-2 gap-2 pt-1">
-                  <button type="button" id="btn-migrate-r2" onclick="window.triggerMigrateBlobsToR2 && window.triggerMigrateBlobsToR2()" class="px-2.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors">
+                  <button type="button" id="btn-migrate-r2" onclick="window.triggerMigrateBlobsToR2 && window.triggerMigrateBlobsToR2()" class="px-2.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors cursor-pointer">
                     Migrasikan ke R2
                   </button>
-                  <button type="button" id="btn-gc-orphans" onclick="window.triggerStorageGc && window.triggerStorageGc()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors">
+                  <button type="button" id="btn-gc-orphans" onclick="window.triggerStorageGc && window.triggerStorageGc()" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition-colors cursor-pointer">
                     Bersihkan Yatim
+                  </button>
+                  <button type="button" id="btn-purge-image-cache" onclick="window.triggerPurgeImageCache && window.triggerPurgeImageCache()" class="col-span-2 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                    <i class="fas fa-broom" aria-hidden="true"></i><span>Purge Image Cache R2</span>
                   </button>
                 </div>
               </div>
 
               <!-- Backup D1 ke R2 -->
-              <div class="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white">
-                <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-shield-halved mr-1.5 text-emerald-600" aria-hidden="true"></i>Backup D1 ke R2 Privat</h5>
-                <div id="backup-history-box" class="text-xs text-slate-600 space-y-1.5 max-h-28 overflow-y-auto">
-                  <p class="text-slate-400">Memuat riwayat backup...</p>
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3 bg-white dark:bg-slate-800/60">
+                <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200"><i class="fas fa-shield-halved mr-1.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>Backup D1 ke R2 Privat</h5>
+                <div id="backup-history-box" class="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 max-h-28 overflow-y-auto">
+                  <p class="text-slate-400 dark:text-slate-500">Memuat riwayat backup...</p>
                 </div>
-                <button type="button" id="btn-create-backup" onclick="window.triggerCreateBackupSnapshot && window.triggerCreateBackupSnapshot()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors">
+                <button type="button" id="btn-create-backup" onclick="window.triggerCreateBackupSnapshot && window.triggerCreateBackupSnapshot()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer">
                   <i class="fas fa-cloud-arrow-up mr-1.5" aria-hidden="true"></i>Buat Snapshot Sekarang
                 </button>
               </div>
@@ -552,7 +588,7 @@ export async function renderAdmin() {
              </div>
              <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
                <div><label class="label" for="profil-gugus">Nomor / Nama Gugus</label><input type="text" id="profil-gugus" class="input-field" placeholder="1" autocomplete="off" data-lpignore="true"></div>
-               <div><label class="label" for="profil-kode_surat_kkg">Kode Surat &amp; Sertifikat KKG</label><input type="text" id="profil-kode_surat_kkg" class="input-field font-mono uppercase" placeholder="Contoh: KKG-G3.WNY" autocomplete="off" data-lpignore="true"></div>
+               <div><label class="label" for="profil-kode_surat_kkg">Kode Surat &amp; Sertifikat KKG</label><input type="text" id="profil-kode_surat_kkg" class="input-field font-mono uppercase" placeholder="Contoh: KKG-G1.KEC" autocomplete="off" data-lpignore="true"></div>
              </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
@@ -657,11 +693,11 @@ export async function renderAdmin() {
           </div>
           <div>
             <label class="label">Provinsi</label>
-            <input type="text" id="profil-provinsi" class="input-field" placeholder="Jawa Barat" autocomplete="off" data-lpignore="true">
+            <input type="text" id="profil-provinsi" class="input-field" placeholder="Contoh: Nama Provinsi" autocomplete="off" data-lpignore="true">
           </div>
           <div>
             <label class="label">Kode Pos</label>
-            <input type="text" id="profil-kode_pos" class="input-field" placeholder="41174" autocomplete="off" data-lpignore="true">
+            <input type="text" id="profil-kode_pos" class="input-field" placeholder="Contoh: 12345" autocomplete="off" data-lpignore="true">
           </div>
         </div>
       </div>
@@ -700,7 +736,7 @@ export async function renderAdmin() {
                           </div>
                           <div>
                               <label class="label text-xs">Instansi / Jabatan</label>
-                              <input type="text" id="profil-pengawas_instansi" class="input-field" placeholder="Pengawas SD Gugus 3" autocomplete="off" data-lpignore="true">
+                              <input type="text" id="profil-pengawas_instansi" class="input-field" placeholder="Contoh: Pengawas SD Pembina" autocomplete="off" data-lpignore="true">
                           </div>
                       </div>
                   </div>
@@ -832,7 +868,7 @@ export async function renderAdmin() {
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-ketua_kkg-instansi">Instansi / Gugus</label>
-                  <input type="text" id="signer-ketua_kkg-instansi" class="input-field text-xs py-2" placeholder="KKG Gugus 3 Wanayasa" autocomplete="off" data-lpignore="true">
+                  <input type="text" id="signer-ketua_kkg-instansi" class="input-field text-xs py-2" placeholder="Contoh: KKG Gugus 1" autocomplete="off" data-lpignore="true">
                 </div>
               </div>
               <div class="pt-2 border-t border-slate-100 space-y-2">
@@ -912,20 +948,20 @@ export async function renderAdmin() {
               <span id="signer-pengawas-pin-status" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">PIN: Belum disetel</span>
             </div>
 
-            <!-- Preview TTD Pengawas -->
+            <!-- Preview TTD Pengawas (Read-Only untuk Admin demi Separation of Duties) -->
             <div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold text-slate-700">Preview TTD Pengawas Pembina</span>
-                <button type="button" id="btn-del-sig-pengawas" onclick="deleteSignerAsset('pengawas', 'signature')" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-0.5 rounded-lg hover:bg-rose-50">
-                  <i class="fas fa-trash-alt mr-1"></i>Hapus TTD
-                </button>
+                <span class="text-[10px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg">
+                  <i class="fas fa-lock mr-1"></i>Dikelola Pengawas
+                </span>
               </div>
               <div id="signer-preview-sig-pengawas" class="h-24 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center p-2 overflow-hidden">
                 <span class="text-[11px] text-slate-400">Belum ada TTD PNG</span>
               </div>
             </div>
 
-            <!-- Data Profil & PIN Pengawas -->
+            <!-- Data Profil Identitas Pengawas (Direktori Organisasi) -->
             <div class="space-y-3 bg-white rounded-2xl border border-slate-200/80 p-4">
               <div class="grid sm:grid-cols-2 gap-3">
                 <div>
@@ -948,57 +984,21 @@ export async function renderAdmin() {
                 </div>
               </div>
               <div class="pt-2 border-t border-slate-100 space-y-2">
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <div class="flex-1">
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1" for="signer-pengawas-pin">PIN Pengesahan 6-Digit (Opsional)</label>
-                    <input type="password" id="signer-pengawas-pin" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" class="input-field text-xs py-2 font-mono tracking-widest" placeholder="•••••• (kosongkan jika tidak ubah)" autocomplete="new-password" data-lpignore="true">
-                  </div>
-                  <label class="inline-flex items-center gap-1.5 text-[11px] text-rose-600 font-semibold sm:mt-5 cursor-pointer select-none">
-                    <input type="checkbox" id="signer-pengawas-clear_pin" class="rounded border-rose-300 text-rose-600">
-                    <span>Hapus PIN</span>
-                  </label>
-                </div>
                 <button type="button" id="btn-save-profile-pengawas" onclick="saveCertSignerProfile('pengawas')" class="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5">
-                  <i class="fas fa-save"></i><span>Simpan Profil &amp; PIN Pengawas</span>
+                  <i class="fas fa-save"></i><span>Simpan Identitas Pengawas</span>
                 </button>
               </div>
             </div>
 
-            <!-- Signature Pad Canvas Pengawas -->
-            <div class="space-y-2.5 bg-white rounded-2xl border border-slate-200/80 p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <i class="fas fa-pen-nib text-teal-600"></i>Kanvas Tanda Tangan Langsung
-                </span>
-                <div class="flex items-center gap-1.5 text-[11px]">
-                  <span class="text-slate-500">Tinta:</span>
-                  <select id="sig-ink-pengawas" class="px-2 py-1 rounded-lg border border-slate-200 text-xs bg-slate-50 text-slate-700">
-                    <option value="#0f2964">Biru Tua</option>
-                    <option value="#111827">Hitam Pekat</option>
-                  </select>
-                </div>
+            <!-- Separation of Duties (SoD) Notice -->
+            <div class="rounded-2xl border border-teal-200 bg-white p-4 space-y-2 text-xs text-slate-600 leading-relaxed">
+              <div class="flex items-center gap-2 font-bold text-teal-800">
+                <i class="fas fa-shield-halved text-teal-600"></i>
+                <span>Pemisahan Wewenang (Separation of Duties)</span>
               </div>
-              <div class="rounded-xl border-2 border-dashed border-slate-300 bg-white overflow-hidden">
-                <canvas id="sig-canvas-pengawas" width="460" height="150" class="w-full h-[150px] block cursor-crosshair touch-none"></canvas>
-              </div>
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <button type="button" onclick="clearSignaturePad('pengawas')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
-                  <i class="fas fa-eraser mr-1"></i>Bersihkan
-                </button>
-                <button type="button" id="btn-save-canvas-pengawas" onclick="saveCanvasSignature('pengawas')" class="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors shadow-sm">
-                  <i class="fas fa-cloud-upload-alt mr-1"></i>Simpan TTD Transparan
-                </button>
-              </div>
-            </div>
-
-            <!-- Upload Foto TTD Auto-Remove BG Pengawas -->
-            <div>
-              <label class="flex flex-col items-center justify-center text-center p-3.5 rounded-2xl border border-dashed border-teal-300 bg-white hover:bg-teal-50/60 cursor-pointer transition-colors">
-                <i class="fas fa-wand-magic-sparkles text-teal-600 text-base mb-1"></i>
-                <span class="text-xs font-bold text-slate-800">Upload Foto/Scan TTD Pengawas</span>
-                <span class="text-[10px] text-slate-500 mt-0.5">Otomatis ubah kertas putih menjadi transparan &amp; rapikan tinta (PNG/JPG)</span>
-                <input type="file" id="sig-file-pengawas" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadProcessedSignatureFile('pengawas', this)">
-              </label>
+              <p class="text-[11px] text-slate-600">
+                Demi keabsahan hukum tanda tangan elektronik sertifikat, <strong>spesimen TTD PNG</strong> dan <strong>PIN Pengesahan 6-Digit Pengawas Pembina</strong> hanya dapat diunggah, diubah, atau dihapus secara mandiri oleh akun <strong>Pengawas</strong> melalui menu <strong>Ruang Pengawas</strong>.
+              </p>
             </div>
           </div>
         </div>
@@ -1093,17 +1093,25 @@ export async function renderAdmin() {
              </div>
 
               <!-- Vultr Serverless Inference (Z-Image Turbo) Settings -->
-              <div class="pt-8 border-t border-slate-200/70 mt-8 relative z-10">
-                 <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-                   <i class="fas fa-image text-rose-600"></i> Generator Gambar AI (Vultr Serverless / Z-Image Turbo)
-                 </h3>
-                 <div class="space-y-4">
+              <div class="pt-8 border-t border-slate-200/70 dark:border-slate-700 mt-8 relative z-10">
+                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                   <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                     <i class="fas fa-image text-rose-600 dark:text-rose-400" aria-hidden="true"></i> Generator Gambar AI (Vultr Serverless / Z-Image Turbo)
+                   </h3>
+                   <span id="settings-vultr_api_key-status" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">Belum disetel</span>
+                 </div>
+                 <div class="space-y-3">
                     <div>
-                       <label class="label">Vultr Serverless API Key</label>
-                       <input type="password" id="settings-vultr_api_key" class="input-field font-mono" placeholder="Masukkan API Key Vultr...">
+                       <label class="label" for="settings-vultr_api_key">Vultr Serverless API Key (Opsional)</label>
+                       <div class="flex flex-col sm:flex-row gap-2">
+                         <input type="password" id="settings-vultr_api_key" class="input-field font-mono flex-1" placeholder="Masukkan API Key Vultr..." autocomplete="new-password" data-lpignore="true">
+                         <button type="button" id="btn-clear-vultr_api_key" onclick="window.clearOptionalApiKey && window.clearOptionalApiKey('vultr_api_key')" class="px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold shrink-0 transition-colors cursor-pointer">
+                           <i class="fas fa-trash-alt mr-1.5" aria-hidden="true"></i>Hapus / Reset Key
+                         </button>
+                       </div>
                     </div>
                  </div>
-                 <p class="text-[10px] text-slate-500 mt-3">API Key Vultr Serverless untuk generasi stimulus visual soal ujian (Z-Image Turbo / FLUX). Dapat juga dikelola via menu tab <strong>Provider AI</strong>.</p>
+                 <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-3">API Key Vultr Serverless untuk generasi stimulus visual soal ujian (Z-Image Turbo / FLUX). Tombol <strong>Hapus / Reset Key</strong> hanya membersihkan kunci ini tanpa mengubah pengaturan profil lain.</p>
               </div>
              
               <div class="pt-8 border-t border-slate-200/70 mt-8 relative z-10">
@@ -1152,35 +1160,35 @@ export async function renderAdmin() {
         </div>
 
         <!-- Presets bar -->
-        <div class="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div class="flex items-center gap-2 text-xs text-indigo-900 font-medium shrink-0">
-            <i class="fas fa-wand-magic-sparkles text-indigo-600"></i>
+        <div class="bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/70 rounded-2xl p-4 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-xs text-indigo-900 dark:text-indigo-200 font-medium shrink-0">
+            <i class="fas fa-wand-magic-sparkles text-indigo-600 dark:text-indigo-400" aria-hidden="true"></i>
             <span>Quick-Add Preset:</span>
           </div>
-          <div class="flex flex-wrap gap-2 text-xs">
-            <button type="button" onclick="showAddAiProviderModal('gemini_flash')" class="px-3 py-1.5 bg-white hover:bg-indigo-50 text-indigo-700 font-medium rounded-lg border border-indigo-200/70 shadow-2xs transition-all">
-              + Gemini 2.0 Flash
+          <div id="ai-presets-bar-buttons" class="flex flex-wrap gap-2 text-xs">
+            <button type="button" onclick="showAddAiProviderModal('gemini-flash')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-indigo-700 dark:text-indigo-300 font-medium rounded-lg border border-indigo-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
+              + Google Gemini 2.0 Flash
             </button>
-            <button type="button" onclick="showAddAiProviderModal('openai_gpt4o')" class="px-3 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 font-medium rounded-lg border border-emerald-200/70 shadow-2xs transition-all">
+            <button type="button" onclick="showAddAiProviderModal('openai-gpt4o')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 font-medium rounded-lg border border-emerald-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
               + OpenAI GPT-4o
             </button>
-            <button type="button" onclick="showAddAiProviderModal('claude_anthropic')" class="px-3 py-1.5 bg-white hover:bg-purple-50 text-purple-700 font-medium rounded-lg border border-purple-200/70 shadow-2xs transition-all">
-              + Claude Sonnet
+            <button type="button" onclick="showAddAiProviderModal('claude-anthropic')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-slate-700 text-purple-700 dark:text-purple-300 font-medium rounded-lg border border-purple-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
+              + Claude Sonnet 4.6
             </button>
-            <button type="button" onclick="showAddAiProviderModal('groq_llama')" class="px-3 py-1.5 bg-white hover:bg-amber-50 text-amber-700 font-medium rounded-lg border border-amber-200/70 shadow-2xs transition-all">
-              + Groq LLaMA 3.3
+            <button type="button" onclick="showAddAiProviderModal('groq-llama')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-300 font-medium rounded-lg border border-amber-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
+              + Groq LLaMA 3.3 70B
             </button>
-            <button type="button" onclick="showAddAiProviderModal('openrouter')" class="px-3 py-1.5 bg-white hover:bg-sky-50 text-sky-700 font-medium rounded-lg border border-sky-200/70 shadow-2xs transition-all">
-              + OpenRouter
+            <button type="button" onclick="showAddAiProviderModal('openrouter-auto')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 text-sky-700 dark:text-sky-300 font-medium rounded-lg border border-sky-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
+              + OpenRouter (Auto)
             </button>
-            <button type="button" onclick="showAddAiProviderModal('ollama_local')" class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-medium rounded-lg border border-slate-200/70 shadow-2xs transition-all">
-              + Ollama (Lokal)
+            <button type="button" onclick="showAddAiProviderModal('deepseek-v3')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 text-blue-700 dark:text-blue-300 font-medium rounded-lg border border-blue-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
+              + DeepSeek V3
             </button>
-            <button type="button" onclick="showAddAiProviderModal('modelscope_image')" class="px-3 py-1.5 bg-white hover:bg-teal-50 text-teal-700 font-semibold rounded-lg border border-teal-200/80 shadow-2xs transition-all">
+            <button type="button" onclick="showAddAiProviderModal('modelscope-image')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-slate-700 text-teal-700 dark:text-teal-300 font-semibold rounded-lg border border-teal-200/80 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
               + ModelScope (Z-Image-Turbo Gratis)
             </button>
-            <button type="button" onclick="showAddAiProviderModal('vultr_inference')" class="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 font-medium rounded-lg border border-rose-200/70 shadow-2xs transition-all">
-              + Vultr (Z-Image Turbo)
+            <button type="button" onclick="showAddAiProviderModal('vultr-inference')" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-slate-700 text-rose-700 dark:text-rose-300 font-medium rounded-lg border border-rose-200/70 dark:border-slate-700 shadow-2xs transition-all cursor-pointer">
+              + Vultr Serverless (Z-Image Turbo)
             </button>
           </div>
         </div>
@@ -1231,22 +1239,22 @@ export async function renderAdmin() {
           </div>
         </div>
 
-        <div class="overflow-hidden rounded-xl border border-slate-200/70">
+        <div class="overflow-hidden rounded-xl border border-slate-200/70 dark:border-slate-700">
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-              <thead class="bg-slate-100/70 border-b border-slate-200/70">
+              <thead class="bg-slate-100/70 dark:bg-slate-800 border-b border-slate-200/70 dark:border-slate-700">
                 <tr>
                   <th class="px-4 py-4 text-center"><input id="sekolah-check-all" type="checkbox" onchange="toggleAllSekolahRows(this.checked)"></th>
-                  <th class="px-4 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">No</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Nama Sekolah &amp; NPSN</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Tipe &amp; Kop</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Kepala Sekolah</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Guru</th>
-                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Aksi</th>
+                  <th class="px-4 py-4 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">No</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Nama Sekolah &amp; NPSN</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Tipe &amp; Kop</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Kepala Sekolah</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest text-center">Guru</th>
+                  <th class="px-6 py-4 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="sekolah-table-body" class="divide-y divide-[var(--color-border-subtle)] bg-white">
-                <tr><td colspan="7" class="text-center py-12 text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat data sekolah...</td></tr>
+              <tbody id="sekolah-table-body" class="divide-y divide-[var(--color-border-subtle)] dark:divide-slate-700 bg-white dark:bg-slate-900">
+                <tr><td colspan="7" class="text-center py-12 text-slate-500 dark:text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat data sekolah...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1325,10 +1333,13 @@ export async function renderAdmin() {
               <option value="Seni Rupa">Seni Rupa</option>
               <option value="Seni Musik">Seni Musik</option>
               <option value="Seni Tari">Seni Tari</option>
+              <option value="Seni Teater">Seni Teater</option>
               <option value="Koding dan Kecerdasan Artifisial">Koding & AI</option>
-              <option value="B.Sunda">Bahasa Sunda (Mulok)</option>
-              <option value="Tatanen di Bale Atikan">Tatanen di Bale Atikan (Mulok)</option>
-              <option value="AKPK">AKPK (Mulok Purwakarta)</option>
+              ${state.settings?.region_profile !== 'custom' ? `
+                <option value="B.Sunda">Bahasa Sunda (Mulok)</option>
+                <option value="Tatanen di Bale Atikan">Tatanen di Bale Atikan (Mulok)</option>
+                <option value="AKPK">AKPK (Mulok Purwakarta)</option>
+              ` : String(state.settings?.muatan_lokal_list || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean).map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)} (Mulok)</option>`).join('')}
             </select>
 
             <div class="relative flex-1">
@@ -1427,6 +1438,7 @@ export async function renderAdmin() {
             <div>
                 <select id="user-role-filter" onchange="filterAdminUsers()" class="w-full px-4 py-2 bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 transition-shadow">
                     <option value="">Semua Role</option>
+                    <option value="super_admin">Super Admin</option>
                     <option value="admin">Admin</option>
                     <option value="operator">Operator</option>
                     <option value="ketua_kkg">Ketua KKG</option>
@@ -1553,19 +1565,19 @@ export async function renderAdmin() {
                 </div>
              </div>
              
-             <div class="overflow-hidden rounded-xl border border-slate-200/70">
+             <div class="overflow-hidden rounded-xl border border-slate-200/70 dark:border-slate-700">
                  <div class="overflow-x-auto">
                    <table class="w-full text-sm text-left">
-                      <thead class="bg-slate-100/70 border-b border-slate-200/70">
+                      <thead class="bg-slate-100/70 dark:bg-slate-800 border-b border-slate-200/70 dark:border-slate-700">
                           <tr>
-                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Waktu (WIB)</th>
-                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Aktor &amp; IP</th>
-                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Aksi &amp; Entitas</th>
-                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest">Ringkasan Detail</th>
-                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-widest text-center">Inspeksi</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Waktu (WIB)</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Aktor &amp; IP</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest text-center">Aksi &amp; Entitas</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Ringkasan Detail</th>
+                              <th class="px-6 py-3.5 text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-widest text-center">Inspeksi</th>
                           </tr>
                       </thead>
-                      <tbody id="audit-log-body" class="divide-y divide-[var(--color-border-subtle)] bg-white"></tbody>
+                      <tbody id="audit-log-body" class="divide-y divide-[var(--color-border-subtle)] dark:divide-slate-700 bg-white dark:bg-slate-900"></tbody>
                    </table>
                  </div>
              </div>
@@ -1702,7 +1714,7 @@ export async function renderAdmin() {
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                       <label class="label">Role</label>
-                      <select name="role" class="input-field"><option value="user">User / Guru</option><option value="kepala_sekolah">Kepala Sekolah</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
+                      <select name="role" class="input-field"><option value="user">User / Guru</option><option value="kepala_sekolah">Kepala Sekolah</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select>
                     </div>
                     <div>
                       <label class="label">Sekolah</label>
@@ -1748,7 +1760,7 @@ export async function renderAdmin() {
             </div>
             <div>
               <label class="label">Role</label>
-              <select name="role" class="input-field"><option value="user">User / Guru</option><option value="kepala_sekolah">Kepala Sekolah</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option></select>
+              <select name="role" class="input-field"><option value="user">User / Guru</option><option value="kepala_sekolah">Kepala Sekolah</option><option value="operator">Operator</option><option value="ketua_kkg">Ketua KKG</option><option value="pengawas">Pengawas Pembina</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select>
             </div>
             <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
               <button type="button" onclick="closeAdminModal('edit-user-modal')" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>
@@ -1774,6 +1786,7 @@ export async function renderAdmin() {
           <div>
             <label class="label">Alasan Penolakan</label>
             <textarea id="reject-user-reason" class="input-field h-24 resize-none" placeholder="Contoh: Data sekolah belum lengkap"></textarea>
+            <p class="text-[11px] text-rose-600 dark:text-rose-400 mt-1.5"><i class="fas fa-triangle-exclamation mr-1" aria-hidden="true"></i>Menolak pendaftar akan menghapus data pendaftaran yang belum disetujui setelah konfirmasi.</p>
           </div>
           <div class="flex justify-end gap-3 pt-6 border-t border-slate-200/70 mt-6">
             <button type="button" onclick="closeRejectUserModal()" class="px-5 py-2.5 rounded-full text-sm font-medium border border-slate-200/70 bg-white/95 backdrop-blur-xl text-slate-600 hover:bg-slate-100/50 backdrop-blur-md hover:text-slate-900 transition-colors">Batal</button>
@@ -2242,10 +2255,13 @@ export async function renderAdmin() {
                 <option value="Seni Rupa">Seni Rupa</option>
                 <option value="Seni Musik">Seni Musik</option>
                 <option value="Seni Tari">Seni Tari</option>
+                <option value="Seni Teater">Seni Teater</option>
                 <option value="Koding dan Kecerdasan Artifisial">Koding & AI</option>
-                <option value="B.Sunda">Bahasa Sunda (Mulok)</option>
-                <option value="Tatanen di Bale Atikan">Tatanen di Bale Atikan (Mulok)</option>
-                <option value="AKPK">AKPK (Mulok Purwakarta)</option>
+                ${state.settings?.region_profile !== 'custom' ? `
+                  <option value="B.Sunda">Bahasa Sunda (Mulok)</option>
+                  <option value="Tatanen di Bale Atikan">Tatanen di Bale Atikan (Mulok)</option>
+                  <option value="AKPK">AKPK (Mulok Purwakarta)</option>
+                ` : String(state.settings?.muatan_lokal_list || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean).map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)} (Mulok)</option>`).join('')}
                 <option value="__custom__">+ Mata Pelajaran Kustom Lainnya...</option>
               </select>
             </div>

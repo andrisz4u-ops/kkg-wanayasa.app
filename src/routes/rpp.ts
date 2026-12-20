@@ -17,6 +17,7 @@ import type { CurriculumOrigin } from '../lib/curriculum-provenance';
 import { copyBytesToArrayBuffer } from '../lib/binary';
 import { formatTopKVisualPromptBlock, generateVisualStimulus, detectStimulusFromSoalText } from '../lib/visual-engine';
 import { isSafeLogoOrKopUrl } from '../lib/url-safety';
+import { sanitizeMuridTerminology } from '../lib/terminology';
 
 const rpp = new Hono<{ Bindings: AppBindings }>();
 
@@ -183,7 +184,7 @@ export function buildRppPrompt(body: any, baseCP: string | null, timeDist: any, 
       6. ANTI-DUPLIKASI (CRITICAL): JANGAN PERNAH mengulang aktivitas atau pertanyaan yang sama di fase berbeda. Contoh: Jika pertanyaan pemantik sudah ada di Pendahuluan, JANGAN TULIS LAGI di Mindful. Setiap fase harus unik dan progressive.
       7. ALOKASI WAKTU (WAJIB IKUTI HITUNGAN INI): Pendahuluan=${timeDist.pen}, Mindful=${timeDist.min}, Meaningful=${timeDist.mea}, Joyful=${timeDist.joy}, Penutup=${timeDist.clo}. Total = ${totalMinutes} Menit. JANGAN UBAH ANGKA INI.
 
-      ${lampirkanLKPD === 'Ya' ? (numP > 1 ? `WAJIB GENERATE LKPD untuk setiap pertemuan (lihat struktur JSON). Karena ada ${numP} pertemuan, sediakan 2-3 butir aktivitas/soal inti per LKPD agar kapasitas token terjaga.` : `WAJIB GENERATE LKPD LENGKAP untuk setiap pertemuan (lihat struktur JSON).`) : ''}
+      ${lampirkanLKPD === 'Ya' ? (numP > 1 ? `WAJIB GENERATE LKM (Lembar Kerja Murid) untuk setiap pertemuan (lihat struktur JSON, tetap gunakan kunci JSON "lkpd"). Karena ada ${numP} pertemuan, sediakan 2-3 butir aktivitas/soal inti per LKM agar kapasitas token terjaga.` : `WAJIB GENERATE LKM (Lembar Kerja Murid) LENGKAP untuk setiap pertemuan (lihat struktur JSON, tetap gunakan kunci JSON "lkpd").`) : ''}
 
       Struktur JSON Output (Wajib Valid JSON):
       {
@@ -231,7 +232,7 @@ export function buildRppPrompt(body: any, baseCP: string | null, timeDist: any, 
               "aktivitas": "Instruksi kerja murid...",
                 "hasil_kerja": "Format pengisian jawaban...",
               "penilaian": "Minimal 5 soal latihan (Tuliskan secara naratif berurutan 1-5, jangan menggunakan format JSON di dalam field ini. Berikan pilihan A,B,C,D untuk PG atau soal terbuka untuk Esai).",
-              "visual_stimulus": { "type": "id_template_svg_sd", "params": {}, "caption": "Keterangan gambar stimulus LKPD" }
+              "visual_stimulus": { "type": "id_template_svg_sd", "params": {}, "caption": "Keterangan gambar stimulus LKM" }
             }` : ''}
           }
         ],
@@ -241,17 +242,17 @@ export function buildRppPrompt(body: any, baseCP: string | null, timeDist: any, 
         }
       }
 
-      KHUSUS UNTUK LKPD:
-      - identitas_petunjuk: Tuliskan cara murid mengerjakan LKPD ini.
+      KHUSUS UNTUK LKM (kunci JSON "lkpd"):
+      - identitas_petunjuk: Tuliskan cara murid mengerjakan LKM ini.
       - tujuan_siswa: Tuliskan tujuan pembelajaran yang ramah anak.
       - masalah: Berikan narasi masalah yang menantang.
       - aktivitas: Berikan langkah 1, 2, 3 untuk dikerjakan murid.
       - hasil_kerja: Berikan panduan apa yang harus ditulis di lembar jawaban.
       - penilaian: Wajib berikan minimal 5 soal (pilihan ganda atau esai).
-      ${lampirkanLKPD === 'Ya' ? `- visual_stimulus: Pilih 1 ID diagram paling relevan dari daftar Katalog Visual Engine SD berikut untuk memperjelas kasus/aktivitas LKPD (kosongkan atau abaikan jika materi murni naratif tanpa diagram):\n${formatTopKVisualPromptBlock(mataPelajaran, jenjangKelas, topik, 8)}` : ''}
+      ${lampirkanLKPD === 'Ya' ? `- visual_stimulus: Pilih 1 ID diagram paling relevan dari daftar Katalog Visual Engine SD berikut untuk memperjelas kasus/aktivitas LKM (kosongkan atau abaikan jika materi murni naratif tanpa diagram):\n${formatTopKVisualPromptBlock(mataPelajaran, jenjangKelas, topik, 8)}` : ''}
 
       ATURAN TERMINOLOGI:
-      - DILARANG MENGGUNAKAN KATA 'Peserta Didik' / 'peserta didik'. Selalu gunakan kata 'Murid' / 'murid'.
+      - DILARANG MENGGUNAKAN KATA 'Peserta Didik', 'Siswa', atau 'LKPD'. Selalu gunakan kata 'Murid' / 'murid' dan 'LKM' (Lembar Kerja Murid).
     `;
 }
 
@@ -312,7 +313,7 @@ rpp.post('/generate', requireSession, requireAIAdmission, async (c) => {
       });
     } catch (_) {}
 
-    return successResponse(c, attachCurriculumProvenance(replacePesertaDidik(result), curriculum));
+    return successResponse(c, attachCurriculumProvenance(sanitizeMuridTerminology(replacePesertaDidik(result)), curriculum));
   } catch (e: any) {
     console.error('RPP Gen Error:', e);
     return Errors.internal(c, e.message);
@@ -448,7 +449,7 @@ rpp.post('/generate-stream', async (c) => {
           event: 'done',
           data: JSON.stringify({
             success: true,
-            data: attachCurriculumProvenance(replacePesertaDidik(result), curriculum)
+            data: attachCurriculumProvenance(sanitizeMuridTerminology(replacePesertaDidik(result)), curriculum)
           })
         });
       } catch (err: any) {
@@ -499,8 +500,8 @@ rpp.post('/docx', requireSession, async (c) => {
     const kkg: any = await getOrganizationSettings(c.env.DB);
 
     const buffer = await generateRppBuffer(
-      replacePesertaDidik(inputData) as RppInputData,
-      replacePesertaDidik(content) as RppContentData,
+      sanitizeMuridTerminology(replacePesertaDidik(inputData)) as RppInputData,
+      sanitizeMuridTerminology(replacePesertaDidik(content)) as RppContentData,
       {
         ...kkg,
         nama_ketua: kkg.nama_ketua,
@@ -511,7 +512,7 @@ rpp.post('/docx', requireSession, async (c) => {
         // Gunakan kop_surat_url dari sekolah user (divalidasi aman terhadap SSRF)
         kop_surat_url: (typeof kopSuratUrl === 'string' && isSafeLogoOrKopUrl(kopSuratUrl)) ? kopSuratUrl : null,
       },
-      lampiran || null  // Lampiran rubrik & penilaian (jika sudah digenerate)
+      lampiran ? sanitizeMuridTerminology(lampiran) : null  // Lampiran rubrik & penilaian (jika sudah digenerate)
     );
 
     const mata = String(inputData.mataPelajaran || 'RPP').replace(/[/\\?%*:|"<>]/g, '').replace(/\s+/g, '_');
@@ -591,7 +592,7 @@ Wajib mengisi minimal 4-5 baris tabel untuk kognitif dan keterampilan.`;
       z_ai: 'glm4-flash'
     };
     const preferredSlug = slugMap[aiProvider] || aiProvider;
-    const result = await ai.generateJSON(prompt, preferredSlug);
+    const result = sanitizeMuridTerminology(await ai.generateJSON(prompt, preferredSlug));
     return successResponse(c, result);
   } catch (e: any) {
     console.error('Lampiran Gen Error:', e);

@@ -22,48 +22,54 @@ const PUZZLE_SETS = {
   anatomi: {
     title: 'Anatomi Organ Tubuh Manusia',
     icon: '🫀',
+    // Posisi anatomis standar menghadap pengamat: sisi kanan tubuh di kiri gambar (x < 50), sisi kiri tubuh di kanan gambar (x > 50)
     slots: [
       { id: 'otak', name: 'Otak (Berpikir)', targetClue: 'Rongga Kepala', icon: '🧠', x: 50, y: 15, w: 90, h: 38, color: '#ec4899' },
-      { id: 'paruparu', name: 'Paru-paru (Napas)', targetClue: 'Rongga Dada', icon: '🫁', x: 50, y: 35, w: 95, h: 38, color: '#06b6d4' },
-      { id: 'jantung', name: 'Jantung (Darah)', targetClue: 'Dada Sebelah Kiri', icon: '❤️', x: 44, y: 44, w: 85, h: 38, color: '#f43f5e' },
-      { id: 'hati', name: 'Hati (Racun)', targetClue: 'Kanan Atas Perut', icon: '🟤', x: 58, y: 54, w: 85, h: 38, color: '#8b5cf6' },
-      { id: 'lambung', name: 'Lambung (Cerna)', targetClue: 'Kiri Rongga Perut', icon: '🥣', x: 42, y: 58, w: 85, h: 38, color: '#f59e0b' },
-      { id: 'usus', name: 'Usus (Nutrisi)', targetClue: 'Bawah Rongga Perut', icon: '🌀', x: 50, y: 76, w: 95, h: 40, color: '#10b981' }
+      { id: 'paruparu', name: 'Paru-paru (Napas)', targetClue: 'Rongga Dada', icon: '🫁', x: 50, y: 34, w: 95, h: 38, color: '#06b6d4' },
+      { id: 'jantung', name: 'Jantung (Darah)', targetClue: 'Dada Kiri Tubuh', icon: '❤️', x: 58, y: 44, w: 85, h: 38, color: '#f43f5e' },
+      { id: 'hati', name: 'Hati (Racun)', targetClue: 'Perut Kanan Atas Tubuh', icon: '🟤', x: 40, y: 55, w: 85, h: 38, color: '#8b5cf6' },
+      { id: 'lambung', name: 'Lambung (Cerna)', targetClue: 'Perut Kiri Tubuh', icon: '🥣', x: 60, y: 59, w: 85, h: 38, color: '#f59e0b' },
+      { id: 'usus', name: 'Usus (Nutrisi)', targetClue: 'Bawah Rongga Perut', icon: '🌀', x: 50, y: 78, w: 95, h: 40, color: '#10b981' }
     ]
   },
   tatasurya: {
-    title: 'Tata Surya & Urutan Planet',
+    title: 'Tata Surya & Urutan 8 Planet',
     icon: '🪐',
     slots: [
-      { id: 'matahari', name: 'Matahari', targetClue: 'Pusat Tata Surya', icon: '☀️', x: 12, y: 50, w: 90, h: 40, color: '#f59e0b' },
-      { id: 'merkurius', name: 'Merkurius', targetClue: 'Orbit 1 (Terdekat)', icon: '🪨', x: 26, y: 50, w: 85, h: 36, color: '#94a3b8' },
-      { id: 'venus', name: 'Venus', targetClue: 'Orbit 2 (Bintang Fajar)', icon: '🟡', x: 38, y: 50, w: 85, h: 36, color: '#fbbf24' },
-      { id: 'bumi', name: 'Bumi', targetClue: 'Orbit 3 (Planet Hidup)', icon: '🌍', x: 50, y: 50, w: 85, h: 36, color: '#06b6d4' },
-      { id: 'mars', name: 'Mars', targetClue: 'Orbit 4 (Planet Merah)', icon: '🔴', x: 62, y: 50, w: 85, h: 36, color: '#ef4444' },
-      { id: 'jupiter', name: 'Jupiter', targetClue: 'Orbit 5 (Planet Terbesar)', icon: '🪐', x: 74, y: 50, w: 90, h: 42, color: '#d97706' },
-      { id: 'saturnus', name: 'Saturnus', targetClue: 'Orbit 6 (Cincin Indah)', icon: '💫', x: 88, y: 50, w: 90, h: 42, color: '#a855f7' }
+      { id: 'matahari', name: 'Matahari', targetClue: 'Pusat Tata Surya', icon: '☀️', x: 10, y: 50, w: 74, h: 38, color: '#f59e0b' },
+      { id: 'merkurius', name: 'Merkurius', targetClue: 'Orbit 1 (Terdekat)', icon: '🪨', x: 22, y: 30, w: 74, h: 36, color: '#94a3b8' },
+      { id: 'venus', name: 'Venus', targetClue: 'Orbit 2 (Bintang Kejora)', icon: '🟡', x: 31, y: 68, w: 74, h: 36, color: '#fbbf24' },
+      { id: 'bumi', name: 'Bumi', targetClue: 'Orbit 3 (Planet Hidup)', icon: '🌍', x: 41, y: 30, w: 74, h: 36, color: '#06b6d4' },
+      { id: 'mars', name: 'Mars', targetClue: 'Orbit 4 (Planet Merah)', icon: '🔴', x: 51, y: 68, w: 74, h: 36, color: '#ef4444' },
+      { id: 'jupiter', name: 'Jupiter', targetClue: 'Orbit 5 (Terbesar)', icon: '🪐', x: 61, y: 30, w: 76, h: 38, color: '#d97706' },
+      { id: 'saturnus', name: 'Saturnus', targetClue: 'Orbit 6 (Cincin Indah)', icon: '💫', x: 71, y: 68, w: 76, h: 38, color: '#a855f7' },
+      { id: 'uranus', name: 'Uranus', targetClue: 'Orbit 7 (Raksasa Es)', icon: '🧊', x: 81, y: 30, w: 74, h: 36, color: '#38bdf8' },
+      { id: 'neptunus', name: 'Neptunus', targetClue: 'Orbit 8 (Terjauh)', icon: '🌊', x: 90, y: 68, w: 76, h: 36, color: '#3b82f6' }
     ]
   },
   pancasila: {
     title: 'Simbol 5 Sila Pancasila',
     icon: '🦅',
+    // Posisi resmi perisai Garuda Pancasila (UU No. 24 Tahun 2009 Pasal 46-48, perspektif pengamat):
+    // Tengah: Bintang (Sila 1), Kanan Bawah: Rantai (Sila 2), Kanan Atas: Beringin (Sila 3),
+    // Kiri Atas: Kepala Banteng (Sila 4), Kiri Bawah: Padi & Kapas (Sila 5)
     slots: [
-      { id: 'bintang', name: 'Sila 1: Bintang', targetClue: 'Perisai Tengah (Sila 1)', icon: '⭐', x: 50, y: 20, w: 95, h: 40, color: '#f59e0b' },
-      { id: 'rantai', name: 'Sila 2: Rantai', targetClue: 'Kanan Bawah (Sila 2)', icon: '⛓️', x: 75, y: 48, w: 95, h: 40, color: '#eab308' },
-      { id: 'beringin', name: 'Sila 3: Beringin', targetClue: 'Kiri Atas (Sila 3)', icon: '🌳', x: 25, y: 48, w: 95, h: 40, color: '#10b981' },
-      { id: 'banteng', name: 'Sila 4: Banteng', targetClue: 'Kiri Bawah (Sila 4)', icon: '🐂', x: 25, y: 76, w: 95, h: 40, color: '#ef4444' },
-      { id: 'padikapas', name: 'Sila 5: Padi Kapas', targetClue: 'Kanan Bawah (Sila 5)', icon: '🌾', x: 75, y: 76, w: 95, h: 40, color: '#06b6d4' }
+      { id: 'bintang', name: 'Sila 1: Bintang', targetClue: 'Perisai Tengah (Ketuhanan YME)', icon: '⭐', x: 50, y: 50, w: 92, h: 38, color: '#f59e0b' },
+      { id: 'rantai', name: 'Sila 2: Rantai', targetClue: 'Kanan Bawah (Kemanusiaan Adil & Beradab)', icon: '⛓️', x: 76, y: 74, w: 92, h: 38, color: '#eab308' },
+      { id: 'beringin', name: 'Sila 3: Beringin', targetClue: 'Kanan Atas (Persatuan Indonesia)', icon: '🌳', x: 76, y: 26, w: 92, h: 38, color: '#10b981' },
+      { id: 'banteng', name: 'Sila 4: Banteng', targetClue: 'Kiri Atas (Kerakyatan & Musyawarah)', icon: '🐂', x: 24, y: 26, w: 92, h: 38, color: '#ef4444' },
+      { id: 'padikapas', name: 'Sila 5: Padi Kapas', targetClue: 'Kiri Bawah (Keadilan Sosial)', icon: '🌾', x: 24, y: 74, w: 92, h: 38, color: '#06b6d4' }
     ]
   },
   daurair: {
     title: 'Daur Air & Siklus Hujan',
     icon: '🌧️',
     slots: [
-      { id: 'matahari', name: '1. Matahari', targetClue: 'Tahap 1: Energi Panas', icon: '☀️', x: 18, y: 24, w: 90, h: 40, color: '#f59e0b' },
-      { id: 'evaporasi', name: '2. Evaporasi', targetClue: 'Tahap 2: Penguapan Air', icon: '♨️', x: 34, y: 68, w: 90, h: 40, color: '#06b6d4' },
-      { id: 'kondensasi', name: '3. Kondensasi', targetClue: 'Tahap 3: Pembentukan Awan', icon: '☁️', x: 50, y: 24, w: 90, h: 40, color: '#94a3b8' },
-      { id: 'presipitasi', name: '4. Presipitasi', targetClue: 'Tahap 4: Hujan Turun', icon: '🌧️', x: 72, y: 42, w: 90, h: 40, color: '#3b82f6' },
-      { id: 'infiltrasi', name: '5. Infiltrasi', targetClue: 'Tahap 5: Penyerapan Tanah', icon: '💧', x: 86, y: 75, w: 90, h: 40, color: '#10b981' }
+      { id: 'matahari', name: 'Matahari', targetClue: 'Sumber Energi Panas', icon: '☀️', x: 18, y: 24, w: 90, h: 40, color: '#f59e0b' },
+      { id: 'evaporasi', name: 'Evaporasi', targetClue: 'Penguapan Air Laut', icon: '♨️', x: 34, y: 68, w: 90, h: 40, color: '#06b6d4' },
+      { id: 'kondensasi', name: 'Kondensasi', targetClue: 'Pembentukan Awan', icon: '☁️', x: 50, y: 24, w: 90, h: 40, color: '#94a3b8' },
+      { id: 'presipitasi', name: 'Presipitasi', targetClue: 'Turunnya Air Hujan', icon: '🌧️', x: 72, y: 42, w: 90, h: 40, color: '#3b82f6' },
+      { id: 'infiltrasi', name: 'Infiltrasi', targetClue: 'Penyerapan ke Tanah', icon: '💧', x: 86, y: 75, w: 90, h: 40, color: '#10b981' }
     ]
   }
 };
@@ -128,7 +134,7 @@ export function renderPuzzleRace() {
             <!-- Target slots dynamically rendered -->
           </div>
 
-          <!-- Tray Potongan Puzzle (Ergonomis: di zona bawah layar terjangkau siswa) -->
+          <!-- Tray Potongan Puzzle (Ergonomis: di zona bawah layar terjangkau murid) -->
           <div class="bg-slate-900/95 rounded-2xl p-2.5 border border-rose-500/20 flex flex-wrap gap-2 justify-center min-h-[75px]" id="puzzle-tray-red">
             <!-- Piece buttons -->
           </div>
@@ -233,13 +239,15 @@ function getSilhouetteSvg(themeKey) {
         <!-- Pusat Surya -->
         <circle cx="12" cy="50" r="16" fill="none" stroke="#f59e0b" stroke-width="0.8" stroke-dasharray="1 1"/>
         <circle cx="12" cy="50" r="7" fill="#f59e0b" opacity="0.2"/>
-        <!-- Lintasan Orbit Planet -->
-        <ellipse cx="12" cy="50" rx="14" ry="24" fill="none" stroke="#94a3b8" stroke-width="0.5" stroke-dasharray="2 2"/>
-        <ellipse cx="12" cy="50" rx="26" ry="32" fill="none" stroke="#94a3b8" stroke-width="0.5" stroke-dasharray="2 2"/>
-        <ellipse cx="12" cy="50" rx="38" ry="40" fill="none" stroke="#38bdf8" stroke-width="0.6" stroke-dasharray="2 2"/>
-        <ellipse cx="12" cy="50" rx="50" ry="46" fill="none" stroke="#f87171" stroke-width="0.5" stroke-dasharray="2 2"/>
-        <ellipse cx="12" cy="50" rx="62" ry="52" fill="none" stroke="#fbbf24" stroke-width="0.5" stroke-dasharray="2 2"/>
-        <ellipse cx="12" cy="50" rx="76" ry="58" fill="none" stroke="#c084fc" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <!-- Lintasan Orbit 8 Planet -->
+        <ellipse cx="10" cy="50" rx="12" ry="20" fill="none" stroke="#94a3b8" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="21" ry="26" fill="none" stroke="#fbbf24" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="31" ry="32" fill="none" stroke="#38bdf8" stroke-width="0.6" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="41" ry="38" fill="none" stroke="#f87171" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="51" ry="44" fill="none" stroke="#d97706" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="61" ry="50" fill="none" stroke="#c084fc" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="71" ry="56" fill="none" stroke="#38bdf8" stroke-width="0.5" stroke-dasharray="2 2"/>
+        <ellipse cx="10" cy="50" rx="81" ry="62" fill="none" stroke="#3b82f6" stroke-width="0.5" stroke-dasharray="2 2"/>
       </svg>
     `;
   } else if (themeKey === 'pancasila') {
@@ -252,8 +260,8 @@ function getSilhouetteSvg(themeKey) {
         <line x1="20" y1="52" x2="80" y2="52" stroke="#eab308" stroke-width="1.8"/>
         <!-- Garis Pembagi Vertikal -->
         <line x1="50" y1="15" x2="50" y2="85" stroke="#eab308" stroke-width="1"/>
-        <!-- Ruang Sila 1 (Bintang Tengah) -->
-        <rect x="42" y="15" width="16" height="15" fill="#eab308" opacity="0.1" rx="2"/>
+        <!-- Ruang Sila 1 (Perisai Kecil di Pusat / Tengah Perisai) -->
+        <path d="M 41 39 L 59 39 Q 60 54 50 63 Q 40 54 41 39 Z" fill="#eab308" opacity="0.22" stroke="#eab308" stroke-width="1.2"/>
       </svg>
     `;
   } else if (themeKey === 'daurair') {
@@ -281,10 +289,12 @@ function getSilhouetteSvg(themeKey) {
         <circle cx="50" cy="15" r="10" fill="none" stroke="#94a3b8" stroke-width="1.2"/>
         <!-- Tubuh & Rongga Torso -->
         <path d="M 36 28 Q 50 24 64 28 L 62 82 Q 50 86 38 82 Z" fill="none" stroke="#94a3b8" stroke-width="1.2"/>
-        <!-- Garis Tulang Rusuk -->
+        <!-- Garis Tulang Rusuk & Penanda Arah Anatomis (Menghadap Pengamat) -->
         <line x1="42" y1="40" x2="58" y2="40" stroke="#475569" stroke-width="0.8"/>
         <line x1="40" y1="50" x2="60" y2="50" stroke="#475569" stroke-width="0.8"/>
         <line x1="42" y1="60" x2="58" y2="60" stroke="#475569" stroke-width="0.8"/>
+        <text x="12" y="94" fill="#94a3b8" font-size="3.2" font-weight="bold">Sisi Kanan Tubuh</text>
+        <text x="64" y="94" fill="#94a3b8" font-size="3.2" font-weight="bold">Sisi Kiri Tubuh</text>
       </svg>
     `;
   }
@@ -309,7 +319,10 @@ function renderSide(team) {
         <div 
           id="slot-${team}-${slot.id}"
           data-slot="${slot.id}"
-          class="absolute -translate-x-1/2 -translate-y-1/2 p-2 rounded-2xl border-2 transition-all select-none cursor-pointer flex flex-col items-center justify-center ${
+          role="button"
+          tabindex="0"
+          data-pointerdown-only="true"
+          class="puzzle-slot absolute -translate-x-1/2 -translate-y-1/2 p-2 rounded-2xl border-2 transition-all select-none cursor-pointer flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
             isPlaced 
               ? 'border-emerald-400 bg-emerald-950/85 text-white scale-105 shadow-xl ring-2 ring-emerald-400/50' 
               : 'border-dashed border-slate-600/80 bg-slate-800/50 text-slate-300 hover:border-slate-400 hover:bg-slate-800/80'
@@ -338,7 +351,8 @@ function renderSide(team) {
         type="button"
         id="piece-${team}-${slot.id}"
         data-piece="${slot.id}"
-        class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all active:scale-90 border select-none cursor-pointer flex items-center gap-1.5 shadow-md ${
+        data-pointerdown-only="true"
+        class="puzzle-piece px-3.5 py-2 rounded-xl text-xs font-bold transition-all active:scale-90 border select-none cursor-pointer flex items-center gap-1.5 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
           isSelected 
             ? 'ring-2 ring-amber-400 bg-amber-500 text-slate-950 border-amber-300 font-extrabold scale-105' 
             : isRed 

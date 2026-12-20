@@ -355,7 +355,7 @@ export async function renderVerifikasi() {
         <h1 class="text-2xl font-bold text-slate-800 dark:text-slate-100">Verifikasi Keaslian Sertifikat KKG</h1>
         <p class="text-sm text-slate-500 mt-2">Pindai QR Code pada lembar sertifikat resmi, atau masukkan Nomor Registrasi / Token Keamanan di bawah ini:</p>
         <form onsubmit="event.preventDefault(); const v = this.elements.token.value.trim(); if (v) window.location.href = '/verifikasi?token=' + encodeURIComponent(v);" class="mt-6 flex flex-col sm:flex-row gap-2 max-w-md mx-auto">
-          <input name="token" type="text" required placeholder="Contoh: 421.2/001/KKG-G3.WNY/X/2026" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          <input name="token" type="text" required placeholder="Contoh: 421.2/001/${escapeHtml(state.settings?.kode_surat_kkg || 'KKG')}/X/${new Date().getFullYear()}" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500" />
           <button type="submit" class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-semibold text-sm transition">Periksa</button>
         </form>
         <a href="/" class="mt-6 inline-block text-xs font-semibold text-slate-500 hover:text-teal-600">← Kembali ke Beranda Portal</a>
@@ -1425,10 +1425,17 @@ async function renderCertificatePageToCanvas(pageEl, theme, scale = 2) {
   await inlineImagesForSvgExport(clone);
 
   const serialized = new XMLSerializer().serializeToString(clone);
+  const embeddedStyles = `
+    .certificate-page { width: ${CERT_PAGE_WIDTH}px; height: ${CERT_PAGE_HEIGHT}px; background: ${theme.paperBg}; color: ${theme.textPrimary}; position: relative; overflow: hidden; box-sizing: border-box; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, Arial, sans-serif; }
+    .certificate-page * { box-sizing: border-box; }
+    .cert-serif-title { font-family: 'Cinzel', 'Playfair Display', Georgia, 'Times New Roman', serif; }
+    .cert-serif-name { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; }
+  `.trim();
   const svgString = `
     <svg xmlns="http://www.w3.org/2000/svg" width="${CERT_PAGE_WIDTH}" height="${CERT_PAGE_HEIGHT}" viewBox="0 0 ${CERT_PAGE_WIDTH} ${CERT_PAGE_HEIGHT}">
       <foreignObject x="0" y="0" width="100%" height="100%">
         <div xmlns="http://www.w3.org/1999/xhtml" style="width:${CERT_PAGE_WIDTH}px;height:${CERT_PAGE_HEIGHT}px;font-family:'Plus Jakarta Sans',Arial,sans-serif;">
+          <style xmlns="http://www.w3.org/1999/xhtml">${embeddedStyles}</style>
           ${serialized}
         </div>
       </foreignObject>
@@ -1662,6 +1669,8 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
 
   const pemdaHeading = formatPemerintahDaerah(kabupaten);
   const kkgLogoUrl = sanitizeSafeUrl(org.logo_url || state.settings?.logo_url) || '/static/img/logo-kkg.png';
+  const isPurwakartaOrg = state.settings?.region_profile === 'purwakarta' || /purwakarta/i.test(String(kabupaten || ''));
+  const pemdaLogoUrl = sanitizeSafeUrl(org.pemda_logo_url || state.settings?.pemda_logo_url || '') || (isPurwakartaOrg ? '/static/img/logo-kabupaten.png' : '');
   const totalJp = Math.max(1, Math.round(Number(data.alokasi_jp) || 4));
   const tanggalFormal = formatDateFormal(data.tanggal);
   const tempat = data.tempat || alamatSekretariat || 'Sekretariat KKG';
@@ -1685,7 +1694,17 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
   const materiList = Array.isArray(data.materi_list) ? data.materi_list : [];
   const defaultNarasumber = data.narasumber || `Pengawas Pembina & Tim Fasilitator ${namaKkg}`;
   const isDenseTable = materiList.length > 6;
-  const refleksiAksi = truncateClean(data.refleksi_rencana_aksi, 235);
+  const isUltraDenseTable = materiList.length > 9;
+  const p2Padding = isUltraDenseTable ? '26px 46px 20px 46px' : (isDenseTable ? '30px 50px 22px 50px' : '34px 52px 26px 52px');
+  const p2BioPadding = isUltraDenseTable ? '6px 12px' : (isDenseTable ? '8px 14px' : '10px 16px');
+  const p2BioFont = isUltraDenseTable ? '10.2px' : (isDenseTable ? '10.8px' : '11.5px');
+  const p2TableFont = isUltraDenseTable ? '9.4px' : (isDenseTable ? '10.2px' : '11.8px');
+  const p2CellPad = isUltraDenseTable ? '2.5px 6px' : (isDenseTable ? '3.8px 8px' : '6.5px 10px');
+  const p2HeadPad = isUltraDenseTable ? '3.5px 6px' : (isDenseTable ? '4.5px 8px' : '7px 10px');
+  const p2SigHeight = isUltraDenseTable ? '42px' : (isDenseTable ? '46px' : '54px');
+  const p2EvalMargin = isUltraDenseTable ? '6px' : (isDenseTable ? '8px' : '12px');
+  const p2EvalPad = isUltraDenseTable ? '5px 10px' : (isDenseTable ? '7px 12px' : '9px 14px');
+  const refleksiAksi = truncateClean(data.refleksi_rencana_aksi, isUltraDenseTable ? 140 : 235);
   const evaluasiText = refleksiAksi
     || 'Peserta telah memenuhi kehadiran penuh, menuntaskan mikro-refleksi pembelajaran berkelanjutan, serta menyusun Rencana Tindak Lanjut (RTL) implementasi di satuan pendidikan.';
 
@@ -1746,7 +1765,7 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
         <div>
           <div style="display: grid; grid-template-columns: 76px 1fr 76px; align-items: center; gap: 16px;">
             <div style="display: flex; align-items: center; justify-content: center;">
-              <img src="/static/img/logo-kabupaten.png" alt="Logo Pemerintah Daerah" data-hide-on-error="1" style="width: 62px; height: 62px; object-fit: contain;">
+              ${pemdaLogoUrl ? `<img src="${escapeHtml(pemdaLogoUrl)}" alt="Logo Pemerintah Daerah" data-hide-on-error="1" style="width: 62px; height: 62px; object-fit: contain;">` : ''}
             </div>
             <div>
               <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: ${theme.textSecondary}; line-height: 1.3;">
@@ -1901,18 +1920,18 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
       <div style="position: absolute; inset: 23px; border: 1px solid ${theme.accent}; pointer-events: none; z-index: 1;"></div>
 
       <!-- Konten Halaman 2 -->
-      <div style="position: relative; z-index: 3; width: 100%; height: 100%; padding: 34px 52px 26px 52px; display: flex; flex-direction: column; justify-content: space-between;">
+      <div style="position: relative; z-index: 3; width: 100%; height: 100%; padding: ${p2Padding}; display: flex; flex-direction: column; justify-content: space-between;">
 
         <!-- Kop Mini Lampiran -->
-        <div>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid ${theme.accent};">
+        <div style="min-height: 0; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: ${isUltraDenseTable ? '6px' : '10px'}; border-bottom: 2px solid ${theme.accent};">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <img src="${escapeHtml(kkgLogoUrl)}" alt="Logo KKG" data-fallback-src="/static/img/logo-kkg.png" style="width: 40px; height: 40px; object-fit: contain;">
+              <img src="${escapeHtml(kkgLogoUrl)}" alt="Logo KKG" data-fallback-src="/static/img/logo-kkg.png" style="width: ${isUltraDenseTable ? '34px' : '40px'}; height: ${isUltraDenseTable ? '34px' : '40px'}; object-fit: contain;">
               <div>
-                <div class="cert-serif-title" style="font-family: 'Cinzel', 'Playfair Display', Georgia, serif; font-size: 16px; font-weight: 800; letter-spacing: 0.12em; color: ${theme.primary};">
+                <div class="cert-serif-title" style="font-family: 'Cinzel', 'Playfair Display', Georgia, serif; font-size: ${isUltraDenseTable ? '14px' : '16px'}; font-weight: 800; letter-spacing: 0.12em; color: ${theme.primary};">
                   LAMPIRAN SERTIFIKAT
                 </div>
-                <div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: ${theme.textSecondary};">
+                <div style="font-size: ${isUltraDenseTable ? '9.5px' : '10.5px'}; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: ${theme.textSecondary};">
                   STRUKTUR PROGRAM, MATERI POKOK & ALOKASI WAKTU (JP)
                 </div>
               </div>
@@ -1924,7 +1943,7 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
           </div>
 
           <!-- Biodata Peserta Lengkap -->
-          <div style="margin-top: 12px; padding: 10px 16px; background: ${theme.paperSubBg}; border: 1px solid ${theme.badgeBorder}; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; font-size: 11.5px;">
+          <div style="margin-top: ${isUltraDenseTable ? '7px' : '10px'}; padding: ${p2BioPadding}; background: ${theme.paperSubBg}; border: 1px solid ${theme.badgeBorder}; display: grid; grid-template-columns: 1fr 1fr; gap: ${isUltraDenseTable ? '3px 18px' : '5px 24px'}; font-size: ${p2BioFont};">
             <div style="display: flex; gap: 8px;">
               <span style="color: ${theme.textSecondary}; width: 126px; flex-shrink: 0;">Nama Peserta</span>
               <span style="font-weight: 700; color: ${theme.textPrimary};">: ${escapeHtml(data.nama_guru)}</span>
@@ -1944,14 +1963,14 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
           </div>
 
           <!-- Tabel 4 Kolom Struktur Materi -->
-          <div style="margin-top: 12px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: ${isDenseTable ? '10.8px' : '11.8px'};">
+          <div style="margin-top: ${isUltraDenseTable ? '7px' : '10px'};">
+            <table style="width: 100%; border-collapse: collapse; font-size: ${p2TableFont};">
               <thead>
                 <tr style="background: ${theme.tableHeadBg}; color: ${theme.tableHeadText};">
-                  <th style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 8px' : '7px 10px'}; text-align: center; width: 48px; font-weight: 800;">No</th>
-                  <th style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 10px' : '7px 12px'}; text-align: left; font-weight: 800;">Materi Pokok / Pokok Bahasan</th>
-                  <th style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 10px' : '7px 12px'}; text-align: left; width: 250px; font-weight: 800;">Narasumber / Fasilitator</th>
-                  <th style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 8px' : '7px 10px'}; text-align: center; width: 112px; font-weight: 800;">Alokasi (JP)</th>
+                  <th style="border: 1px solid #cbd5e1; padding: ${p2HeadPad}; text-align: center; width: 44px; font-weight: 800;">No</th>
+                  <th style="border: 1px solid #cbd5e1; padding: ${p2HeadPad}; text-align: left; font-weight: 800;">Materi Pokok / Pokok Bahasan</th>
+                  <th style="border: 1px solid #cbd5e1; padding: ${p2HeadPad}; text-align: left; width: 240px; font-weight: 800;">Narasumber / Fasilitator</th>
+                  <th style="border: 1px solid #cbd5e1; padding: ${p2HeadPad}; text-align: center; width: 104px; font-weight: 800;">Alokasi (JP)</th>
                 </tr>
               </thead>
               <tbody>
@@ -1960,18 +1979,18 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
         const itemNarasumber = (m?.narasumber && String(m.narasumber).trim()) || defaultNarasumber;
         return `
                     <tr style="background: ${idx % 2 === 1 ? theme.paperSubBg : '#ffffff'};">
-                      <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 8px' : '6.5px 10px'}; text-align: center; color: ${theme.textSecondary};">${idx + 1}</td>
-                      <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 10px' : '6.5px 12px'}; font-weight: 500; color: ${theme.textPrimary};">${escapeHtml(m?.materi || '')}</td>
-                      <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 10px' : '6.5px 12px'}; color: ${theme.textSecondary};">${escapeHtml(itemNarasumber)}</td>
-                      <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 8px' : '6.5px 10px'}; text-align: center; font-weight: 700; color: ${theme.textPrimary};">${itemJp} JP</td>
+                      <td style="border: 1px solid #cbd5e1; padding: ${p2CellPad}; text-align: center; color: ${theme.textSecondary};">${idx + 1}</td>
+                      <td style="border: 1px solid #cbd5e1; padding: ${p2CellPad}; font-weight: 500; color: ${theme.textPrimary};">${escapeHtml(m?.materi || '')}</td>
+                      <td style="border: 1px solid #cbd5e1; padding: ${p2CellPad}; color: ${theme.textSecondary};">${escapeHtml(itemNarasumber)}</td>
+                      <td style="border: 1px solid #cbd5e1; padding: ${p2CellPad}; text-align: center; font-weight: 700; color: ${theme.textPrimary};">${itemJp} JP</td>
                     </tr>
                   `;
       }).join('')}
                 <tr style="background: ${theme.tableHeadBg}; font-weight: 800;">
-                  <td colspan="3" style="border: 1px solid #cbd5e1; padding: 7px 12px; text-align: right; text-transform: uppercase; letter-spacing: 0.05em; color: ${theme.primaryDark};">
+                  <td colspan="3" style="border: 1px solid #cbd5e1; padding: ${p2HeadPad}; text-align: right; text-transform: uppercase; letter-spacing: 0.05em; color: ${theme.primaryDark};">
                     Total Alokasi Waktu
                   </td>
-                  <td style="border: 1px solid #cbd5e1; padding: 7px 10px; text-align: center; color: ${theme.primary}; font-size: 12.5px;">
+                  <td style="border: 1px solid #cbd5e1; padding: ${p2HeadPad}; text-align: center; color: ${theme.primary}; font-size: ${isUltraDenseTable ? '10.5px' : '12px'};">
                     ${totalJp} JP
                   </td>
                 </tr>
@@ -1980,62 +1999,62 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
           </div>
 
           <!-- Kotak Ringkas Evaluasi & Rencana Aksi Nyata -->
-          <div style="margin-top: 12px; padding: 9px 14px; background: ${theme.badgeBg}; border: 1px solid ${theme.badgeBorder}; border-left: 4px solid ${theme.primary};">
-            <div style="font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: ${theme.primary}; margin-bottom: 3px;">
+          <div style="margin-top: ${p2EvalMargin}; padding: ${p2EvalPad}; background: ${theme.badgeBg}; border: 1px solid ${theme.badgeBorder}; border-left: 4px solid ${theme.primary};">
+            <div style="font-size: ${isUltraDenseTable ? '9.5px' : '10.5px'}; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: ${theme.primary}; margin-bottom: 2px;">
               Evaluasi & Rencana Aksi Nyata
             </div>
-            <div style="font-size: 11px; color: ${theme.textPrimary}; line-height: 1.42;">
+            <div style="font-size: ${isUltraDenseTable ? '9.8px' : '10.8px'}; color: ${theme.textPrimary}; line-height: 1.35;">
               ${escapeHtml(evaluasiText)}
             </div>
           </div>
         </div>
 
         <!-- Blok Pengesahan Ganda Halaman 2 -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: end; padding: 0 36px; text-align: center;">
+        <div style="flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: end; padding: 0 36px; text-align: center;">
           <div style="display: flex; flex-direction: column; align-items: center;">
-            <div style="font-size: 11px; color: ${theme.textSecondary}; line-height: 1.3;">
+            <div style="font-size: ${isUltraDenseTable ? '10px' : '11px'}; color: ${theme.textSecondary}; line-height: 1.25;">
               Mengetahui / Mengesahkan,<br>
               <strong style="color: ${theme.textPrimary};">${escapeHtml(pengawasInstansi)}</strong>
             </div>
-            <div style="height: 54px; width: 200px; display: flex; align-items: center; justify-content: center; margin: 3px 0;">
+            <div style="height: ${p2SigHeight}; width: 200px; display: flex; align-items: center; justify-content: center; margin: 2px 0;">
               ${safePengawasTtd
-      ? `<img src="${escapeHtml(safePengawasTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: 52px; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Pengawas">`
+      ? `<img src="${escapeHtml(safePengawasTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: ${p2SigHeight}; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Pengawas">`
       : buildTteFallbackBadge(theme, pengawasNama, data.ttd_pengawas_at, true)}
             </div>
-            <div style="font-size: 12px; font-weight: 800; color: ${theme.textPrimary}; border-bottom: 1.5px solid ${theme.textPrimary}; display: inline-block; padding-bottom: 1px; min-width: 184px;">
+            <div style="font-size: ${isUltraDenseTable ? '11px' : '12px'}; font-weight: 800; color: ${theme.textPrimary}; border-bottom: 1.5px solid ${theme.textPrimary}; display: inline-block; padding-bottom: 1px; min-width: 184px;">
               ${escapeHtml(pengawasNama)}
             </div>
-            <div style="font-size: 10.2px; color: ${theme.textSecondary}; margin-top: 2px; font-family: monospace;">
+            <div style="font-size: ${isUltraDenseTable ? '9.5px' : '10.2px'}; color: ${theme.textSecondary}; margin-top: 2px; font-family: monospace;">
               NIP. ${escapeHtml(pengawasNip)}
             </div>
           </div>
 
           <div style="display: flex; flex-direction: column; align-items: center;">
-            <div style="font-size: 11px; color: ${theme.textSecondary}; line-height: 1.3;">
+            <div style="font-size: ${isUltraDenseTable ? '10px' : '11px'}; color: ${theme.textSecondary}; line-height: 1.25;">
               ${kecamatan ? `${escapeHtml(kecamatan)}, ` : ''}${escapeHtml(tanggalFormal)}<br>
               <strong style="color: ${theme.textPrimary};">Ketua ${escapeHtml(namaKkg)}</strong>
             </div>
-            <div style="position: relative; height: 54px; width: 210px; display: flex; align-items: center; justify-content: center; margin: 3px 0;">
+            <div style="position: relative; height: ${p2SigHeight}; width: 210px; display: flex; align-items: center; justify-content: center; margin: 2px 0;">
               <div style="position: absolute; left: -4px; top: 50%; transform: translateY(-50%) rotate(-10deg); pointer-events: none; z-index: 1;">
                 ${stampHtmlPage2}
               </div>
               <div style="position: relative; z-index: 2;">
                 ${safeKetuaTtd
-      ? `<img src="${escapeHtml(safeKetuaTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: 52px; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Ketua KKG">`
+      ? `<img src="${escapeHtml(safeKetuaTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: ${p2SigHeight}; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Ketua KKG">`
       : buildTteFallbackBadge(theme, ketuaNama, data.ttd_ketua_at, true)}
               </div>
             </div>
-            <div style="font-size: 12px; font-weight: 800; color: ${theme.textPrimary}; border-bottom: 1.5px solid ${theme.textPrimary}; display: inline-block; padding-bottom: 1px; min-width: 184px;">
+            <div style="font-size: ${isUltraDenseTable ? '11px' : '12px'}; font-weight: 800; color: ${theme.textPrimary}; border-bottom: 1.5px solid ${theme.textPrimary}; display: inline-block; padding-bottom: 1px; min-width: 184px;">
               ${escapeHtml(ketuaNama)}
             </div>
-            <div style="font-size: 10.2px; color: ${theme.textSecondary}; margin-top: 2px; font-family: monospace;">
+            <div style="font-size: ${isUltraDenseTable ? '9.5px' : '10.2px'}; color: ${theme.textSecondary}; margin-top: 2px; font-family: monospace;">
               NIP. ${escapeHtml(ketuaNip)}
             </div>
           </div>
         </div>
 
         <!-- Footer Halaman 2 dengan Mini-QR -->
-        <div style="border-top: 1px solid ${theme.accentLight}; padding-top: 7px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+        <div style="flex-shrink: 0; border-top: 1px solid ${theme.accentLight}; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
           <div style="display: flex; align-items: center; gap: 10px;">
             ${qrUrl ? `<img src="${escapeHtml(qrUrl)}" alt="Mini QR Verifikasi" style="width: 48px; height: 48px; background: #ffffff; border: 1px solid #cbd5e1; padding: 2px; flex-shrink: 0;">` : ''}
             <div style="font-size: 9.8px; color: ${theme.textSecondary}; line-height: 1.35;">

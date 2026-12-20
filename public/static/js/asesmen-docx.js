@@ -180,7 +180,7 @@ const LINE_BORDERS = { top: LINE_BORDER, bottom: LINE_BORDER, left: LINE_BORDER,
 // HELPER: buat TableCell
 // ============================================================
 function makeCell(content, opts = {}) {
-  const { width, borders = false, shading, vAlign } = opts;
+  const { width, borders = false, shading, vAlign, columnSpan, rowSpan } = opts;
   const bv = borders ? LINE_BORDER : NO_BORDER;
   const bAll = { top: bv, bottom: bv, left: bv, right: bv };
   const cellOpts = {
@@ -191,6 +191,8 @@ function makeCell(content, opts = {}) {
   };
   if (width) cellOpts.width = width;
   if (shading) cellOpts.shading = shading;
+  if (columnSpan && columnSpan > 1) cellOpts.columnSpan = columnSpan;
+  if (rowSpan && rowSpan > 1) cellOpts.rowSpan = rowSpan;
   return new window.docx.TableCell(cellOpts);
 }
 
@@ -631,7 +633,7 @@ function buildSoalDocxChildren(noText, soalText, indentOpts = {}) {
           }),
           ...dataRows.map(r => new TableRow({
             children: r.map((c, colIdx) => {
-              const isNum = /^\d+([.,]\d+)?\s*(Â°C|%|cm|m|kg|g|km|menit|detik|jam|Rp)?$/i.test(c) || (colIdx === 0 && /^\d+$/.test(c));
+              const isNum = /^\d+([.,]\d+)?\s*(°C|%|cm|m|kg|g|km|menit|detik|jam|Rp)?$/i.test(c) || (colIdx === 0 && /^\d+$/.test(c));
               return new TableCell({
                 width: { size: widths[colIdx] || widths[widths.length - 1], type: WidthType.DXA },
                 margins: { top: PT(4), bottom: PT(4), left: cellPad, right: cellPad },
@@ -942,13 +944,17 @@ function decodeImageDataUrl(value, maxBytes) {
   return { mime, buffer: Uint8Array.from(binary, char => char.charCodeAt(0)).buffer };
 }
 
-async function rasterizeWebpToPng(buffer, signal, maxBytes) {
+async function rasterizeWebpToPng(buffer, signal, maxBytes, bwMode = false) {
+  return rasterizeRasterToPng(buffer, 'image/webp', signal, maxBytes, bwMode);
+}
+
+async function rasterizeRasterToPng(buffer, mime, signal, maxBytes, bwMode = false) {
   return withRasterDeadline(async innerSignal => {
-    if (typeof createImageBitmap !== 'function') throw new Error('webp-decoder-unavailable');
-    const bitmap = await createImageBitmap(new Blob([buffer], { type: 'image/webp' }));
+    if (typeof createImageBitmap !== 'function') throw new Error('raster-decoder-unavailable');
+    const bitmap = await createImageBitmap(new Blob([buffer], { type: mime || 'image/png' }));
     try {
       if (innerSignal.aborted || bitmap.width <= 0 || bitmap.height <= 0
-        || bitmap.width * bitmap.height > ASSESSMENT_IMAGE_LIMITS.maxPixels) throw new Error('webp-dimensions-invalid');
+        || bitmap.width * bitmap.height > ASSESSMENT_IMAGE_LIMITS.maxPixels) throw new Error('raster-dimensions-invalid');
       const { width, height } = fitRasterSize(bitmap.width, bitmap.height);
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -957,7 +963,25 @@ async function rasterizeWebpToPng(buffer, signal, maxBytes) {
       if (!context) throw new Error('canvas-unavailable');
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, canvas.width, canvas.height);
+      if (bwMode && 'filter' in context) {
+        context.filter = 'grayscale(100%) contrast(115%)';
+      }
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      if (bwMode) {
+        try {
+          const imgData = context.getImageData(0, 0, canvas.width, canvas.height);
+          const pixels = imgData.data;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const lum = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+            pixels[i] = lum;
+            pixels[i + 1] = lum;
+            pixels[i + 2] = lum;
+          }
+          context.putImageData(imgData, 0, 0);
+        } catch {
+          // Canvas tainted or getImageData unavailable; filter above already applied if supported
+        }
+      }
       return dataUrlToImageBuffer(canvas.toDataURL('image/png'), maxBytes);
     } finally { bitmap.close(); }
   }, signal);
@@ -970,6 +994,27 @@ function hasWebpSignature(buffer) {
   const declaredLength = new DataView(buffer).getUint32(4, true) + 8;
   const chunk = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
   return declaredLength <= bytes.length && declaredLength >= 16 && ['VP8 ', 'VP8L', 'VP8X'].includes(chunk);
+}
+
+async function fetchImageWithProxyFallback(parsed, signal) {
+  try {
+    const response = await fetch(parsed.href, { credentials: 'same-origin', signal });
+    if (response.ok) return response;
+    await response.body?.cancel().catch(() => {});
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
+  const sameOrigin = typeof window !== 'undefined' && parsed.origin === window.location.origin;
+  if (sameOrigin || parsed.pathname.startsWith('/api/kisi/proxy-image')) {
+    throw new Error('image-request-failed');
+  }
+  const proxyUrl = `/api/kisi/proxy-image?url=${encodeURIComponent(parsed.href)}`;
+  const proxyResp = await fetch(proxyUrl, { credentials: 'same-origin', signal });
+  if (!proxyResp.ok) {
+    await proxyResp.body?.cancel().catch(() => {});
+    throw new Error('image-request-failed');
+  }
+  return proxyResp;
 }
 
 async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes, bwMode = false }) {
@@ -988,11 +1033,7 @@ async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes,
   } else if (inlineSvg === undefined && url) {
     const parsed = new URL(url, window.location.href);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('unsupported-image-protocol');
-    const response = await fetch(parsed.href, { credentials: 'same-origin', signal });
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw new Error('image-request-failed');
-    }
+    const response = await fetchImageWithProxyFallback(parsed, signal);
     mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (mime === 'image/svg+xml' || parsed.pathname.toLowerCase().endsWith('.svg')) {
       const svgBytes = await readBoundedResponse(response, signal, maxImageBytes);
@@ -1008,10 +1049,28 @@ async function loadAssessmentImage(image, _expectation, { signal, maxImageBytes,
   if (!buffer || buffer.byteLength === 0 || buffer.byteLength > maxImageBytes) throw new Error('invalid-image-size');
   if (mime === 'image/webp' || url?.toLowerCase().includes('image/webp')) {
     if (!hasWebpSignature(buffer)) throw new Error('invalid-webp-signature');
-    return { buffer: await rasterizeWebpToPng(buffer, signal, maxImageBytes), type: 'png' };
+    return { buffer: await rasterizeWebpToPng(buffer, signal, maxImageBytes, bwMode), type: 'png' };
   }
-  if (mime === 'image/png' || (!mime && url?.toLowerCase().split(/[?#]/)[0].endsWith('.png'))) return { buffer, type: 'png' };
-  if (mime === 'image/jpeg' || mime === 'image/jpg' || (!mime && /\.(?:jpe?g)(?:[?#]|$)/i.test(url || ''))) return { buffer, type: 'jpeg' };
+  if (mime === 'image/png' || (!mime && url?.toLowerCase().split(/[?#]/)[0].endsWith('.png'))) {
+    if (bwMode) {
+      try {
+        return { buffer: await rasterizeRasterToPng(buffer, 'image/png', signal, maxImageBytes, true), type: 'png' };
+      } catch {
+        return { buffer, type: 'png' };
+      }
+    }
+    return { buffer, type: 'png' };
+  }
+  if (mime === 'image/jpeg' || mime === 'image/jpg' || (!mime && /\.(?:jpe?g)(?:[?#]|$)/i.test(url || ''))) {
+    if (bwMode) {
+      try {
+        return { buffer: await rasterizeRasterToPng(buffer, 'image/jpeg', signal, maxImageBytes, true), type: 'png' };
+      } catch {
+        return { buffer, type: 'jpeg' };
+      }
+    }
+    return { buffer, type: 'jpeg' };
+  }
   throw new Error('unsupported-image-format');
 }
 
@@ -1572,27 +1631,27 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
     ]})],
   }));
 
-  // â”€â”€ PAGE BREAK: KISI-KISI PENULISAN SOAL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  children.push(new Paragraph({ children: [new PageBreak()] }));
+  // ── SECTION 2 (A4 LANDSCAPE): KISI-KISI PENULISAN SOAL ──────────────────
+  const kisiChildren = [];
 
   // Kop Surat Kisi-Kisi
   if (kopSuratBuf) {
-    children.push(new Paragraph({
+    kisiChildren.push(new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: PT(6) },
-      children: [new ImageRun({ data: kopSuratBuf, transformation: { width: 580, height: 95 }, type: kopSuratType })],
+      children: [new ImageRun({ data: kopSuratBuf, transformation: { width: 680, height: 105 }, type: kopSuratType })],
     }));
   } else if (formData.namaSekolah) {
-    children.push(makePara(formData.namaSekolah, {
+    kisiChildren.push(makePara(formData.namaSekolah, {
       bold: true, size: 24, align: AlignmentType.CENTER, spaceAfter: 4,
     }));
   }
 
   // Judul Kisi-Kisi
-  children.push(makePara(`KISI-KISI PENULISAN SOAL ${judul}`, {
+  kisiChildren.push(makePara(`KISI-KISI PENULISAN SOAL ${judul}`, {
     bold: true, size: 24, align: AlignmentType.CENTER, spaceBefore: 4, spaceAfter: 2,
   }));
-  children.push(makePara(`TAHUN PELAJARAN ${activeTapel} \u2014 KURIKULUM MERDEKA`, {
+  kisiChildren.push(makePara(`TAHUN PELAJARAN ${activeTapel} \u2014 KURIKULUM MERDEKA`, {
     bold: true, size: 20, align: AlignmentType.CENTER, spaceAfter: 8,
   }));
 
@@ -1604,9 +1663,10 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
   ];
   allItems.sort((a, b) => (a.no || 0) - (b.no || 0));
   const totalItems = allItems.length;
+  const alokasiWaktuText = String(formData.alokasiWaktu || formData.waktu || '').trim() || '90 Menit';
 
   // Tabel Identitas Kisi-Kisi
-  children.push(new Table({
+  kisiChildren.push(new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: LINE_BORDERS,
     rows: [
@@ -1614,7 +1674,7 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
         makeCell(makePara('Satuan Pendidikan', { size: 19 }), { borders: true, width: { size: 18, type: WidthType.PERCENTAGE } }),
         makeCell(makePara(`: ${formData.namaSekolah || 'SD'}`, { size: 19 }), { borders: true, width: { size: 32, type: WidthType.PERCENTAGE } }),
         makeCell(makePara('Alokasi Waktu', { size: 19 }), { borders: true, width: { size: 18, type: WidthType.PERCENTAGE } }),
-        makeCell(makePara(': 90 Menit', { size: 19 }), { borders: true, width: { size: 32, type: WidthType.PERCENTAGE } }),
+        makeCell(makePara(`: ${alokasiWaktuText}`, { size: 19 }), { borders: true, width: { size: 32, type: WidthType.PERCENTAGE } }),
       ]}),
       new TableRow({ children: [
         makeCell(makePara('Mata Pelajaran', { size: 19 }), { borders: true }),
@@ -1630,25 +1690,25 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
       ]}),
     ],
   }));
-  children.push(makePara('', { spaceAfter: 8 }));
+  kisiChildren.push(makePara('', { spaceAfter: 8 }));
 
-  // Tabel 9 Kolom Kisi-Kisi
-  children.push(new Table({
+  // Tabel 9 Kolom Kisi-Kisi (A4 Landscape agar semua kolom terbaca lega)
+  kisiChildren.push(new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: LINE_BORDERS,
     rows: [
       new TableRow({
         tableHeader: true,
         children: [
-          makeCell(makePara('No', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 4, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Elemen & Capaian Pembelajaran (CP)', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Tujuan Pembelajaran (TP)', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 17, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Materi Pokok', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 12, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Indikator Soal', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Level', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Bentuk', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 7, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('No.Soal', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
-          makeCell(makePara('Kunci', { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 8, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('No', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 4, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Elemen & Capaian Pembelajaran (CP)', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Tujuan Pembelajaran (TP)', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 17, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Materi Pokok', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 12, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Indikator Soal', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 20, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Level', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Bentuk', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 7, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('No.Soal', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 6, type: WidthType.PERCENTAGE } }),
+          makeCell(makePara('Kunci', { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true, shading: { fill: 'E8E8E8' }, width: { size: 8, type: WidthType.PERCENTAGE } }),
         ],
       }),
       ...allItems.map((item, idx) => {
@@ -1656,21 +1716,21 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
         const elemenText = String(item.elemen || '').trim();
         const cpCellContent = elemenText
           ? [
-              makeParaRaw(makeRuns(`Elemen: ${elemenText}`, { bold: true, size: 16 }), { spaceAfter: 2 }),
-              makeParaRaw(makeRuns(item.cp || '-', { size: 16 })),
+              makeParaRaw(makeRuns(`Elemen: ${elemenText}`, { bold: true, size: 17 }), { spaceAfter: 2 }),
+              makeParaRaw(makeRuns(item.cp || '-', { size: 17 })),
             ]
-          : makeParaRaw(makeRuns(item.cp || '-', { size: 16 }));
+          : makeParaRaw(makeRuns(item.cp || '-', { size: 17 }));
         return new TableRow({
           children: [
-            makeCell(makePara(String(idx + 1), { size: 16, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makePara(String(idx + 1), { size: 17, align: AlignmentType.CENTER }), { borders: true }),
             makeCell(cpCellContent, { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.tp || '-', { size: 16 })), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.materi || '-', { size: 16 })), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.indikator || '-', { size: 16 })), { borders: true }),
-            makeCell(makePara(lvl, { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makePara(item.bentuk || 'PG', { size: 16, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makePara(String(item.no), { bold: true, size: 16, align: AlignmentType.CENTER }), { borders: true }),
-            makeCell(makeParaRaw(makeRuns(item.kunci || '-', { bold: true, size: 16 }), { align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.tp || '-', { size: 17 })), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.materi || '-', { size: 17 })), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.indikator || '-', { size: 17 })), { borders: true }),
+            makeCell(makePara(lvl, { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makePara(item.bentuk || 'PG', { size: 17, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makePara(String(item.no), { bold: true, size: 17, align: AlignmentType.CENTER }), { borders: true }),
+            makeCell(makeParaRaw(makeRuns(item.kunci || '-', { bold: true, size: 17 }), { align: AlignmentType.CENTER }), { borders: true }),
           ],
         });
       }),
@@ -1678,8 +1738,8 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
   }));
 
   // Lembar Pengesahan Kisi-Kisi
-  children.push(makePara('', { spaceBefore: 20 }));
-  children.push(new Table({
+  kisiChildren.push(makePara('', { spaceBefore: 20 }));
+  kisiChildren.push(new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: NO_BORDERS,
     rows: [new TableRow({ children: [
@@ -1700,16 +1760,46 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
     ]})],
   }));
 
-  // â”€â”€ BUILD DOCUMENT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const { Header, Footer, PageNumber, TabStopPosition, TabStopType } = window.docx;
+  // ── BUILD DOCUMENT ─────────────────────────────────────────
+  const { Header, Footer, PageNumber, PageOrientation } = window.docx;
 
   // Jenis ujian untuk header
   const jenisUjianMap = { STS: 'Sumatif Tengah Semester', SAS: 'Sumatif Akhir Semester', ASAT: 'Asesmen Sumatif Akhir Tahun' };
   const jenisUjianText = jenisUjianMap[formData.jenisUjian] || (formData.jenisUjian || 'Ulangan Harian');
   const headerText = `${jenisUjianText} - ${formData.mataPelajaran || ''} - ${formData.jenjangKelas || ''}`;
 
-  // LINE SPACING 1.15 (1.15 Ã— 240 twip = 276 twip)
+  // LINE SPACING 1.15 (1.15 × 240 twip = 276 twip)
   const LINE_SPACING_115 = 276;
+
+  const buildSharedHeader = () => ({
+    default: new Header({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { after: PT(4) },
+          children: [
+            new TextRun({ text: headerText, size: 16, italics: true, font: FONT_LATIN, color: '888888' }),
+          ],
+        }),
+      ],
+    }),
+  });
+
+  const buildSharedFooter = () => ({
+    default: new Footer({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [
+            new TextRun({ text: 'Halaman ', size: 16, font: FONT_LATIN, color: '888888' }),
+            new TextRun({ children: [PageNumber.CURRENT], size: 16, font: FONT_LATIN, color: '888888' }),
+            new TextRun({ text: ' dari ', size: 16, font: FONT_LATIN, color: '888888' }),
+            new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, font: FONT_LATIN, color: '888888' }),
+          ],
+        }),
+      ],
+    }),
+  });
 
   const doc = new Document({
     creator: window.state?.settings?.nama_kkg || 'Portal Digital KKG',
@@ -1724,47 +1814,48 @@ export async function generateAsesmenDocx(data, formData, kopSuratUrl, options =
         },
       },
     },
-    sections: [{
-      properties: {
-        page: {
-          margin: {
-            top:    CM(1.27),
-            bottom: CM(1.27),
-            left:   CM(1.27),
-            right:  CM(1.27),
+    sections: [
+      {
+        properties: {
+          page: {
+            size: {
+              orientation: PageOrientation?.PORTRAIT || 'portrait',
+              width: 11906,
+              height: 16838,
+            },
+            margin: {
+              top:    CM(1.27),
+              bottom: CM(1.27),
+              left:   CM(1.27),
+              right:  CM(1.27),
+            },
           },
         },
+        headers: buildSharedHeader(),
+        footers: buildSharedFooter(),
+        children,
       },
-      headers: {
-        default: new Header({
-          children: [
-            new Paragraph({
-              alignment: AlignmentType.RIGHT,
-              spacing: { after: PT(4) },
-              children: [
-                new TextRun({ text: headerText, size: 16, italics: true, font: FONT_LATIN, color: '888888' }),
-              ],
-            }),
-          ],
-        }),
+      {
+        properties: {
+          page: {
+            size: {
+              orientation: PageOrientation?.LANDSCAPE || 'landscape',
+              width: 11906,
+              height: 16838,
+            },
+            margin: {
+              top:    CM(1.27),
+              bottom: CM(1.27),
+              left:   CM(1.27),
+              right:  CM(1.27),
+            },
+          },
+        },
+        headers: buildSharedHeader(),
+        footers: buildSharedFooter(),
+        children: kisiChildren,
       },
-      footers: {
-        default: new Footer({
-          children: [
-            new Paragraph({
-              alignment: AlignmentType.CENTER,
-              children: [
-                new TextRun({ text: 'Halaman ', size: 16, font: FONT_LATIN, color: '888888' }),
-                new TextRun({ children: [PageNumber.CURRENT], size: 16, font: FONT_LATIN, color: '888888' }),
-                new TextRun({ text: ' dari ', size: 16, font: FONT_LATIN, color: '888888' }),
-                new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, font: FONT_LATIN, color: '888888' }),
-              ],
-            }),
-          ],
-        }),
-      },
-      children,
-    }],
+    ],
   });
 
   if (!allowMissingImages) {

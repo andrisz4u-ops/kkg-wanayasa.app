@@ -89,7 +89,7 @@ export function renderWordSearch() {
         </div>
         <h3 class="text-2xl font-black font-display text-white mb-2">Mode Diskusi Guru Aktif</h3>
         <p class="text-sm text-slate-300 max-w-md mb-6">
-          Permainan cari kata dijeda. Guru dapat memberikan petunjuk arti kosakata kepada siswa.
+          Permainan cari kata dijeda. Guru dapat memberikan petunjuk arti kosakata kepada murid.
         </p>
         <button id="btn-ws-resume" class="btn btn-primary px-6 py-3 rounded-2xl font-bold text-sm shadow-xl cursor-pointer">
           <i class="fas fa-play mr-2"></i> Lanjutkan Permainan
@@ -179,7 +179,8 @@ function renderSide(team) {
               data-team="${team}"
               data-r="${r}"
               data-c="${c}"
-              class="ws-cell-${team} aspect-square rounded-2xl font-black text-lg sm:text-xl xl:text-2xl flex items-center justify-center transition-all cursor-pointer select-none active:scale-90 ${
+              data-pointerdown-only="true"
+              class="ws-cell ws-cell-${team} aspect-square rounded-2xl font-black text-lg sm:text-xl xl:text-2xl flex items-center justify-center transition-all cursor-pointer select-none active:scale-90 ${
                 isPartFound 
                   ? 'bg-emerald-500 text-slate-950 font-black shadow-md' 
                   : isStartSelected 

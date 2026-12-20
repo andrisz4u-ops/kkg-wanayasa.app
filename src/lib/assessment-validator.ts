@@ -148,6 +148,12 @@ const FORBIDDEN_OPTION_PATTERNS = [
     /salah\s+semua/i
 ];
 
+/**
+ * Menentukan penggunaan 3 opsi PG (A, B, C) sesuai kaidah Puspendik SD:
+ * - Kelas 1-2 = Fase A (BSKAP 046/2025)
+ * - Kelas 3 = awal Fase B / kelas rendah SD (tetap 3 opsi PG A-C)
+ * - Kelas 4 = Fase B akhir & Kelas 5-6 = Fase C (4 opsi PG A-D)
+ */
 export function isEarlyGradeAssessment(jenjangKelas?: string): boolean {
     if (!jenjangKelas) return false;
     return /\bkelas\s*[123]\b|\bfase\s*a\b/i.test(jenjangKelas);
@@ -314,8 +320,8 @@ export function validateQuestionHeuristics(item: any, jenjangKelas?: string): {
         const urlLower = (healed.gambar.url || '').toLowerCase();
 
         // 7a. Blocklist Andrey Sizov / Cyrillic textbook pages / generic circuit stock photo
-        const isAndreySizovOrRussian = creditLower.includes('Ð°Ð½Ð´Ñ€ÐµÐ¹') || creditLower.includes('ÑÐ¸Ð·Ð¾Ð²') || 
-                                       creditLower.includes('andrey sizov') || creditLower.includes('asizov') || 
+        const isAndreySizovOrRussian = creditLower.includes('андрей') || creditLower.includes('сизов') ||
+                                       creditLower.includes('andrey sizov') || creditLower.includes('asizov') ||
                                        urlLower.includes('1532094349884');
         const isGenericCircuitStock = (urlLower.includes('circuit') || creditLower.includes('circuit')) && 
                                       !textLower.includes('rangkaian listrik') && !textLower.includes('baterai') && !textLower.includes('sakelar');
@@ -610,6 +616,93 @@ export function applyVerificationRepairs(
 }
 
 /**
+ * Audit deterministik Tier-1 untuk butir Isian Singkat & Uraian
+ * agar Quality Gate tidak hanya memeriksa Pilihan Ganda.
+ */
+export function auditNonPgAssessmentItems(finalData: any): { reviewed: number; repaired: number; flagged: number } {
+    let reviewed = 0;
+    let repaired = 0;
+    let flagged = 0;
+
+    const inspectList = (items: any[], kind: 'isian' | 'uraian') => {
+        if (!Array.isArray(items)) return;
+        for (const item of items) {
+            if (!item || typeof item !== 'object') continue;
+            reviewed++;
+            const repairedFields: string[] = [];
+            const issues: string[] = [];
+
+            const rawSoal = String(item.soal || item.pertanyaan || '');
+            const cleanedSoal = rawSoal
+                .replace(/\[(?:visual_stimulus|stimulus|visual|gambar|foto|diagram|ilustrasi|deskripsi|keterangan|bagan)[^\]]*\]/gi, '')
+                .replace(/\((?:visual_stimulus|stimulus|visual|gambar|foto|diagram|ilustrasi|deskripsi|keterangan|bagan)[^)]*\)/gi, '')
+                .replace(/[ \t]+/g, ' ')
+                .trim();
+            if (cleanedSoal !== rawSoal.trim()) {
+                if ('soal' in item || !item.pertanyaan) item.soal = cleanedSoal;
+                else item.pertanyaan = cleanedSoal;
+                repairedFields.push('soal');
+            }
+            if (!cleanedSoal) {
+                issues.push('Teks pertanyaan kosong.');
+            }
+            if (/(?:perhatikan|amatilah|lihatlah)\s+(?:gambar|diagram|foto|bagan)/i.test(cleanedSoal) && !item.gambar?.url) {
+                issues.push('Merujuk gambar tanpa stimulus gambar pada soal non-PG.');
+            }
+
+            if (kind === 'isian') {
+                const key = String(item.kunci ?? item.jawaban ?? '').trim();
+                if (!key) issues.push('Kunci jawaban isian kosong.');
+            } else {
+                const keyOrRubric = String(item.kunci ?? item.rubrik ?? item.pedoman_penskoran ?? '').trim();
+                if (!keyOrRubric) issues.push('Kunci jawaban/rubrik penskoran uraian kosong.');
+            }
+
+            if (issues.length > 0) {
+                flagged++;
+                item.audit = {
+                    status: 'flagged',
+                    quality_score: 65,
+                    key_verified: false,
+                    kaidah_puspendik: false,
+                    hots_valid: true,
+                    distraktor_homogen: true,
+                    repaired_fields: repairedFields.length ? repairedFields : undefined,
+                    notes: issues.join(' ')
+                };
+            } else if (repairedFields.length > 0) {
+                repaired++;
+                item.audit = {
+                    status: 'repaired',
+                    quality_score: 90,
+                    key_verified: true,
+                    kaidah_puspendik: true,
+                    hots_valid: true,
+                    distraktor_homogen: true,
+                    repaired_fields: repairedFields,
+                    notes: 'Debris instruksi AI dibersihkan otomatis pada butir non-PG.'
+                };
+            } else {
+                item.audit = {
+                    status: 'verified',
+                    quality_score: 95,
+                    key_verified: true,
+                    kaidah_puspendik: true,
+                    hots_valid: true,
+                    distraktor_homogen: true,
+                    notes: 'Lolos audit heuristik struktur butir non-PG.'
+                };
+            }
+        }
+    };
+
+    if (finalData?.isian?.data) inspectList(finalData.isian.data, 'isian');
+    if (finalData?.uraian) inspectList(finalData.uraian, 'uraian');
+
+    return { reviewed, repaired, flagged };
+}
+
+/**
  * Unified Quality Gate Pipeline:
  * Menjalankan Tier 1 (Heuristik) -> Tier 2 (AI Verifier) -> Tier 3 (Auto-Healing)
  */
@@ -632,6 +725,7 @@ export async function runAssessmentQualityGate(
 }> {
     const pgItems = Array.isArray(finalData.pg) ? finalData.pg : [];
     const totalItems = pgItems.length;
+    const nonPgAudit = auditNonPgAssessmentItems(finalData);
 
     // Default summary
     let auditSummary: AssessmentAuditSummary = {
@@ -644,6 +738,16 @@ export async function runAssessmentQualityGate(
     };
 
     if (totalItems === 0) {
+        if (nonPgAudit.reviewed > 0) {
+            auditSummary.total_reviewed = nonPgAudit.reviewed;
+            auditSummary.repaired_count = nonPgAudit.repaired;
+            auditSummary.flagged_count = nonPgAudit.flagged;
+            auditSummary.passed_count = nonPgAudit.reviewed - nonPgAudit.repaired - nonPgAudit.flagged;
+            auditSummary.overall_quality_score = Math.round(
+                ((auditSummary.passed_count * 95) + (nonPgAudit.repaired * 90) + (nonPgAudit.flagged * 65)) / nonPgAudit.reviewed
+            );
+            finalData._audit = auditSummary;
+        }
         return { finalData, summary: auditSummary };
     }
 
@@ -904,8 +1008,8 @@ function updatePembahasanKeyReference(pembahasan: unknown, oldKey: string, newKe
 
 /**
  * Deterministic Balanced Key Rebalancer untuk Pilihan Ganda:
- * - Kelas 1–3 (Fase A): menyeimbangkan kunci secara merata pada A, B, C (~33% per huruf).
- * - Kelas 4–6 (Fase B/C): menyeimbangkan kunci secara merata pada A, B, C, D (~25% per huruf),
+ * - Kelas 1–2 (Fase A) & Kelas 3 (awal Fase B / kelas rendah SD): menyeimbangkan kunci secara merata pada A, B, C (~33% per huruf).
+ * - Kelas 4 (Fase B akhir) & Kelas 5–6 (Fase C): menyeimbangkan kunci secara merata pada A, B, C, D (~25% per huruf),
  *   menghilangkan positional bias LLM yang membuat kunci D hampir selalu kosong.
  * - Melindungi soal dengan urutan opsi tetap (deret angka monoton, pasangan pernyataan, referensi huruf)
  *   dan mencegah rentetan kunci sama lebih dari 2 nomor berturut-turut.

@@ -121,12 +121,21 @@ export interface GenerateProkerRequest {
 
 // ============== Laporan Kegiatan (New) ==============
 
+export interface LaporanPhotoItem {
+    url: string;
+    caption?: string;
+}
+
 export interface LaporanData {
     id?: number;
     user_id: number;
     program_kerja_id?: number;
     judul_laporan: string;
     periode: string;
+    waktu?: string;
+    tempat?: string;
+    narasumber?: string;
+    tema?: string;
 
     // BAB I: Pendahuluan
     pendahuluan_latar_belakang: string;
@@ -148,7 +157,7 @@ export interface LaporanData {
     penutup_saran: string;
 
     // Lampiran
-    lampiran_foto: string[]; // URLs
+    lampiran_foto: Array<string | LaporanPhotoItem>; // URLs or {url, caption} objects
     lampiran_daftar_hadir?: string; // URL
 
     status: 'draft' | 'final';

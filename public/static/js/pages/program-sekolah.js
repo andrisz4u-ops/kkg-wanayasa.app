@@ -4,10 +4,10 @@ import { renderLockedFeature } from '../components.js';
 import { setGenerationNotice } from '../ai-generation-notice.js';
 import { showToast, showLoading, hideLoading, escapeHtml, populateAiModelSelect, renderTahunAjaranOptions, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
-import { PROGRAM_TEMPLATES } from './program-sekolah/templates.js';
+import { PROGRAM_TEMPLATES, getRegionalProgramTemplates, getRegionalProgramTemplateById } from './program-sekolah/templates.js';
 import { renderProgramCanvas, syncCanvasToProgramData } from './program-sekolah/renderers.js';
 import { downloadProgramDocx, downloadProgramLampiranOnlyDocx, downloadKaldikExcel, saveProgramToArchive, openProgramArchiveDrawer } from './program-sekolah/downloaders.js';
-import { getDefaultOrganizationCity } from '../lib/region-profile.js';
+import { getDefaultOrganizationCity, isPurwakartaRegion } from '../lib/region-profile.js';
 
 let currentProgramData = null;
 let currentProgramInput = null;
@@ -330,7 +330,7 @@ export function renderProgramSekolah() {
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3" id="template-card-grid">
-            ${PROGRAM_TEMPLATES.map(tmpl => `
+            ${getRegionalProgramTemplates().map(tmpl => `
               <div class="template-card p-3.5 rounded-xl border-2 transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${tmpl.id === selectedTemplateId ? 'border-teal-600 bg-teal-50 shadow-sm' : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-slate-50/50'}" 
                    data-id="${tmpl.id}">
                 <div>
@@ -1291,7 +1291,7 @@ export function initProgramSekolah() {
  * Render dynamic specific form fields based on chosen template
  */
 function updateSpecificFieldsUI(tmplId) {
-  const tmpl = PROGRAM_TEMPLATES.find(t => t.id === tmplId) || PROGRAM_TEMPLATES[0];
+  const tmpl = getRegionalProgramTemplateById(tmplId);
   const container = document.getElementById('dynamic-fields-container');
   const titleEl = document.getElementById('specific-title');
   const subEl = document.getElementById('specific-subtitle');
@@ -1472,13 +1472,13 @@ function updateSpecificFieldsUI(tmplId) {
 
 /**
  * Handle direct generation & download of Kalender Pendidikan Excel (.xlsx) 3-Sheet
- * (Khusus Kalender Pendidikan: bukan program naratif BAB I-V, melainkan spreadsheet resmi sesuai Kaldik Pendis)
+ * (Khusus Kalender Pendidikan: bukan program naratif BAB I-V, melainkan spreadsheet resmi acuan Kaldik SD Kemendikdasmen)
  */
 async function handleGenerateKaldikExcelDirectly() {
   const namaSekolah = document.getElementById('inp-nama-sekolah')?.value?.trim();
   const tahunAjaran = document.getElementById('inp-tahun-ajaran')?.value?.trim() || '2026/2027';
   const jenjang = document.getElementById('inp-jenjang')?.value?.trim() || 'Sekolah Dasar (SD)';
-  const kota = document.getElementById('inp-kota')?.value?.trim() || 'Purwakarta';
+  const kota = document.getElementById('inp-kota')?.value?.trim() || state.settings?.kabupaten || '';
   const penyusun = document.getElementById('inp-penyusun')?.value?.trim();
   const nipPenyusun = document.getElementById('inp-nip-penyusun')?.value?.trim();
   const kepalaSekolah = document.getElementById('inp-kepala-sekolah')?.value?.trim();
@@ -1496,7 +1496,7 @@ async function handleGenerateKaldikExcelDirectly() {
   }
 
   // Ambil parameter spesifik kalender jika ada
-  const tmpl = PROGRAM_TEMPLATES.find(t => t.id === 'kalender-sekolah');
+  const tmpl = getRegionalProgramTemplateById('kalender-sekolah');
   const spesifik = {};
   if (tmpl) {
     tmpl.fields.forEach(f => {
@@ -1514,11 +1514,14 @@ async function handleGenerateKaldikExcelDirectly() {
       tahun_ajaran: tahunAjaran,
       fase_jenjang: jenjang,
       kota: kota,
+      kabupaten: kota,
+      instansi: state.settings?.nama_instansi || 'DINAS PENDIDIKAN',
+      region_profile: state.settings?.region_profile || 'custom',
       penyusun: penyusun || 'Tim Pengembang Kurikulum',
       nip_penyusun: nipPenyusun || '-',
       kepala_sekolah: kepalaSekolah || '',
       nip_kepala_sekolah: nipKepalaSekolah || '',
-      tanggal_pengesahan: tanggalPengesahan || `14 Juli ${(tahunAjaran || '2026/2027').split('/')[0] || '2026'}`,
+      tanggal_pengesahan: tanggalPengesahan || `13 Juli ${(tahunAjaran || '2026/2027').split('/')[0] || '2026'}`,
       is_excel_only: true,
     },
     spesifik,
@@ -1542,7 +1545,7 @@ async function handleGenerateProgram() {
   const namaSekolah = document.getElementById('inp-nama-sekolah')?.value?.trim();
   const tahunAjaran = document.getElementById('inp-tahun-ajaran')?.value?.trim();
   const jenjang = document.getElementById('inp-jenjang')?.value?.trim();
-  const kota = document.getElementById('inp-kota')?.value?.trim() || 'Purwakarta';
+  const kota = document.getElementById('inp-kota')?.value?.trim() || getDefaultOrganizationCity();
   const penyusun = document.getElementById('inp-penyusun')?.value?.trim();
   const nipPenyusun = document.getElementById('inp-nip-penyusun')?.value?.trim();
   const jabatanPenyusun = document.getElementById('inp-jabatan-penyusun')?.value?.trim() || 'Koordinator Program';
@@ -1576,7 +1579,7 @@ async function handleGenerateProgram() {
   updateSaveArchiveButtonLabel();
 
   // Collect specific fields
-  const tmpl = PROGRAM_TEMPLATES.find(t => t.id === selectedTemplateId);
+  const tmpl = getRegionalProgramTemplateById(selectedTemplateId);
   const spesifik = {};
   if (tmpl) {
     tmpl.fields.forEach(f => {
@@ -1593,6 +1596,7 @@ async function handleGenerateProgram() {
       jenjang,
       faseKelas,
       kota,
+      regionProfile: state.settings?.region_profile || 'custom',
       penyusun: penyusun || 'Tim Pengembang Kurikulum',
       nipPenyusun,
       jabatanPenyusun,
@@ -1698,8 +1702,11 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
   const tahunAjaran = baseInput.identitas?.tahunAjaran || '2025/2026';
   const kepalaSekolah = baseInput.identitas?.kepalaSekolah || 'Kepala Sekolah';
 
-  // Paragraf 1: kontekstual per template & adaptif terhadap wilayah (Purwakarta vs Non-Purwakarta)
-  const isPurwakarta = /purwakarta/i.test(String(baseInput.identitas?.kota || ''));
+  // Paragraf 1: kontekstual per template & adaptif terhadap wilayah (cek state.settings?.region_profile dulu)
+  const regionProfile = baseInput.identitas?.regionProfile || state.settings?.region_profile;
+  const isPurwakarta = regionProfile === 'custom'
+    ? false
+    : (regionProfile === 'purwakarta' || /purwakarta/i.test(String(baseInput.identitas?.kota || '')));
   const kataP1Map = {
     'kokurikuler-p5': `Puji syukur ke hadirat Tuhan Yang Maha Esa atas terselesaikannya dokumen ${judul} Tahun Ajaran ${tahunAjaran} di ${namaSekolah}. Program ini merupakan perwujudan nyata komitmen satuan pendidikan dalam memperkuat 8 Dimensi Profil Lulusan sebagaimana amanat SK BSKAP No. 058/H/KR/2025 dan Permendikdasmen No. 13 Tahun 2025 tentang Kurikulum Merdeka.`,
     '7kaih': `Puji syukur ke hadirat Tuhan Yang Maha Esa atas tersusunnya dokumen ${judul} Tahun Ajaran ${tahunAjaran} di ${namaSekolah}. Program 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) ini merupakan wujud nyata harmonisasi antara kebijakan karakter nasional${isPurwakarta ? ' dan falsafah budaya lokal Purwakarta "7 Poé Atikan Purwakarta Istimewa"' : ' dengan budaya positif dan kearifan lokal satuan pendidikan'} demi membentuk murid yang berkarakter, sehat, dan berprestasi.`,
@@ -1721,6 +1728,7 @@ async function handleGenerateBySections(monitor, baseInput, tmpl) {
       jenjang: baseInput.identitas?.jenjang || 'Sekolah Dasar (SD)',
       fase_jenjang: baseInput.identitas?.faseKelas || baseInput.identitas?.jenjang || 'Fase A, B, dan C (Kelas 1 - 6)',
       kota: baseInput.identitas?.kota,
+      region_profile: regionProfile || 'custom',
       penyusun: baseInput.identitas?.penyusun,
       nip_penyusun: baseInput.identitas?.nipPenyusun,
       jabatan_penyusun: baseInput.identitas?.jabatanPenyusun || 'Koordinator Program',
@@ -1815,7 +1823,8 @@ function hydrateInputFromProgramData(data) {
       tahunAjaran: m.tahun_ajaran || '',
       jenjang: m.jenjang || m.fase_jenjang || 'Sekolah Dasar (SD)',
       faseKelas: m.fase_jenjang || m.fase_kelas || 'Fase A, B, dan C (Kelas 1 - 6)',
-      kota: m.kota || 'Purwakarta',
+      kota: m.kota || getDefaultOrganizationCity(),
+      regionProfile: m.region_profile || state.settings?.region_profile || 'custom',
       penyusun: m.penyusun || '',
       nipPenyusun: m.nip_penyusun || '',
       jabatanPenyusun: m.jabatan_penyusun || 'Koordinator Program',
@@ -1858,7 +1867,7 @@ function hydrateInputFromProgramData(data) {
   };
   setVal('inp-nama-sekolah', m.nama_sekolah || '');
   setVal('inp-tahun-ajaran', m.tahun_ajaran || '');
-  setVal('inp-kota', m.kota || 'Purwakarta');
+  setVal('inp-kota', m.kota || getDefaultOrganizationCity());
   setVal('inp-penyusun', m.penyusun || '');
   setVal('inp-nip-penyusun', m.nip_penyusun || '');
   setVal('inp-jabatan-penyusun', m.jabatan_penyusun || 'Koordinator Program');

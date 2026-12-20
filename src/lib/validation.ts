@@ -108,7 +108,10 @@ export const generateSppdSchema = z.object({
     alamat_sekolah_asal: z.string().optional().default(''),
     nomor_surat_tugas: z.string().optional().default(''),
     nomor_sppd: z.string().optional().default(''),
-    kop_surat_url: z.string().optional().nullable(),
+    kop_surat_url: z.string().max(1000).refine(
+        (val) => !val || val.trim() === '' || (/^\/(?!\/)/.test(val.trim()) || /^https?:\/\//i.test(val.trim())),
+        { message: 'URL kop surat harus menggunakan path internal (/) atau protokol http(s)://' }
+    ).optional().nullable(),
     sekolah_tujuan_nama: z.string().min(1, 'Lokasi/sekolah tujuan harus diisi'),
     kepala_sekolah_tujuan: z.string().optional().default(''),
     nip_kepala_sekolah_tujuan: z.string().optional().default(''),

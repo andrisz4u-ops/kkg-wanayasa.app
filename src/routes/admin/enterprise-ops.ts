@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { successResponse, Errors } from '../../lib/response';
-import { createAuditLog } from '../../lib/audit';
+import { buildAuditStatement } from '../../lib/audit';
 import { rateLimitMiddleware } from '../../lib/ratelimit';
-import { getAiFinopsSummary, listSchoolAiQuotas, upsertSchoolAiQuota } from '../../lib/ai-finops';
+import { buildUpsertSchoolAiQuotaStatement, getAiFinopsSummary, listSchoolAiQuotas } from '../../lib/ai-finops';
 import { getAssessmentStorageSummary, migrateLegacyAssessmentBlobsToR2, sweepOrphanAssessmentAssets } from '../../lib/assessment-asset-gc';
 import { getImageCacheSummary, purgeImageCache } from '../../lib/image-cache';
 import { createR2GovernanceSnapshot, listBackupRuns } from '../../lib/backup-snapshot';
@@ -20,7 +20,12 @@ enterpriseOps.get('/ai/finops', async (c) => {
     const rawDays = Number(c.req.query('days') || 30);
     const days = Number.isFinite(rawDays) ? rawDays : 30;
     const summary = await getAiFinopsSummary(c.env.DB, days);
-    return successResponse(c, summary);
+    return successResponse(c, {
+      ...summary,
+      truncated: Boolean(summary.truncated),
+      by_provider: summary.by_provider || [],
+      by_school: summary.by_school || [],
+    });
   } catch (err: any) {
     logger.error('AI FinOps summary error', err instanceof Error ? err : new Error(String(err)), { requestId: c.get('requestId') });
     return Errors.internal(c, 'Gagal memuat ringkasan FinOps AI');
@@ -52,7 +57,7 @@ enterpriseOps.put('/ai/quotas', storageOpRateLimit, async (c) => {
     if (!schoolLabel) return Errors.validation(c, 'Nama sekolah atau target kuota wajib diisi');
 
     const safeNum = (v: unknown, fb: number) => (Number.isFinite(Number(v)) ? Number(v) : fb);
-    const saved = await upsertSchoolAiQuota(c.env.DB, {
+    const { statement, policy: saved } = buildUpsertSchoolAiQuotaStatement(c.env.DB, {
       school_key: schoolKey,
       school_label: schoolLabel,
       daily_request_limit: safeNum(body.daily_request_limit, 150),
@@ -62,14 +67,17 @@ enterpriseOps.put('/ai/quotas', storageOpRateLimit, async (c) => {
       is_enabled: Boolean(body.is_enabled),
     }, Number(currentUser.id));
 
-    await createAuditLog(c.env.DB, {
-      user_id: Number(currentUser.id),
-      action: 'ADMIN_ACTION',
-      entity_type: 'ai_school_quotas',
-      details: { action: 'UPSERT_AI_QUOTA', ...saved },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent'),
-    });
+    await c.env.DB.batch([
+      statement,
+      buildAuditStatement(c.env.DB, {
+        user_id: Number(currentUser.id),
+        action: 'ADMIN_ACTION',
+        entity_type: 'ai_school_quotas',
+        details: { action: 'UPSERT_AI_QUOTA', ...saved },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent'),
+      }),
+    ]);
 
     return successResponse(c, saved, 'Kebijakan kuota AI berhasil disimpan');
   } catch (err: any) {
@@ -86,8 +94,13 @@ enterpriseOps.get('/storage/summary', async (c) => {
     ]);
     return successResponse(c, {
       ...summary,
+      pending_r2_gc: Number(summary?.pending_r2_gc || 0),
       r2_binding_available: Boolean(c.env.STORAGE),
-      image_cache: imageCache,
+      image_cache: {
+        objects: Number(imageCache?.objects || 0),
+        bytes: Number(imageCache?.bytes || 0),
+        truncated: Boolean(imageCache?.truncated),
+      },
     });
   } catch (err: any) {
     logger.error('Storage summary error', err instanceof Error ? err : new Error(String(err)), { requestId: c.get('requestId') });
@@ -109,14 +122,16 @@ enterpriseOps.post('/storage/migrate-r2', storageOpRateLimit, async (c) => {
     const limit = Number.isFinite(rawLimit) ? rawLimit : 15;
     const result = await migrateLegacyAssessmentBlobsToR2(c.env.DB, c.env.STORAGE, limit);
 
-    await createAuditLog(c.env.DB, {
-      user_id: Number(currentUser.id),
-      action: 'ADMIN_ACTION',
-      entity_type: 'assessment_image_assets',
-      details: { action: 'MIGRATE_BLOBS_TO_R2', ...result },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent'),
-    });
+    await c.env.DB.batch([
+      buildAuditStatement(c.env.DB, {
+        user_id: Number(currentUser.id),
+        action: 'ADMIN_ACTION',
+        entity_type: 'assessment_image_assets',
+        details: { action: 'MIGRATE_BLOBS_TO_R2', ...result },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent'),
+      }),
+    ]);
 
     return successResponse(c, result, `Migrasi selesai: ${result.migrated} aset dipindahkan ke R2`);
   } catch (err: any) {
@@ -141,14 +156,16 @@ enterpriseOps.post('/storage/gc', storageOpRateLimit, async (c) => {
       purgeImageCache(c.env.STORAGE as any, { onlyExpired: true, limit: 200 }),
     ]);
 
-    await createAuditLog(c.env.DB, {
-      user_id: Number(currentUser.id),
-      action: 'ADMIN_ACTION',
-      entity_type: 'assessment_image_assets',
-      details: { action: 'GC_ORPHAN_ASSETS', ...result, image_cache_purged: cachePurge.deleted },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent'),
-    });
+    await c.env.DB.batch([
+      buildAuditStatement(c.env.DB, {
+        user_id: Number(currentUser.id),
+        action: 'ADMIN_ACTION',
+        entity_type: 'assessment_image_assets',
+        details: { action: 'GC_ORPHAN_ASSETS', ...result, image_cache_purged: cachePurge.deleted },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent'),
+      }),
+    ]);
 
     return successResponse(
       c,
@@ -171,19 +188,28 @@ enterpriseOps.post('/storage/image-cache/purge', storageOpRateLimit, async (c) =
       return Errors.badRequest(c, 'Binding R2 STORAGE belum tersedia pada lingkungan ini');
     }
     const body = await c.req.json().catch(() => ({}));
-    const onlyExpired = body?.all === true ? false : true;
-    const result = await purgeImageCache(c.env.STORAGE as any, { onlyExpired, limit: 300 });
+    const onlyExpired = (body?.all === true || body?.only_expired === false) ? false : true;
+    const rawLimit = Number(body?.limit ?? 300);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(500, Math.floor(rawLimit))) : 300;
 
-    await createAuditLog(c.env.DB, {
-      user_id: Number(currentUser.id),
-      action: 'ADMIN_ACTION',
-      entity_type: 'r2_image_cache',
-      details: { action: 'PURGE_IMAGE_CACHE', only_expired: onlyExpired, ...result },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent'),
-    });
+    const result = await purgeImageCache(c.env.STORAGE as any, { onlyExpired, limit });
 
-    return successResponse(c, result, `Cache gambar dibersihkan: ${result.deleted} dari ${result.scanned} objek dihapus`);
+    await c.env.DB.batch([
+      buildAuditStatement(c.env.DB, {
+        user_id: Number(currentUser.id),
+        action: 'ADMIN_ACTION',
+        entity_type: 'r2_image_cache',
+        details: { action: 'PURGE_IMAGE_CACHE', only_expired: onlyExpired, limit, ...result },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent'),
+      }),
+    ]);
+
+    return successResponse(
+      c,
+      { ...result, only_expired: onlyExpired },
+      `Cache gambar dibersihkan: ${result.deleted} dari ${result.scanned} objek dihapus`
+    );
   } catch (err: any) {
     logger.error('Purge image cache error', err instanceof Error ? err : new Error(String(err)), { requestId: c.get('requestId') });
     return Errors.internal(c, 'Gagal membersihkan cache gambar R2');
@@ -222,14 +248,16 @@ enterpriseOps.post('/backup/snapshot', backupSnapshotRateLimit, async (c) => {
     const notes = typeof body?.notes === 'string' ? body.notes.trim() : undefined;
     const record = await createR2GovernanceSnapshot(c.env.DB, c.env.STORAGE, Number(currentUser.id), notes);
 
-    await createAuditLog(c.env.DB, {
-      user_id: Number(currentUser.id),
-      action: 'ADMIN_ACTION',
-      entity_type: 'backup_runs',
-      details: { action: 'CREATE_R2_BACKUP_SNAPSHOT', r2_key: record.r2_key, size_bytes: record.size_bytes, row_count: record.row_count },
-      ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
-      user_agent: c.req.header('User-Agent'),
-    });
+    await c.env.DB.batch([
+      buildAuditStatement(c.env.DB, {
+        user_id: Number(currentUser.id),
+        action: 'ADMIN_ACTION',
+        entity_type: 'backup_runs',
+        details: { action: 'CREATE_R2_BACKUP_SNAPSHOT', r2_key: record.r2_key, size_bytes: record.size_bytes, row_count: record.row_count },
+        ip_address: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For'),
+        user_agent: c.req.header('User-Agent'),
+      }),
+    ]);
 
     return successResponse(c, record, 'Snapshot backup D1 berhasil disimpan ke R2 privat');
   } catch (err: any) {

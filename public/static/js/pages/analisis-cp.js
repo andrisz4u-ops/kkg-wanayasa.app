@@ -100,7 +100,7 @@ export async function renderAnalisisCp() {
                 </span>
               </div>
               <h1 class="text-xl sm:text-2xl font-black text-white tracking-tight">ANALISIS <span class="bg-gradient-to-r from-indigo-400 to-sky-300 bg-clip-text text-transparent">CP, TP, & ATP</span></h1>
-              <p class="text-xs sm:text-sm text-slate-300">Ekstraksi materi buku ajar guru/siswa menjadi pemetaan CP, TP, dan ATP resmi siap cetak</p>
+              <p class="text-xs sm:text-sm text-slate-300">Ekstraksi materi buku ajar guru/murid menjadi pemetaan CP, TP, dan ATP resmi siap cetak</p>
             </div>
           </div>
           <div class="flex items-center gap-2.5">
@@ -151,6 +151,9 @@ export async function renderAnalisisCp() {
                       <option value="Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)" ${defaultMapel === 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)' ? 'selected' : ''}>Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)</option>
                       <option value="Bahasa Inggris" ${defaultMapel === 'Bahasa Inggris' ? 'selected' : ''}>Bahasa Inggris</option>
                       <option value="Seni Rupa" ${defaultMapel === 'Seni Rupa' ? 'selected' : ''}>Seni Rupa</option>
+                      <option value="Seni Musik" ${defaultMapel === 'Seni Musik' ? 'selected' : ''}>Seni Musik</option>
+                      <option value="Seni Tari" ${defaultMapel === 'Seni Tari' ? 'selected' : ''}>Seni Tari</option>
+                      <option value="Seni Teater" ${defaultMapel === 'Seni Teater' ? 'selected' : ''}>Seni Teater</option>
                       <option value="Koding dan Kecerdasan Artifisial" ${defaultMapel === 'Koding dan Kecerdasan Artifisial' ? 'selected' : ''} ${defaultK < 5 ? 'disabled class="hidden"' : ''}>Koding dan Kecerdasan Artifisial ${defaultK < 5 ? '(Mulai Kls 5)' : ''}</option>
                       ${renderMuatanLokalOptions(defaultMapel)}
                     </select>
@@ -728,6 +731,16 @@ export function initAnalisisCp() {
   if (analisisCpDocAbort) analisisCpDocAbort.abort();
   analisisCpDocAbort = new AbortController();
   document.addEventListener('click', (e) => {
+    const slideBridgeBtn = e.target.closest('[data-action="bridge-to-slide"]');
+    if (slideBridgeBtn) {
+      e.preventDefault();
+      window.bridgeToSlide?.(
+        slideBridgeBtn.dataset.bab || '',
+        slideBridgeBtn.dataset.cp || '',
+        Number(slideBridgeBtn.dataset.semester) || 1
+      );
+      return;
+    }
     const tabBtn = e.target.closest('.analisis-tab-btn');
     if (tabBtn && tabBtn.dataset.tab) {
       const tab = tabBtn.dataset.tab;
@@ -899,6 +912,25 @@ export function initAnalisisCp() {
 
     showToast(`Membuka generator Asesmen & Soal untuk "${babTitle}"...`, 'info');
     navigate('kisi');
+  };
+
+  // Bridge to Slide Studio global handler
+  window.bridgeToSlide = function(babTitle, cpText, semester) {
+    const mapel = currentInputData?.mataPelajaran || document.getElementById('select-mata-pelajaran')?.value || '';
+    const jenjangKelas = currentInputData?.jenjangKelas || document.getElementById('select-jenjang-kelas')?.value || 'Kelas 5';
+
+    sessionStorage.setItem('kkg_bridge_data', JSON.stringify({
+      source: 'analisis-cp',
+      target: 'slide',
+      mataPelajaran: mapel,
+      jenjangKelas: jenjangKelas,
+      semester: semester ? String(semester) : '1',
+      topik: babTitle,
+      capaian: cpText
+    }));
+
+    showToast(`Membuka Slide Studio untuk "${babTitle}"...`, 'info');
+    navigate('slide');
   };
 
   // Global handler to add a TP item to a Bab in currentAnalysisData

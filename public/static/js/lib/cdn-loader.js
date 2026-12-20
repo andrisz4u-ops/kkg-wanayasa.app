@@ -24,6 +24,10 @@ const CDN_SPECS = {
     url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
     check: () => typeof window !== 'undefined' && Boolean(window.jspdf?.jsPDF),
   },
+  html5qrcode: {
+    url: 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
+    check: () => typeof window !== 'undefined' && Boolean(window.Html5Qrcode),
+  },
 };
 
 const inFlight = new Map();

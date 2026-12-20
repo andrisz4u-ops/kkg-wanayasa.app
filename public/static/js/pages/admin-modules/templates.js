@@ -1,5 +1,5 @@
 import { api } from '../../api.js';
-import { escapeHtml, formatDate } from '../../utils.js';
+import { escapeHtml, formatDate, confirm } from '../../utils.js';
 import { openAdminModal, closeAdminModal, setBusyButton } from './shared-state.js';
 
 const moduleToast = (section, message, type = 'info') => window.showToast?.(message, type);
@@ -7,12 +7,12 @@ const moduleToast = (section, message, type = 'info') => window.showToast?.(mess
 const templateCache = new Map();
 
 const JENIS_BADGE_MAP = {
-  undangan: 'bg-purple-50 text-purple-700 border-purple-200',
-  tugas: 'bg-blue-50 text-blue-700 border-blue-200',
-  keterangan: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  edaran: 'bg-amber-50 text-amber-700 border-amber-200',
-  permohonan: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  lainnya: 'bg-slate-100 text-slate-700 border-slate-200',
+  undangan: 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+  tugas: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
+  keterangan: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+  edaran: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+  permohonan: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+  lainnya: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
 };
 
 window.loadTemplates = async function () {
@@ -55,7 +55,7 @@ window.loadTemplates = async function () {
       const badgeCls = JENIS_BADGE_MAP[t.jenis] || JENIS_BADGE_MAP.lainnya;
       const vars = Array.isArray(t.variables) ? t.variables : [];
       return `
-      <div class="group relative bg-white rounded-2xl border border-slate-200/80 hover:border-indigo-400/70 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col ${isActive ? '' : 'opacity-75'}">
+      <div class="group relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-700 hover:border-indigo-400/70 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col ${isActive ? '' : 'opacity-75'}">
         <div class="h-1.5 w-full bg-gradient-to-r from-indigo-500 to-blue-500 ${isActive ? '' : 'opacity-40'}"></div>
         <div class="p-5 flex flex-col flex-1">
           <div class="flex justify-between items-start gap-2 mb-3">
@@ -63,32 +63,38 @@ window.loadTemplates = async function () {
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeCls} capitalize">
                 ${escapeHtml(t.jenis || 'lainnya')}
               </span>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${isActive ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}">
                 ${isActive ? 'Aktif' : 'Nonaktif'}
               </span>
             </div>
             <div class="flex gap-1 opacity-100 md:opacity-75 md:group-hover:opacity-100 transition-opacity shrink-0">
-              <button type="button" onclick="toggleTemplateActive(${idNum})" class="p-1.5 rounded-lg hover:bg-slate-100 ${isActive ? 'text-emerald-600' : 'text-slate-400'} transition-colors" title="${isActive ? 'Nonaktifkan' : 'Aktifkan'}">
-                <i class="fas ${isActive ? 'fa-toggle-on' : 'fa-toggle-off'}"></i>
+              <button type="button" onclick="toggleTemplateActive(${idNum})" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 ${isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'} transition-colors cursor-pointer" title="${isActive ? 'Nonaktifkan' : 'Aktifkan'}" aria-label="${isActive ? 'Nonaktifkan template' : 'Aktifkan template'}">
+                <i class="fas ${isActive ? 'fa-toggle-on' : 'fa-toggle-off'}" aria-hidden="true"></i>
               </button>
-              <button type="button" onclick="editTemplate(${idNum})" class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Edit Template">
-                <i class="fas fa-edit"></i>
+              <button type="button" onclick="duplicateTemplate(${idNum})" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer" title="Duplikat Template" aria-label="Duplikat template">
+                <i class="fas fa-copy" aria-hidden="true"></i>
               </button>
-              <button type="button" onclick="deleteTemplate(${idNum})" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 transition-colors" title="Hapus Template">
-                <i class="fas fa-trash-alt"></i>
+              <button type="button" onclick="editTemplate(${idNum})" class="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/60 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer" title="Edit Template" aria-label="Edit template">
+                <i class="fas fa-edit" aria-hidden="true"></i>
+              </button>
+              <button type="button" onclick="deleteTemplate(${idNum})" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer" title="Hapus Template" aria-label="Hapus template">
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>
               </button>
             </div>
           </div>
-          <h3 class="font-bold text-slate-900 text-base mb-1.5 line-clamp-1 group-hover:text-indigo-600 transition-colors">${escapeHtml(t.nama)}</h3>
-          <p class="text-sm text-slate-600 line-clamp-2 mb-3 flex-1">${escapeHtml(t.deskripsi || 'Tidak ada deskripsi')}</p>
+          <h3 class="font-bold text-slate-900 dark:text-slate-100 text-base mb-1.5 line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">${escapeHtml(t.nama)}</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 mb-3 flex-1">${escapeHtml(t.deskripsi || 'Tidak ada deskripsi')}</p>
           ${vars.length > 0 ? `
           <div class="flex flex-wrap gap-1 mb-3">
-            ${vars.slice(0, 4).map(v => `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">{{${escapeHtml(v)}}}</span>`).join('')}
-            ${vars.length > 4 ? `<span class="text-[10px] text-slate-500">+${vars.length - 4}</span>` : ''}
+            ${vars.slice(0, 4).map(v => `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">{{${escapeHtml(v)}}}</span>`).join('')}
+            ${vars.length > 4 ? `<span class="text-[10px] text-slate-500 dark:text-slate-400">+${vars.length - 4}</span>` : ''}
           </div>` : ''}
-          <div class="pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs text-slate-500">
-            <span><i class="far fa-clock mr-1"></i>${escapeHtml(formatDate(t.created_at))}</span>
-            <button type="button" onclick="previewTemplate(${idNum})" class="text-indigo-600 font-semibold hover:underline">Pratinjau</button>
+          <div class="pt-3 border-t border-slate-200/70 dark:border-slate-700 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span><i class="far fa-clock mr-1" aria-hidden="true"></i>${escapeHtml(formatDate(t.created_at))}</span>
+            <div class="flex items-center gap-3">
+              <button type="button" onclick="duplicateTemplate(${idNum})" class="text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold hover:underline cursor-pointer">Duplikat</button>
+              <button type="button" onclick="previewTemplate(${idNum})" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer">Pratinjau</button>
+            </div>
           </div>
         </div>
       </div>
@@ -216,6 +222,16 @@ window.toggleTemplateActive = async function (id) {
     await window.loadTemplates();
   } catch (err) {
     moduleToast('Template', err.message || 'Gagal mengubah status template', 'error');
+  }
+};
+
+window.duplicateTemplate = async function (id) {
+  try {
+    const res = await api(`/templates/${Number(id)}/duplicate`, { method: 'POST' });
+    moduleToast('Template', res.message || 'Template berhasil diduplikasi', 'success');
+    await window.loadTemplates();
+  } catch (err) {
+    moduleToast('Template', err.message || 'Gagal menduplikasi template', 'error');
   }
 };
 

@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
 import { setGenerationNotice } from '../ai-generation-notice.js';
-import { showToast, showLoading, hideLoading, populateAiModelSelect, escapeHtml, getActiveTahunAjaran, detectUserDefaultKelas, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
+import { showToast, showLoading, hideLoading, populateAiModelSelect, escapeHtml, sanitizeSafeUrl, getActiveTahunAjaran, detectUserDefaultKelas, openAiLiveMonitor, closeAiLiveMonitor, streamPost, hasActiveAiJob } from '../utils.js';
 import { state } from '../state.js';
 import { renderLockedFeature } from '../components.js';
 import { generateAsesmenDocx, prepareAssessmentExportImages, preloadAsesmenImages } from '../asesmen-docx.js';
@@ -115,8 +115,8 @@ export async function renderKisi() {
             <button type="button" id="btn-bank-soal" class="px-4 py-2.5 rounded-2xl bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-500/30 text-xs font-bold transition-all flex items-center gap-2 shadow-sm cursor-pointer">
               <i class="fas fa-database text-violet-500"></i> Bank Soal Kolaboratif <span id="bank-soal-count-badge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-violet-600 text-white font-bold ml-1"></span>
             </button>
-            ${hasPendingAssessmentBackup(state.user?.id) ? `<button type="button" id="btn-recover-local-assessment" class="px-4 py-2.5 rounded-2xl bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold cursor-pointer">Pulihkan salinan lokal</button>` : ''}
-            <button type="button" id="btn-recover-generation" class="${readPendingGeneration(state.user?.id) ? '' : 'hidden'} px-4 py-2.5 rounded-2xl bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold cursor-pointer">Ambil hasil proses sebelumnya</button>
+            ${hasPendingAssessmentBackup(state.user?.id) ? `<button type="button" id="btn-recover-local-assessment" class="px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-xs font-bold cursor-pointer">Pulihkan salinan lokal</button>` : ''}
+            <button type="button" id="btn-recover-generation" class="${readPendingGeneration(state.user?.id) ? '' : 'hidden'} px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-xs font-bold cursor-pointer">Ambil hasil proses sebelumnya</button>
           </div>
         </div>
 
@@ -129,24 +129,24 @@ export async function renderKisi() {
             <h3 class="asesmen-card-title"><i class="fas fa-school"></i> IDENTITAS</h3>
 
             <label class="asesmen-label">NAMA SEKOLAH</label>
-            <input type="text" name="namaSekolah" value="${state.user?.sekolah_nama || state.user?.sekolah || ''}" class="asesmen-input">
+            <input type="text" name="namaSekolah" value="${escapeHtml(state.user?.sekolah_nama || state.user?.sekolah || '')}" class="asesmen-input">
 
             <label class="asesmen-label">GURU PENGAMPU</label>
-            <input type="text" name="namaGuru" value="${state.user?.nama || ''}" class="asesmen-input">
+            <input type="text" name="namaGuru" value="${escapeHtml(state.user?.nama || '')}" class="asesmen-input">
 
             <div class="asesmen-row">
               <div class="asesmen-col">
                 <label class="asesmen-label">NIP GURU</label>
-                <input type="text" name="nipGuru" value="${state.user?.nip || ''}" class="asesmen-input">
+                <input type="text" name="nipGuru" value="${escapeHtml(state.user?.nip || '')}" class="asesmen-input">
               </div>
               <div class="asesmen-col">
                  <label class="asesmen-label">KEPALA SEKOLAH</label>
-                 <input type="text" name="namaKepalaSekolah" value="${state.user?.kepala_sekolah || ''}" class="asesmen-input">
+                 <input type="text" name="namaKepalaSekolah" value="${escapeHtml(state.user?.kepala_sekolah || '')}" class="asesmen-input">
               </div>
             </div>
 
             <label class="asesmen-label">NIP KEPALA SEKOLAH</label>
-            <input type="text" name="nipKepalaSekolah" value="${state.user?.nip_kepala_sekolah || ''}" class="asesmen-input">
+            <input type="text" name="nipKepalaSekolah" value="${escapeHtml(state.user?.nip_kepala_sekolah || '')}" class="asesmen-input">
 
             <div class="asesmen-row">
               <div class="asesmen-col">
@@ -295,7 +295,7 @@ export async function renderKisi() {
       <div id="asesmen-result-view" class="hidden">
         <div class="asesmen-result-toolbar flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
           <div class="flex items-center gap-2 flex-wrap justify-between xl:justify-start">
-            <button id="btn-back-form" class="px-4 py-2 rounded-full text-xs font-semibold border border-[var(--color-border-subtle)] bg-white dark:bg-slate-800 text-[var(--color-text-secondary)] hover:bg-[#f8f9fa] hover:text-[#111111] transition-colors cursor-pointer flex items-center gap-1.5"><i class="fas fa-arrow-left"></i> Form</button>
+            <button type="button" id="btn-back-form" class="px-4 py-2 rounded-full text-xs font-semibold border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-tertiary)] transition-colors cursor-pointer flex items-center gap-1.5"><i class="fas fa-arrow-left"></i> Form</button>
 
             <!-- View Switcher Tabs -->
             <div class="flex bg-slate-100 dark:bg-slate-800/90 p-1 rounded-full border border-slate-200/80 dark:border-slate-700/60 shadow-inner print:hidden" id="kisi-view-tabs">
@@ -318,8 +318,8 @@ export async function renderKisi() {
             <button id="btn-toggle-bw-mode" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5" title="Aktifkan mode cetak hitam-putih kontras tinggi agar diagram tetap tajam saat difotokopi"><i class="fas fa-adjust text-slate-400"></i>Fotokopi B&W: <span id="bw-mode-status" class="font-bold text-slate-500 dark:text-slate-400">Off</span></button>
             <button id="btn-toggle-edit-mode" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5" title="Klik untuk mengaktifkan mode edit butir soal"><i class="fas fa-pencil-alt text-slate-400"></i>Edit: <span id="edit-mode-status" class="font-bold text-slate-500 dark:text-slate-400">Nonaktif</span></button>
             <button id="btn-kisi-history" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-cyan-500/20 bg-cyan-50/50 dark:bg-cyan-950/30 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-100 transition-colors cursor-pointer"><i class="fas fa-folder-open mr-1 text-amber-500"></i>Riwayat</button>
-            <button id="btn-download-doc" class="px-4 py-2 rounded-full text-xs font-bold border border-[#10b981]/20 bg-[#f8f9fa] text-[#10b981] hover:bg-[#10b981] hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"><i class="fas fa-download"></i>Unduh .docx</button>
-            <button id="btn-print" class="px-4 py-2 bg-[#111111] text-white rounded-full font-bold text-xs shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-1.5"><i class="fas fa-print"></i>Cetak / PDF</button>
+            <button type="button" id="btn-download-doc" class="px-4 py-2 rounded-full text-xs font-bold border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"><i class="fas fa-download"></i>Unduh .docx</button>
+            <button type="button" id="btn-print" class="px-4 py-2 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white rounded-full font-bold text-xs shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-1.5"><i class="fas fa-print"></i>Cetak / PDF</button>
           </div>
         </div>
 
@@ -339,13 +339,13 @@ export async function renderKisi() {
           </div>
         </div>
 
-        <div id="kisi-save-state" class="print:hidden max-w-[210mm] mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700" role="status" aria-live="polite">
+        <div id="kisi-save-state" class="print:hidden max-w-[210mm] mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200" role="status" aria-live="polite">
           <span id="kisi-save-state-label">Belum disimpan</span>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="kisi-save-cloud" class="rounded-lg bg-violet-600 hover:bg-violet-700 text-white px-3 py-1 font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer"><i class="fas fa-cloud-upload-alt"></i> Simpan ke Bank Soal</button>
-            <button type="button" id="kisi-save-retry" class="hidden rounded-lg border border-amber-300 px-2.5 py-1 font-semibold text-amber-800">Coba simpan lagi</button>
-            <button type="button" id="kisi-save-local" class="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold">Simpan salinan di perangkat</button>
-            <button type="button" id="kisi-save-server" class="hidden rounded-lg border border-indigo-300 px-2.5 py-1 font-semibold text-indigo-800">Muat versi server</button>
+            <button type="button" id="kisi-save-retry" class="hidden rounded-lg border border-amber-300 dark:border-amber-700 px-2.5 py-1 font-semibold text-amber-800 dark:text-amber-300">Coba simpan lagi</button>
+            <button type="button" id="kisi-save-local" class="rounded-lg border border-slate-300 dark:border-slate-600 px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">Simpan salinan di perangkat</button>
+            <button type="button" id="kisi-save-server" class="hidden rounded-lg border border-indigo-300 dark:border-indigo-700 px-2.5 py-1 font-semibold text-indigo-800 dark:text-indigo-300">Muat versi server</button>
           </div>
         </div>
         <div id="kisi-print-warning" class="hidden print:hidden max-w-[210mm] mx-auto mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert"></div>
@@ -389,18 +389,18 @@ export async function renderKisi() {
         background: linear-gradient(135deg, #06b6d4, #8b5cf6);
         border-radius: 16px;
         display: flex; align-items: center; justify-content: center;
-        font-size: 28px; color: white;
+        font-size: 1.75rem; color: white;
         box-shadow: 0 8px 32px rgba(6,182,212,0.3);
       }
       .asesmen-title {
-        font-size: 28px; font-weight: 900;
+        font-size: 1.75rem; font-weight: 900;
         letter-spacing: 4px;
         background: linear-gradient(90deg, #06b6d4, #a78bfa);
         -webkit-background-clip: text; -webkit-text-fill-color: transparent;
         margin: 0;
       }
       .asesmen-subtitle {
-        font-size: 11px; letter-spacing: 6px;
+        font-size: 0.6875rem; letter-spacing: 6px;
         color: var(--color-text-secondary);
         text-transform: uppercase;
         margin: 4px 0 0;
@@ -418,7 +418,7 @@ export async function renderKisi() {
         padding: 24px;
       }
       .asesmen-card-title {
-        font-size: 14px; font-weight: 700;
+        font-size: 0.875rem; font-weight: 700;
         letter-spacing: 2px; text-transform: uppercase;
         margin: 0 0 20px;
         display: flex; align-items: center; gap: 10px;
@@ -427,7 +427,7 @@ export async function renderKisi() {
       .asesmen-card-title i { color: #06b6d4; }
       .asesmen-label {
         display: block;
-        font-size: 10px; font-weight: 600;
+        font-size: 0.625rem; font-weight: 600;
         letter-spacing: 1.5px; text-transform: uppercase;
         color: var(--color-text-secondary);
         margin: 16px 0 6px;
@@ -438,7 +438,7 @@ export async function renderKisi() {
         border: 1px solid transparent;
         border-radius: 10px;
         color: var(--color-text-primary);
-        font-size: 14px;
+        font-size: 0.875rem;
         transition: border-color 0.2s;
       }
       .asesmen-input:focus { border-color: #06b6d4; outline: none; }
@@ -453,7 +453,7 @@ export async function renderKisi() {
       }
       .asesmen-counter-item { text-align: center; }
       .asesmen-counter-label {
-        display: block; font-size: 10px; font-weight: 600;
+        display: block; font-size: 0.625rem; font-weight: 600;
         letter-spacing: 1px; text-transform: uppercase;
         color: var(--color-text-secondary); margin-bottom: 8px;
       }
@@ -465,7 +465,7 @@ export async function renderKisi() {
       .asesmen-counter-btn {
         width: 36px; height: 36px;
         background: transparent; border: none;
-        color: var(--color-text-primary); font-size: 18px;
+        color: var(--color-text-primary); font-size: 1.125rem;
         cursor: pointer; transition: background 0.15s;
       }
       .asesmen-counter-btn:hover { background: var(--color-bg-primary); }
@@ -473,7 +473,7 @@ export async function renderKisi() {
         width: 48px; text-align: center;
         background: transparent; border: none;
         color: var(--color-text-primary);
-        font-size: 18px; font-weight: 700;
+        font-size: 1.125rem; font-weight: 700;
         -moz-appearance: textfield;
       }
       .asesmen-counter-value::-webkit-outer-spin-button,
@@ -490,7 +490,7 @@ export async function renderKisi() {
         background: var(--color-bg-tertiary);
         border: 1px solid transparent;
         border-radius: 10px;
-        font-size: 13px; font-weight: 500;
+        font-size: 0.8125rem; font-weight: 500;
         cursor: pointer; transition: all 0.2s;
         color: var(--color-text-primary);
       }
@@ -516,7 +516,7 @@ export async function renderKisi() {
         background: linear-gradient(135deg, #3ab8b8, #269494);
         color: white; border: none;
         border-radius: 14px;
-        font-size: 15px; font-weight: 800;
+        font-size: 0.9375rem; font-weight: 800;
         letter-spacing: 1px;
         cursor: pointer;
         transition: transform 0.2s, box-shadow 0.2s;
@@ -627,11 +627,9 @@ export async function renderKisi() {
         border-color: transparent !important;
         box-shadow: none !important;
       }
-      /* Quality Gate tidak ditampilkan di canvas sesuai preferensi */
-      #asesmen-canvas .soal-audit-tag,
-      #asesmen-canvas .quality-gate-banner,
-      .soal-audit-tag,
-      .quality-gate-banner {
+      /* Quality Gate hanya ditampilkan halus di mode editor (hilang di preview-only & cetak) */
+      #asesmen-canvas.preview-only .soal-audit-tag,
+      #asesmen-canvas.preview-only .quality-gate-banner {
         display: none !important;
       }
       .soal-actions button {
@@ -640,7 +638,7 @@ export async function renderKisi() {
         gap: 5px;
         padding: 4px 10px;
         border-radius: 6px;
-        font-size: 11px;
+        font-size: 0.6875rem;
         font-weight: 600;
         cursor: pointer;
         transition: all 0.15s ease;
@@ -691,30 +689,30 @@ export async function renderKisi() {
         gap: 4px;
         padding: 5px 12px;
         border-radius: 9999px;
-        font-size: 11px;
+        font-size: 0.6875rem;
         font-weight: 600;
-        background: #f1f5f9;
-        color: #334155;
-        border: 1px solid #cbd5e1;
+        background: var(--color-bg-tertiary, #f1f5f9);
+        color: var(--color-text-primary, #334155);
+        border: 1px solid var(--color-border-default, #cbd5e1);
         cursor: pointer;
         transition: all 0.15s ease;
         user-select: none;
       }
       .batch-preset-pill:hover {
-        background: #e0f2fe;
-        color: #0369a1;
-        border-color: #7dd3fc;
+        background: rgba(2, 132, 199, 0.12);
+        color: var(--color-primary, #0369a1);
+        border-color: var(--color-primary, #7dd3fc);
         transform: translateY(-1px);
       }
       .batch-preset-pill.active {
-        background: #0284c7;
+        background: var(--color-primary, #0284c7);
         color: #ffffff;
-        border-color: #0284c7;
+        border-color: var(--color-primary, #0284c7);
       }
       .soal-editor-overlay {
         position: fixed;
         inset: 0;
-        background: rgba(0,0,0,0.5);
+        background: rgba(0,0,0,0.6);
         z-index: 99999;
         display: flex;
         align-items: center;
@@ -722,9 +720,11 @@ export async function renderKisi() {
         backdrop-filter: blur(4px);
       }
       .soal-editor-modal {
-        background: #fff;
+        background: var(--color-bg-elevated, #ffffff);
+        color: var(--color-text-primary, #0f172a);
+        border: 1px solid var(--color-border-subtle, #e2e8f0);
         border-radius: 16px;
-        box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+        box-shadow: 0 25px 50px rgba(0,0,0,0.3);
         width: 90%;
         max-width: 600px;
         max-height: 85vh;
@@ -737,8 +737,9 @@ export async function renderKisi() {
         to { opacity: 1; transform: scale(1) translateY(0); }
       }
       .soal-editor-modal h3 {
-        font-size: 16px;
+        font-size: 1rem;
         font-weight: 700;
+        color: var(--color-text-primary, #0f172a);
         margin: 0 0 16px;
         display: flex;
         align-items: center;
@@ -746,9 +747,9 @@ export async function renderKisi() {
       }
       .soal-editor-modal label {
         display: block;
-        font-size: 12px;
+        font-size: 0.75rem;
         font-weight: 600;
-        color: #475569;
+        color: var(--color-text-secondary, #475569);
         margin-bottom: 4px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -758,9 +759,11 @@ export async function renderKisi() {
       .soal-editor-modal select {
         width: 100%;
         padding: 10px 12px;
-        border: 1.5px solid #e2e8f0;
+        background: var(--color-bg-primary, #ffffff);
+        color: var(--color-text-primary, #0f172a);
+        border: 1.5px solid var(--color-border-default, #e2e8f0);
         border-radius: 10px;
-        font-size: 13px;
+        font-size: 0.8125rem;
         font-family: inherit;
         margin-bottom: 12px;
         transition: border-color 0.15s;
@@ -770,8 +773,8 @@ export async function renderKisi() {
       .soal-editor-modal input[type="text"]:focus,
       .soal-editor-modal select:focus {
         outline: none;
-        border-color: #3b82f6;
-        box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+        border-color: var(--color-primary, #3b82f6);
+        box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
       }
       .soal-editor-modal textarea {
         resize: vertical;
@@ -786,18 +789,20 @@ export async function renderKisi() {
       .soal-editor-modal .editor-actions button {
         padding: 10px 20px;
         border-radius: 10px;
-        font-size: 13px;
+        font-size: 0.8125rem;
         font-weight: 600;
         cursor: pointer;
         border: none;
         transition: all 0.15s;
       }
       .soal-editor-modal .btn-editor-cancel {
-        background: #f1f5f9;
-        color: #475569;
+        background: var(--color-bg-tertiary, #f1f5f9);
+        color: var(--color-text-secondary, #475569);
+        border: 1px solid var(--color-border-subtle, #e2e8f0);
       }
       .soal-editor-modal .btn-editor-cancel:hover {
-        background: #e2e8f0;
+        background: var(--color-border-subtle, #e2e8f0);
+        color: var(--color-text-primary, #0f172a);
       }
       .soal-editor-modal .btn-editor-save {
         background: var(--color-primary, #269494);
@@ -937,6 +942,8 @@ export async function renderKisi() {
         .app-header,
         .btn-remove-soal-image,
         .soal-actions,
+        .soal-audit-tag,
+        .quality-gate-banner,
         .soal-editor-overlay,
         #btn-launch-tts-game,
         .print-hidden,
@@ -1143,6 +1150,50 @@ async function preserveLocalBeforeSwitch() {
   return true;
 }
 
+function isKisiAdminUser() {
+  const role = String(state.user?.role || '').trim().toLowerCase();
+  const roleExt = String(state.user?.role_extended || state.user?.role_label || '').trim().toLowerCase();
+  return role === 'admin' || role === 'super_admin' || roleExt === 'admin' || roleExt === 'super_admin';
+}
+
+async function rebuildAssessmentCrosswordIfNeeded(data, formData) {
+  if (!data?.isian || data.isian.tipe !== 'Crossword' || !Array.isArray(data.isian.data)) return;
+  const words = data.isian.data
+    .map(q => ({
+      word: String(q?.kunci || '').toUpperCase().replace(/[^A-Z]/g, ''),
+      clue: String(q?.soal || '').trim() || 'Isi kata yang tepat',
+    }))
+    .filter(w => w.word.length >= 3 && w.word.length <= 20);
+  if (words.length < 3) {
+    data.isian.crossword = { success: false, grid: [], placements: [], unplaced: words.map(w => w.word) };
+    return;
+  }
+  try {
+    const startNumber = (data.pg?.length || 0) + 1;
+    const res = await api('/tts/custom', {
+      method: 'POST',
+      body: {
+        mataPelajaran: formData?.mataPelajaran || 'Umum',
+        topik: formData?.topik || 'Teka-Teki Silang',
+        jenjangKelas: formData?.jenjangKelas || 'Kelas 5',
+        startNumber,
+        words,
+      },
+    });
+    const rebuilt = res?.data?.crossword || res?.crossword;
+    if (rebuilt && rebuilt.success) {
+      data.isian.crossword = rebuilt;
+      for (const p of rebuilt.placements || []) {
+        if (p.originalIndex != null && data.isian.data[p.originalIndex]) {
+          data.isian.data[p.originalIndex].no = p.number;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Rebuild TTS grid warning:', err);
+  }
+}
+
 function commitAssessmentEdit(data, formData, { immediate = false } = {}) {
   activateAssessmentPackage(data, formData);
   saveLocalAssessmentCopy(data, formData);
@@ -1150,7 +1201,7 @@ function commitAssessmentEdit(data, formData, { immediate = false } = {}) {
   return immediate ? assessmentPackageSync.flush() : Promise.resolve({ queued: true });
 }
 
-function showPrintWarning(failures) {
+function showPrintWarning(failures, { onForcePrint = null } = {}) {
   const warning = document.getElementById('kisi-print-warning');
   if (!warning) return;
   if (!failures?.length) {
@@ -1164,12 +1215,14 @@ function showPrintWarning(failures) {
   message.className = 'm-0';
   message.textContent = `Cetak dan PDF ditahan karena gambar belum siap: ${questions}. Unggah ulang gambar asli atau pilih pengganti sebelum melanjutkan.`;
   warning.replaceChildren(message);
+  const actionsRow = document.createElement('div');
+  actionsRow.className = 'print:hidden mt-2 flex flex-wrap items-center gap-2';
   const context = assessmentPackageSync.context;
   if (context?.packageId && !context.foreign) {
     const recoveryToken = context.token;
     const recover = document.createElement('button');
     recover.type = 'button';
-    recover.className = 'print:hidden mt-2 rounded-lg border border-amber-500 px-3 py-1.5 text-xs font-bold';
+    recover.className = 'rounded-lg border border-amber-500 px-3 py-1.5 text-xs font-bold cursor-pointer';
     recover.textContent = 'Coba pulihkan gambar dari sumber lama';
     recover.addEventListener('click', async () => {
       recover.disabled = true;
@@ -1189,8 +1242,17 @@ function showPrintWarning(failures) {
         showToast(error.message || 'Sumber gambar lama tidak dapat dipulihkan. Unggah file asli atau pilih pengganti.', 'error');
       } finally { recover.disabled = false; }
     });
-    warning.append(recover);
+    actionsRow.append(recover);
   }
+  if (typeof onForcePrint === 'function') {
+    const forceBtn = document.createElement('button');
+    forceBtn.type = 'button';
+    forceBtn.className = 'rounded-lg border border-rose-400 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer';
+    forceBtn.textContent = 'Tetap Cetak Tanpa Gambar Bermasalah';
+    forceBtn.addEventListener('click', () => onForcePrint());
+    actionsRow.append(forceBtn);
+  }
+  if (actionsRow.childElementCount > 0) warning.append(actionsRow);
 }
 
 function warnForNativeAssessmentPrint() {
@@ -1902,10 +1964,19 @@ export function initKisi() {
       const printSnapshot = JSON.parse(JSON.stringify(stamp.data));
       const failures = await preflightAssessmentForPrint(printSnapshot);
       if (failures.length) {
-        showPrintWarning(failures);
-      } else {
-        showPrintWarning([]);
+        showPrintWarning(failures, {
+          onForcePrint: () => {
+            if (!exportStampUnchanged(stamp)) {
+              showToast('Soal berubah saat gambar diperiksa. Simpan perubahan lalu coba cetak lagi.', 'error');
+              return;
+            }
+            window.print();
+          },
+        });
+        showToast(`Cetak ditahan: ${failures.length} gambar soal belum siap. Perbaiki gambar atau pilih "Tetap Cetak".`, 'warning');
+        return;
       }
+      showPrintWarning([]);
       if (!exportStampUnchanged(stamp)) throw new Error('Soal berubah saat gambar diperiksa. Simpan perubahan lalu coba cetak lagi.');
       window.print();
     } catch (error) {
@@ -2130,12 +2201,14 @@ function renderResult(data, formData, packageOptions = {}) {
   const canvas = document.getElementById('asesmen-canvas');
 
   const origin = window.location.origin;
-  const kopSuratUrl = state.user?.kop_surat_url || `${origin}/static/kop_surat.png`;
+  const kopSuratUrl = escapeHtml(sanitizeSafeUrl(state.user?.kop_surat_url || '') || `${origin}/static/kop_surat.png`);
   const activeTA = escapeHtml(getActiveTahunAjaran());
-  const jenisUjianTitle = formData.jenisUjian === 'STS' ? 'SUMATIF TENGAH SEMESTER' :
-                          formData.jenisUjian === 'SAS' ? 'SUMATIF AKHIR SEMESTER' :
-                          formData.jenisUjian === 'ASAT' ? 'ASESMEN SUMATIF AKHIR TAHUN' :
-                          (formData.jenisUjian || 'ASESMEN PEMBELAJARAN');
+  const jenisUjianTitle = escapeHtml(
+    formData.jenisUjian === 'STS' ? 'SUMATIF TENGAH SEMESTER' :
+    formData.jenisUjian === 'SAS' ? 'SUMATIF AKHIR SEMESTER' :
+    formData.jenisUjian === 'ASAT' ? 'ASESMEN SUMATIF AKHIR TAHUN' :
+    (formData.jenisUjian || 'ASESMEN PEMBELAJARAN')
+  );
 
   // Lembar Pengesahan Template
   const renderPengesahanHTML = () => `
@@ -2159,11 +2232,11 @@ function renderResult(data, formData, packageOptions = {}) {
     </table>
   `;
 
-  // Helper render badge level kognitif resmi
+  // Helper render badge level kognitif resmi (L1 / L2 / L3)
   const renderLevelBadge = (level) => {
     const l = String(level || 'L1').toUpperCase();
-    if (l.includes('3')) return `<span class="badge-level-l3">L3</span>`;
-    if (l.includes('2')) return `<span class="badge-level-l2">L2</span>`;
+    if (l.includes('L3') || l.includes('HOTS') || /\bC[456]\b/.test(l)) return `<span class="badge-level-l3">L3</span>`;
+    if (l.includes('L2') || l.includes('MOTS') || /\bC3\b/.test(l)) return `<span class="badge-level-l2">L2</span>`;
     return `<span class="badge-level-l1">L1</span>`;
   };
 
@@ -2216,7 +2289,16 @@ function renderResult(data, formData, packageOptions = {}) {
   // -------------------------------------------------------------
   let htmlSoal = `<div id="section-soal-view" class="asesmen-view-section">`;
 
-  // Catatan: Quality Gate Audit Banner tidak ditampilkan di lembar canvas agar naskah soal tetap rapi
+  // Tampilkan banner halus (print:hidden) hanya jika ada butir yang ditandai Quality Gate untuk ditinjau guru
+  const flaggedCount = Number(data?._audit?.flagged_count || 0) || (data.pg || []).filter(q => q?.audit?.status === 'flagged').length;
+  if (flaggedCount > 0) {
+    htmlSoal += `
+      <div class="quality-gate-banner print:hidden mb-4 px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50/90 text-amber-900 text-xs font-sans flex items-center gap-2">
+        <i class="fas fa-shield-halved text-amber-600"></i>
+        <span><strong>Quality Gate:</strong> ${flaggedCount} butir soal ditandai untuk ditinjau guru (tidak ikut tercetak).</span>
+      </div>
+    `;
+  }
 
   htmlSoal += `
       <div style="text-align:center; margin-bottom: 20px;">
@@ -2308,8 +2390,12 @@ function renderResult(data, formData, packageOptions = {}) {
         <button type="button" class="btn-delete-soal" data-type="pg" data-index="${pgIdx}" title="Hapus Soal No. ${q.no}" aria-label="Hapus soal nomor ${q.no}"><i class="fas fa-trash-alt"></i></button>
       </div>`;
 
-      // Quality Gate badge tidak ditampilkan di canvas butir soal
-      const auditBadgeHTML = '';
+      // Tampilkan badge halus (print:hidden) hanya untuk soal yang ditandai Quality Gate
+      const auditIssues = Array.isArray(q?.audit?.issues) ? q.audit.issues : (Array.isArray(q?.audit?.warnings) ? q.audit.warnings : []);
+      const auditNote = String(q?.audit?.reason || q?.audit?.notes || auditIssues[0] || '').trim();
+      const auditBadgeHTML = q?.audit?.status === 'flagged'
+        ? `<div class="soal-audit-tag print:hidden inline-flex items-center gap-1.5 px-2 py-0.5 mb-1.5 rounded-md text-[10px] font-sans font-semibold bg-amber-50 text-amber-800 border border-amber-200" title="${escapeHtml(auditNote || 'Perlu tinjauan guru sebelum dicetak')}"><i class="fas fa-triangle-exclamation text-amber-600"></i><span>Perlu Tinjau${auditNote ? `: ${escapeHtml(auditNote.slice(0, 70))}` : ''}</span></div>`
+        : '';
 
       if (hasPgVisual) {
         htmlSoal += `
@@ -2434,7 +2520,7 @@ function renderResult(data, formData, packageOptions = {}) {
               </div>
               <div>
                 <h4 class="font-bold text-sm text-white font-sans">Mode Game TTS Interaktif Kelas</h4>
-                <p class="text-xs text-purple-200/80 font-sans">Mainkan teka-teki silang ini langsung di proyektor kelas bersama siswa!</p>
+                <p class="text-xs text-purple-200/80 font-sans">Mainkan teka-teki silang ini langsung di proyektor kelas bersama murid!</p>
               </div>
             </div>
             <button id="btn-launch-tts-game" type="button" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-extrabold text-xs shadow-lg hover:shadow-orange-500/30 hover:-translate-y-0.5 active:scale-95 transition-all flex items-center gap-2 cursor-pointer font-sans">
@@ -2444,7 +2530,7 @@ function renderResult(data, formData, packageOptions = {}) {
         `;
 
         htmlSoal += `<div style="margin: 20px 0;">`;
-        htmlSoal += `<table style="border-collapse:collapse; display:block; margin:0 auto; table-layout:fixed; width:auto;">`;
+        htmlSoal += `<table class="tts-grid-table" style="border-collapse:collapse; display:block; margin:0 auto; table-layout:fixed; width:auto;">`;
         for (let r = 0; r < cw.grid.length; r++) {
           htmlSoal += `<tr>`;
           for (let c = 0; c < cw.grid[r].length; c++) {
@@ -2995,21 +3081,21 @@ function openSoalEditor(type, index, data, formData) {
   // Gambar Section
   let currentGambarUrl = resolveRenderableImageSrc(q.gambar);
   const gambarSectionHTML = `
-    <div style="margin-bottom:14px; padding:12px; border:1.5px solid #e2e8f0; border-radius:12px; background:#f8fafc;">
+    <div style="margin-bottom:14px; padding:12px; border:1.5px solid var(--color-border-subtle); border-radius:12px; background:var(--color-bg-tertiary);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <label style="margin:0; font-size:12px; font-weight:700; color:#334155; display:flex; align-items:center; gap:6px;">
-          <i class="fas fa-image text-blue-600"></i> Gambar Ilustrasi Soal
+        <label style="margin:0; font-size:0.75rem; font-weight:700; color:var(--color-text-primary); display:flex; align-items:center; gap:6px;">
+          <i class="fas fa-image text-blue-600 dark:text-blue-400"></i> Gambar Ilustrasi Soal
         </label>
-        <span id="editor-img-status" class="text-xs font-semibold ${currentGambarUrl ? 'text-emerald-600' : 'text-slate-400'}">
+        <span id="editor-img-status" class="text-xs font-semibold ${currentGambarUrl ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--color-text-tertiary)]'}">
           ${currentGambarUrl ? '✓ Ada Gambar' : 'Tanpa Gambar'}
         </span>
       </div>
 
-      <div id="editor-image-preview-box" style="margin-bottom:10px; ${currentGambarUrl ? 'display:flex;' : 'display:none;'} align-items:center; gap:12px; background:#fff; padding:8px; border-radius:8px; border:1px solid #e2e8f0;">
-        <img id="editor-img-thumb" src="${escapeHtml(currentGambarUrl)}" style="max-width:140px; max-height:85px; width:auto; height:auto; object-fit:contain; border-radius:6px; background:#f1f5f9; padding:2px;" alt="Pratinjau">
+      <div id="editor-image-preview-box" style="margin-bottom:10px; ${currentGambarUrl ? 'display:flex;' : 'display:none;'} align-items:center; gap:12px; background:var(--color-bg-elevated); padding:8px; border-radius:8px; border:1px solid var(--color-border-subtle);">
+        <img id="editor-img-thumb" src="${escapeHtml(currentGambarUrl)}" style="max-width:140px; max-height:85px; width:auto; height:auto; object-fit:contain; border-radius:6px; background:#ffffff; padding:2px;" alt="Pratinjau">
         <div style="flex:1;">
-          <p class="text-[11px] text-slate-500 m-0 mb-1">Gambar aktif untuk soal ini.</p>
-          <button type="button" id="btn-editor-remove-img" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
+          <p class="text-xs text-[var(--color-text-secondary)] m-0 mb-1">Gambar aktif untuk soal ini.</p>
+          <button type="button" id="btn-editor-remove-img" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-md text-xs font-semibold cursor-pointer inline-flex items-center gap-1">
             <i class="fas fa-trash-alt"></i> Hapus Gambar
           </button>
         </div>
@@ -3017,14 +3103,14 @@ function openSoalEditor(type, index, data, formData) {
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
         <div>
-          <label style="font-size:11px; text-transform:none; margin-bottom:3px; color:#64748b;"><i class="fas fa-upload text-indigo-500 mr-1"></i> Upload dari Komputer:</label>
-          <input type="file" id="editor-file-upload" accept="image/*" class="w-full bg-white border border-slate-200 rounded-lg p-1.5 text-[11px] cursor-pointer">
+          <label style="font-size:0.6875rem; text-transform:none; margin-bottom:3px; color:var(--color-text-secondary);"><i class="fas fa-upload text-indigo-500 dark:text-indigo-400 mr-1"></i> Upload dari Komputer:</label>
+          <input type="file" id="editor-file-upload" accept="image/*" class="w-full bg-[var(--color-bg-elevated)] text-[var(--color-text-primary)] border border-[var(--color-border-default)] rounded-lg p-1.5 text-xs cursor-pointer">
         </div>
         <div>
-          <label style="font-size:11px; text-transform:none; margin-bottom:3px; color:#64748b;"><i class="fas fa-link text-emerald-500 mr-1"></i> Tempel Link / URL Internet:</label>
+          <label style="font-size:0.6875rem; text-transform:none; margin-bottom:3px; color:var(--color-text-secondary);"><i class="fas fa-link text-emerald-500 dark:text-emerald-400 mr-1"></i> Tempel Link / URL Internet:</label>
           <div style="display:flex; gap:4px;">
-            <input type="text" id="editor-url-input" placeholder="https://..." value="${escapeHtml(currentGambarUrl.startsWith('data:') ? '' : currentGambarUrl)}" style="font-size:11px; padding:6px 8px; margin-bottom:0;" class="flex-1">
-            <button type="button" id="btn-editor-apply-url" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer">Pasang</button>
+            <input type="text" id="editor-url-input" placeholder="https://..." value="${escapeHtml(currentGambarUrl.startsWith('data:') ? '' : currentGambarUrl)}" style="font-size:0.6875rem; padding:6px 8px; margin-bottom:0;" class="flex-1">
+            <button type="button" id="btn-editor-apply-url" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 rounded-lg text-xs font-semibold cursor-pointer">Pasang</button>
           </div>
         </div>
       </div>
@@ -3038,18 +3124,18 @@ function openSoalEditor(type, index, data, formData) {
       <h3><i class="fas fa-pencil-alt" style="color:#2563eb"></i> Edit Soal & Kisi-Kisi ${typeLabel} No. ${q.no}</h3>
       
       <!-- Kisi-kisi metadata fields -->
-      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:12px; margin-bottom:14px;">
-        <h4 style="font-size:11px; font-weight:800; color:#334155; margin:0 0 8px 0; text-transform:uppercase; letter-spacing:0.5px;">
-          <i class="fas fa-th-list text-teal-600 mr-1"></i> Data Kisi-Kisi Soal (Standar Puspendik)
+      <div style="background:var(--color-bg-tertiary,#f8fafc); border:1px solid var(--color-border-default,#cbd5e1); border-radius:10px; padding:12px; margin-bottom:14px;">
+        <h4 style="font-size:0.6875rem; font-weight:800; color:var(--color-text-primary,#334155); margin:0 0 8px 0; text-transform:uppercase; letter-spacing:0.5px;">
+          <i class="fas fa-th-list text-teal-600 dark:text-teal-400 mr-1"></i> Data Kisi-Kisi Soal (Standar Puspendik)
         </h4>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
           <div>
-            <label style="font-size:10.5px;">Materi Pokok</label>
-            <input type="text" id="edit-materi" value="${escapeHtml(q.materi || '')}" style="margin-bottom:0; font-size:12px;">
+            <label style="font-size:0.65625rem;">Materi Pokok</label>
+            <input type="text" id="edit-materi" value="${escapeHtml(q.materi || '')}" style="margin-bottom:0; font-size:0.75rem;">
           </div>
           <div>
-            <label style="font-size:10.5px;">Level Kognitif</label>
-            <select id="edit-level" style="margin-bottom:0; font-size:12px;">
+            <label style="font-size:0.65625rem;">Level Kognitif</label>
+            <select id="edit-level" style="margin-bottom:0; font-size:0.75rem;">
               <option value="L1" ${q.level === 'L1' ? 'selected' : ''}>L1 - Pengetahuan & Pemahaman</option>
               <option value="L2" ${q.level === 'L2' ? 'selected' : ''}>L2 - Aplikasi / Penerapan</option>
               <option value="L3" ${q.level === 'L3' ? 'selected' : ''}>L3 - Penalaran / HOTS</option>
@@ -3057,20 +3143,20 @@ function openSoalEditor(type, index, data, formData) {
           </div>
         </div>
         <div style="margin-bottom:8px;">
-          <label style="font-size:10.5px;">Elemen CP</label>
-          <input type="text" id="edit-elemen" value="${escapeHtml(q.elemen || '')}" placeholder="Contoh: Bilangan / Aljabar / Membaca dan Memirsa" style="margin-bottom:0; font-size:12px;">
+          <label style="font-size:0.65625rem;">Elemen CP</label>
+          <input type="text" id="edit-elemen" value="${escapeHtml(q.elemen || '')}" placeholder="Contoh: Bilangan / Aljabar / Membaca dan Memirsa" style="margin-bottom:0; font-size:0.75rem;">
         </div>
         <div style="margin-bottom:8px;">
-          <label style="font-size:10.5px;">Capaian Pembelajaran (CP)</label>
-          <textarea id="edit-cp" rows="2" style="margin-bottom:0; font-size:12px; min-height:55px;">${escapeHtml(q.cp || '')}</textarea>
+          <label style="font-size:0.65625rem;">Capaian Pembelajaran (CP)</label>
+          <textarea id="edit-cp" rows="2" style="margin-bottom:0; font-size:0.75rem; min-height:55px;">${escapeHtml(q.cp || '')}</textarea>
         </div>
         <div style="margin-bottom:8px;">
-          <label style="font-size:10.5px;">Tujuan Pembelajaran (TP)</label>
-          <textarea id="edit-tp" rows="2" style="margin-bottom:0; font-size:12px; min-height:55px;">${escapeHtml(q.tp || '')}</textarea>
+          <label style="font-size:0.65625rem;">Tujuan Pembelajaran (TP)</label>
+          <textarea id="edit-tp" rows="2" style="margin-bottom:0; font-size:0.75rem; min-height:55px;">${escapeHtml(q.tp || '')}</textarea>
         </div>
         <div>
-          <label style="font-size:10.5px;">Indikator Soal</label>
-          <textarea id="edit-indikator" rows="2" style="margin-bottom:0; font-size:12px; min-height:55px;">${escapeHtml(q.indikator || '')}</textarea>
+          <label style="font-size:0.65625rem;">Indikator Soal</label>
+          <textarea id="edit-indikator" rows="2" style="margin-bottom:0; font-size:0.75rem; min-height:55px;">${escapeHtml(q.indikator || '')}</textarea>
         </div>
       </div>
 
@@ -3245,6 +3331,9 @@ function openSoalEditor(type, index, data, formData) {
 
     overlay.remove();
     document.removeEventListener('keydown', escHandler);
+    if (type === 'isian' && data?.isian?.tipe === 'Crossword') {
+      await rebuildAssessmentCrosswordIfNeeded(data, formData);
+    }
     commitAssessmentEdit(data, formData);
     renderResult(data, formData);
     showToast(`Soal & Kisi-Kisi ${typeLabel} No. ${q.no} berhasil diperbarui.`, 'success');
@@ -3272,28 +3361,29 @@ function openChangeImageModal(type, qIdx, data, formData) {
   let imageSelectionChanged = false;
   let pendingUploadAssetId = createAssessmentAssetId();
 
+  const safeSelectedImgAttr = escapeHtml(selectedImageUrl || '');
   const overlay = document.createElement('div');
   overlay.className = 'soal-editor-overlay soal-image-modal-overlay';
   overlay.innerHTML = `
     <div class="soal-editor-modal" style="max-width: 540px;">
-      <h3><i class="fas fa-image" style="color:#2563eb"></i> Kelola Gambar / Stimulus Soal No. ${q.no}</h3>
+      <h3><i class="fas fa-image text-blue-600 dark:text-blue-400"></i> Kelola Gambar / Stimulus Soal No. ${escapeHtml(String(q.no ?? ''))}</h3>
       
-      <div style="text-align:center; margin-bottom:16px; background:#f8fafc; padding:12px; border-radius:10px; border:1px dashed #cbd5e1;">
-        <label style="margin-bottom:8px; display:block; font-size:11px; font-weight:600; color:#64748b;">Pratinjau Stimulus Visual:</label>
+      <div style="text-align:center; margin-bottom:16px; background:var(--color-bg-tertiary,#f8fafc); padding:12px; border-radius:10px; border:1px dashed var(--color-border-default,#cbd5e1);">
+        <label style="margin-bottom:8px; display:block; font-size:0.6875rem; font-weight:600;">Pratinjau Stimulus Visual:</label>
         <div style="display:flex; justify-content:center; align-items:center; min-height:120px;">
-          <img id="img-change-preview" src="${selectedImageUrl || ''}" style="max-width:240px; max-height:160px; width:auto; height:auto; object-fit:contain; border-radius:6px; border:1px solid #e2e8f0; background:#fff; ${selectedImageUrl ? '' : 'display:none;'}" alt="Pratinjau">
-          <p id="img-change-empty" style="color:#94a3b8; font-size:12px; margin:0; ${selectedImageUrl ? 'display:none;' : ''}">Belum ada gambar/diagram yang dipilih</p>
+          <img id="img-change-preview" src="${safeSelectedImgAttr}" style="max-width:240px; max-height:160px; width:auto; height:auto; object-fit:contain; border-radius:6px; border:1px solid #e2e8f0; background:#fff; ${selectedImageUrl ? '' : 'display:none;'}" alt="Pratinjau">
+          <p id="img-change-empty" style="color:var(--color-text-tertiary,#94a3b8); font-size:0.75rem; margin:0; ${selectedImageUrl ? 'display:none;' : ''}">Belum ada gambar/diagram yang dipilih</p>
         </div>
       </div>
 
       <!-- Option 3: Diagram SVG Vektor -->
-      <div style="margin-bottom:14px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:10px;">
-        <label style="font-size:11.5px; font-weight:700; color:#0369a1; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-          <i class="fas fa-bezier-curve text-sky-600"></i> Pilih dari 200 Diagram Vektor SVG Khusus SD
+      <div class="bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70" style="margin-bottom:14px; border-radius:10px; padding:10px;">
+        <label class="text-sky-700 dark:text-sky-300" style="font-size:0.71875rem; font-weight:700; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+          <i class="fas fa-bezier-curve text-sky-600 dark:text-sky-400"></i> Pilih dari 200 Diagram Vektor SVG Khusus SD
         </label>
-        <input type="text" id="modal-svg-search" placeholder="Cari cepat diagram SD (misal: fotosintesis, kubus satuan, pecahan, kalender)..." class="w-full text-xs bg-white border border-sky-200 rounded-lg px-2.5 py-1.5 mb-2" style="margin-bottom:6px;">
+        <input type="text" id="modal-svg-search" placeholder="Cari cepat diagram SD (misal: fotosintesis, kubus satuan, pecahan, kalender)..." class="w-full text-xs rounded-lg px-2.5 py-1.5 mb-2" style="margin-bottom:6px;">
         <div style="display:flex; gap:6px;">
-          <select id="modal-svg-select" class="flex-1 text-xs bg-white border border-sky-300 rounded-lg p-2 cursor-pointer" style="margin-bottom:0;">
+          <select id="modal-svg-select" class="flex-1 text-xs rounded-lg p-2 cursor-pointer" style="margin-bottom:0;">
             <option value="">-- Memuat Katalog 200 Diagram SVG SD... --</option>
           </select>
           <button type="button" id="modal-btn-apply-svg" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap inline-flex items-center gap-1 shadow-sm">
@@ -3302,10 +3392,10 @@ function openChangeImageModal(type, qIdx, data, formData) {
         </div>
 
         <!-- Panel Interaktif Quick Tweak Parameter & Dimensi -->
-        <div id="modal-svg-param-panel" style="display:none; margin-top:10px; padding:9px 12px; background:#e0f2fe; border-radius:8px; border:1px solid #7dd3fc;">
+        <div id="modal-svg-param-panel" class="bg-sky-100/80 dark:bg-sky-900/40 border border-sky-300 dark:border-sky-700/70" style="display:none; margin-top:10px; padding:9px 12px; border-radius:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span style="font-size:11px; font-weight:700; color:#0369a1;"><i class="fas fa-sliders-h mr-1"></i> Sesuaikan Angka Dimensi / Parameter:</span>
-            <span style="font-size:9.5px; color:#0284c7; font-weight:600;"><i class="fas fa-bolt text-amber-500 mr-0.5"></i>Pratinjau Live</span>
+            <span class="text-sky-800 dark:text-sky-200" style="font-size:0.6875rem; font-weight:700;"><i class="fas fa-sliders-h mr-1"></i> Sesuaikan Angka Dimensi / Parameter:</span>
+            <span class="text-sky-700 dark:text-sky-300" style="font-size:0.625rem; font-weight:600;"><i class="fas fa-bolt text-amber-500 mr-0.5"></i>Pratinjau Live</span>
           </div>
           <div id="modal-svg-param-fields" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(95px, 1fr)); gap:6px;"></div>
         </div>
@@ -3313,21 +3403,21 @@ function openChangeImageModal(type, qIdx, data, formData) {
 
       <!-- Option 1: Upload File -->
       <div style="margin-bottom:12px;">
-        <label style="font-size:11px; font-weight:600; color:#475569;"><i class="fas fa-upload mr-1 text-indigo-500"></i> Atau Upload dari Komputer / Laptop:</label>
-        <input type="file" id="modal-file-input" accept="image/*" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs cursor-pointer">
+        <label style="font-size:0.6875rem; font-weight:600;"><i class="fas fa-upload mr-1 text-indigo-500"></i> Atau Upload dari Komputer / Laptop:</label>
+        <input type="file" id="modal-file-input" accept="image/*" class="w-full bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] border border-[var(--color-border-default)] rounded-lg p-2 text-xs cursor-pointer">
       </div>
 
       <!-- Option 2: URL Link -->
       <div style="margin-bottom:16px;">
-        <label style="font-size:11px; font-weight:600; color:#475569;"><i class="fas fa-link mr-1 text-emerald-500"></i> Atau Tempel Link Gambar dari Internet:</label>
+        <label style="font-size:0.6875rem; font-weight:600;"><i class="fas fa-link mr-1 text-emerald-500"></i> Atau Tempel Link Gambar dari Internet:</label>
         <div style="display:flex; gap:6px;">
-          <input type="text" id="modal-url-input" placeholder="https://..." value="${selectedImageUrl.startsWith('data:') ? '' : selectedImageUrl}" style="margin-bottom:0;" class="flex-1 text-xs">
-          <button type="button" id="modal-btn-apply-url" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap">Cek Link</button>
+          <input type="text" id="modal-url-input" placeholder="https://..." value="${selectedImageUrl.startsWith('data:') ? '' : safeSelectedImgAttr}" style="margin-bottom:0;" class="flex-1 text-xs">
+          <button type="button" id="modal-btn-apply-url" class="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap">Cek Link</button>
         </div>
       </div>
 
       <div class="editor-actions" style="justify-content:space-between; align-items:center;">
-        <button type="button" id="modal-btn-remove-this-img" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg text-xs font-semibold cursor-pointer">
+        <button type="button" id="modal-btn-remove-this-img" class="px-3 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold cursor-pointer">
           <i class="fas fa-trash-alt mr-1"></i> Hapus Gambar
         </button>
         <div style="display:flex; gap:8px;">
@@ -3541,8 +3631,8 @@ function openChangeImageModal(type, qIdx, data, formData) {
       if (d.type === 'select') {
         html += `
           <div>
-            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${escapeHtml(d.label)}:</label>
-            <select data-param-key="${escapeHtml(d.key)}" data-param-kind="select" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
+            <label style="font-size:0.625rem; font-weight:600; display:block; margin-bottom:2px;" class="text-sky-700 dark:text-sky-300">${escapeHtml(d.label)}:</label>
+            <select data-param-key="${escapeHtml(d.key)}" data-param-kind="select" class="svg-param-input w-full text-xs bg-white dark:bg-slate-900 text-[var(--color-text-primary)] border border-sky-300 dark:border-sky-700 rounded p-1">
               ${d.opts.map(opt => `<option value="${escapeHtml(opt)}" ${String(opt) === String(val) ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
             </select>
           </div>
@@ -3550,8 +3640,8 @@ function openChangeImageModal(type, qIdx, data, formData) {
       } else if (d.type === 'boolean') {
         html += `
           <div>
-            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${escapeHtml(d.label)}:</label>
-            <select data-param-key="${escapeHtml(d.key)}" data-param-kind="boolean" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
+            <label style="font-size:0.625rem; font-weight:600; display:block; margin-bottom:2px;" class="text-sky-700 dark:text-sky-300">${escapeHtml(d.label)}:</label>
+            <select data-param-key="${escapeHtml(d.key)}" data-param-kind="boolean" class="svg-param-input w-full text-xs bg-white dark:bg-slate-900 text-[var(--color-text-primary)] border border-sky-300 dark:border-sky-700 rounded p-1">
               <option value="true" ${val ? 'selected' : ''}>Aktif / Ya</option>
               <option value="false" ${!val ? 'selected' : ''}>Nonaktif / Tidak</option>
             </select>
@@ -3561,8 +3651,8 @@ function openChangeImageModal(type, qIdx, data, formData) {
         const inputType = d.type === 'number' ? 'number' : 'text';
         html += `
           <div>
-            <label style="font-size:9.5px; font-weight:600; color:#0369a1; display:block; margin-bottom:2px;">${escapeHtml(d.label)}:</label>
-            <input type="${inputType}" ${inputType === 'number' ? 'step="any"' : ''} data-param-key="${escapeHtml(d.key)}" data-param-kind="${escapeHtml(d.type || 'text')}" value="${escapeHtml(val)}" class="svg-param-input w-full text-[11px] bg-white border border-sky-300 rounded p-1">
+            <label style="font-size:0.625rem; font-weight:600; display:block; margin-bottom:2px;" class="text-sky-700 dark:text-sky-300">${escapeHtml(d.label)}:</label>
+            <input type="${inputType}" ${inputType === 'number' ? 'step="any"' : ''} data-param-key="${escapeHtml(d.key)}" data-param-kind="${escapeHtml(d.type || 'text')}" value="${escapeHtml(val)}" class="svg-param-input w-full text-xs bg-white dark:bg-slate-900 text-[var(--color-text-primary)] border border-sky-300 dark:border-sky-700 rounded p-1">
           </div>
         `;
       }
@@ -3828,7 +3918,7 @@ function openChangeImageModal(type, qIdx, data, formData) {
 // ============================================================
 // DELETE SOAL WITH AUTO-RENUMBER
 // ============================================================
-function deleteSoal(type, index, data, formData) {
+async function deleteSoal(type, index, data, formData) {
   let arr;
   let typeLabel;
   if (type === 'pg') { arr = data.pg; typeLabel = 'PG'; }
@@ -3852,6 +3942,10 @@ function deleteSoal(type, index, data, formData) {
   if (data.pg) data.pg.forEach((q, i) => { q.no = runNo++; });
   if (data.isian?.data) data.isian.data.forEach(q => { q.no = runNo++; });
   if (data.uraian) data.uraian.forEach(q => { q.no = runNo++; });
+
+  if (type === 'isian' && data?.isian?.tipe === 'Crossword') {
+    await rebuildAssessmentCrosswordIfNeeded(data, formData);
+  }
 
   commitAssessmentEdit(data, formData);
   renderResult(data, formData);
@@ -3904,6 +3998,10 @@ async function batchDeleteSoal(data, formData) {
   if (data.isian?.data) data.isian.data.forEach(q => { q.no = runNo++; });
   if (data.uraian) data.uraian.forEach(q => { q.no = runNo++; });
 
+  if (data?.isian?.tipe === 'Crossword' && selected.some(s => s.type === 'isian')) {
+    await rebuildAssessmentCrosswordIfNeeded(data, formData);
+  }
+
   _selectedBatchItems.clear();
   updateBatchBarUI();
   commitAssessmentEdit(data, formData);
@@ -3940,7 +4038,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
             <i class="fas fa-wand-magic-sparkles text-sm"></i>
           </div>
           <div>
-            <h3 style="margin:0; font-size:15px; font-weight:800;" class="text-slate-900 dark:text-white">
+            <h3 style="margin:0; font-size:0.9375rem; font-weight:800;" class="text-slate-900 dark:text-white">
               Regenerate ${selectedList.length} Butir Soal Pilihan (1 Call AI Efisien)
             </h3>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 m-0">
@@ -3948,14 +4046,14 @@ function openBatchRegenerateModal(selectedList, data, formData) {
             </p>
           </div>
         </div>
-        <button type="button" aria-label="Tutup modal tambah soal" class="btn-batch-modal-close text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg p-1 cursor-pointer">
+        <button type="button" aria-label="Tutup modal regenerate soal" class="btn-batch-modal-close text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg p-1 cursor-pointer">
           <i class="fas fa-times"></i>
         </button>
       </div>
 
       <!-- Chips of selected questions -->
       <div style="margin-bottom: 14px;">
-        <label style="margin-bottom:6px; font-size:11px; font-weight:700; color:#475569;">Daftar Soal yang Akan Diganti:</label>
+        <label style="margin-bottom:6px; font-size:0.6875rem; font-weight:700;">Daftar Soal yang Akan Diganti:</label>
         <div class="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 max-h-28 overflow-y-auto">
           ${selectedList.map(it => `
             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 text-xs font-bold border border-teal-500/20 dark:border-teal-800">
@@ -3968,7 +4066,7 @@ function openBatchRegenerateModal(selectedList, data, formData) {
 
       <!-- Quick Preset Pills -->
       <div style="margin-bottom: 14px;">
-        <label style="margin-bottom:6px; font-size:11px; font-weight:700; color:#475569;">Preset Arahan Pedagogis (Klik untuk memilih):</label>
+        <label style="margin-bottom:6px; font-size:0.6875rem; font-weight:700;">Preset Arahan Pedagogis (Klik untuk memilih):</label>
         <div class="flex flex-wrap gap-1.5" id="batch-presets-container">
           <button type="button" class="batch-preset-pill" data-preset="Buatkan soal dengan kalimat lebih ringkas, ramah anak usia SD, dan kosakata mudah dipahami.">
             👶 Lebih Sederhana & Ramah Anak
@@ -3990,14 +4088,14 @@ function openBatchRegenerateModal(selectedList, data, formData) {
 
       <!-- Custom Prompt Textarea -->
       <div style="margin-bottom: 14px;">
-        <label style="margin-bottom:4px; font-size:11px; font-weight:700; color:#475569;">Instruksi Khusus untuk AI (Opsional):</label>
+        <label style="margin-bottom:4px; font-size:0.6875rem; font-weight:700;">Instruksi Khusus untuk AI (Opsional):</label>
         <textarea id="batch-regen-custom-prompt" rows="3" placeholder="Contoh: Nomor 3 & 5 fokus pada pengamalan sila ke-3 di kelas, nomor 7 soal analisis studi kasus, nomor 13 uraian dengan rubrik penskoran detail..."></textarea>
       </div>
 
       <!-- Notice Banner -->
       <div class="bg-teal-50 dark:bg-teal-950/30 border border-teal-500/20 dark:border-teal-800" style="margin-bottom: 16px; padding: 12px; border-radius: 12px; display: flex; align-items: flex-start; gap: 10px;">
-        <i class="fas fa-shield-halved text-teal-600 mt-0.5 text-sm shrink-0"></i>
-        <div class="text-teal-950 dark:text-teal-200" style="font-size: 11.5px; line-height: 1.45;">
+        <i class="fas fa-shield-halved text-teal-600 dark:text-teal-400 mt-0.5 text-sm shrink-0"></i>
+        <div class="text-teal-950 dark:text-teal-200" style="font-size: 0.71875rem; line-height: 1.45;">
           <b>Surgical 1-Call AI & Zero Duplicate Guarantee:</b>
           <div class="text-teal-900/90 dark:text-teal-300" style="margin-top: 2px;">
             Seluruh ${selectedList.length} nomor soal diproses serentak dalam 1 request cerdas. AI menerima wacana soal lain yang ada agar materi tidak tumpang tindih, dan stimulus gambar baru otomatis diverifikasi bebas duplikasi.
@@ -4292,6 +4390,10 @@ async function setBankSoalShare(id, share) {
   return res.data;
 }
 
+// Module-scoped reference for refreshing active Bank Soal modal in-place (hoisted before bindShareButtons)
+let activeBankSoalRefresh = null;
+let _bankSoalLoadNonce = 0;
+
 function bindShareButtons(scope) {
   scope.querySelectorAll('.bs-share-btn').forEach(btn => {
     btn.addEventListener('click', async (e) => {
@@ -4331,10 +4433,6 @@ function bindShareButtons(scope) {
     });
   });
 }
-
-// Global reference for refreshing active modal in-place
-let activeBankSoalRefresh = null;
-let _bankSoalLoadNonce = 0;
 
 async function applyBankSoalPackage(id) {
   if (!await preserveLocalBeforeSwitch()) return;
@@ -4435,7 +4533,7 @@ async function openBankSoalDrawer(initialFilters = {}) {
     <div class="bg-white dark:bg-slate-900 w-full max-w-5xl xl:max-w-6xl h-[92vh] max-h-[94vh] rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 relative z-10 flex flex-col overflow-hidden animate-scale-up">
 
       <!-- Header -->
-      <div class="px-6 py-4 sm:px-8 sm:py-4.5 bg-gradient-to-r from-violet-950 via-indigo-950 to-slate-900 text-white flex items-center justify-between border-b border-violet-800/40 shrink-0">
+      <div class="px-6 py-4 sm:px-8 sm:py-4 bg-gradient-to-r from-violet-950 via-indigo-950 to-slate-900 text-white flex items-center justify-between border-b border-violet-800/40 shrink-0">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-2xl bg-violet-500/20 border border-violet-400/30 flex items-center justify-center text-violet-300 shadow-inner">
             <i class="fas fa-database text-lg"></i>
@@ -4449,7 +4547,7 @@ async function openBankSoalDrawer(initialFilters = {}) {
           </div>
         </div>
         <div class="flex items-center gap-2">
-          ${state.user?.role === 'admin' ? `<button id="bs-moderation-btn" class="h-9 px-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-white text-xs font-semibold transition-colors cursor-pointer" title="Antrean moderasi: hanya ajuan eksplisit pemilik">Moderasi</button>` : ''}
+          ${isKisiAdminUser() ? `<button id="bs-moderation-btn" class="h-9 px-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-white text-xs font-semibold transition-colors cursor-pointer" title="Antrean moderasi: hanya ajuan eksplisit pemilik">Moderasi</button>` : ''}
           <button type="button" id="bs-refresh-btn" aria-label="Muat ulang bank soal" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" title="Segarkan data">
             <i class="fas fa-rotate text-xs"></i>
           </button>
@@ -4624,7 +4722,7 @@ async function openBankSoalDrawer(initialFilters = {}) {
       } else {
         grid.innerHTML = items.map(item => {
           const isOwner = item.user_id === state.user?.id;
-          const isMine = isOwner || (state.user?.role === 'admin');
+          const isMine = isOwner || isKisiAdminUser();
           const canShare = isOwner && Number(item.is_hidden) !== 1 && Number(item.is_public) !== 1;
           const canWithdraw = isOwner && (Number(item.is_public) === 1 || Number(item.is_hidden) === 1);
           return `
@@ -4779,11 +4877,12 @@ async function openBankSoalDrawer(initialFilters = {}) {
           <i class="fas fa-exclamation-triangle text-2xl mb-2"></i>
           <p class="font-bold text-sm">Gagal memuat Bank Soal</p>
           <p class="text-xs text-rose-600/80 mt-1">${escBs(err.message || 'Terjadi kesalahan jaringan')}</p>
-          <button onclick="activeBankSoalRefresh?.()" class="mt-3 px-4 py-1.5 bg-white border border-rose-300 text-rose-700 rounded-xl text-xs font-semibold hover:bg-rose-50">
+          <button type="button" id="bs-retry-load-btn" class="mt-3 px-4 py-1.5 bg-white border border-rose-300 text-rose-700 rounded-xl text-xs font-semibold hover:bg-rose-50 cursor-pointer">
             Coba Lagi
           </button>
         </div>
       `;
+      grid.querySelector('#bs-retry-load-btn')?.addEventListener('click', () => loadBankSoalData());
     }
   }
 
@@ -4920,7 +5019,7 @@ async function openBankSoalDetail(id) {
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">${escBs(soal.mata_pelajaran)}</span>
             <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">${escBs(soal.jenjang_kelas)}</span>
             ${soal.jenis_ujian ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">${escBs(soal.jenis_ujian)}</span>` : ''}
-            ${(soal.user_id === state.user?.id || state.user?.role === 'admin') ? bsStatusBadge(soal) : ''}
+            ${(soal.user_id === state.user?.id || isKisiAdminUser()) ? bsStatusBadge(soal) : ''}
           </div>
           ${soal.user_id === state.user?.id ? `<div class="flex flex-wrap items-center gap-2 mt-2">
             ${Number(soal.is_hidden) !== 1 && Number(soal.is_public) !== 1 ? `<button type="button" class="bs-share-btn px-3 py-1.5 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-semibold cursor-pointer" data-id="${soal.id}">Bagikan · perlu moderasi</button>` : ''}
@@ -4976,11 +5075,22 @@ async function openBankSoalDetail(id) {
             <div class="p-5 space-y-4 text-sm text-slate-700 dark:text-slate-300 max-h-64 overflow-y-auto">
               ${(content.pg || []).slice(0, 5).map((q, i) => `
                 <div class="pb-3 ${i < 4 ? 'border-b border-slate-100' : ''}">
-                  <p class="font-semibold text-xs text-slate-800 dark:text-white">${q.no || i+1}. ${escBs(q.soal)}</p>
+                  <p class="font-semibold text-xs text-slate-800 dark:text-white">${escBs(String(q.no || i+1))}. ${escBs(q.soal)}</p>
                   ${q.opsi ? `<div class="mt-1.5 ml-4 space-y-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    ${Object.entries(q.opsi).map(([k,v]) => `<p class="${k === q.kunci ? 'text-emerald-700 dark:text-emerald-400 font-bold' : ''}">${k}. ${escBs(v)} ${k === q.kunci ? '✓' : ''}</p>`).join('')}
+                    ${Object.entries(q.opsi).map(([k,v]) => `<p class="${k === q.kunci ? 'text-emerald-700 dark:text-emerald-400 font-bold' : ''}">${escBs(k)}. ${escBs(v)} ${k === q.kunci ? '✓' : ''}</p>`).join('')}
                   </div>` : ''}
-                  ${q.level ? `<span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${q.level === 'HOTS' ? 'bg-rose-100 text-rose-700' : q.level === 'MOTS' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">${q.level}</span>` : ''}
+                  ${q.level ? (() => {
+                    const lv = String(q.level).toUpperCase();
+                    const isL3 = lv.includes('L3') || lv.includes('HOTS') || /\bC[456]\b/.test(lv);
+                    const isL2 = !isL3 && (lv.includes('L2') || lv.includes('MOTS') || /\bC3\b/.test(lv));
+                    const badgeCls = isL3
+                      ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                      : isL2
+                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300';
+                    const badgeLabel = isL3 ? 'L3' : (isL2 ? 'L2' : 'L1');
+                    return `<span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}" title="${escBs(q.level)}">${badgeLabel}</span>`;
+                  })() : ''}
                 </div>
               `).join('')}
               ${pgCount > 5 ? `<p class="text-xs text-slate-400 italic text-center">...dan ${pgCount - 5} soal PG lainnya</p>` : ''}
@@ -5027,14 +5137,15 @@ async function openBankSoalDetail(id) {
               <i class="fas fa-download"></i> Gunakan Soal Ini
             </button>
             ${!soal.is_mine ? `
-              <button id="bs-rate-btn" class="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-full font-semibold text-xs border border-amber-200 transition-all flex items-center gap-2 cursor-pointer">
+              <button type="button" id="bs-rate-btn" class="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 rounded-full font-semibold text-xs border border-amber-200 dark:border-amber-800 transition-all flex items-center gap-2 cursor-pointer">
                 <i class="fas fa-star"></i> ${soal.my_review ? 'Edit Rating' : 'Beri Rating'}
               </button>
-            ` : `
-              <button id="bs-delete-btn" class="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-full font-semibold text-xs border border-rose-200 transition-all flex items-center gap-2 cursor-pointer">
+            ` : ''}
+            ${(soal.is_mine || isKisiAdminUser()) ? `
+              <button type="button" id="bs-delete-btn" class="px-4 py-2.5 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 rounded-full font-semibold text-xs border border-rose-200 dark:border-rose-800 transition-all flex items-center gap-2 cursor-pointer">
                 <i class="fas fa-trash-alt"></i> Hapus dari Bank
               </button>
-            `}
+            ` : ''}
           </div>
           <button id="bs-detail-close-bottom" class="px-5 py-2.5 rounded-full text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer">
             Tutup
@@ -5080,7 +5191,7 @@ async function openBankSoalDetail(id) {
 }
 
 async function openBankSoalModerationQueue() {
-  if (state.user?.role !== 'admin') {
+  if (!isKisiAdminUser()) {
     showToast('Antrean moderasi hanya untuk admin.', 'error');
     return;
   }

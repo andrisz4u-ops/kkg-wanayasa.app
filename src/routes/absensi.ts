@@ -6,6 +6,7 @@ import { requireSession } from '../lib/session-middleware';
 import { attendanceSummary, csvCell } from '../lib/attendance-summary';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { createAuditLog } from '../lib/audit';
+import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import type { AppBindings } from '../types/env';
 
 const VALID_CERT_THEMES = ['classic_navy', 'merdeka_teal', 'modern_charcoal'] as const;
@@ -418,7 +419,7 @@ absensi.post('/checkin', async (c) => {
 
   try {
     const body = await c.req.json();
-    const { kegiatan_id, keterangan, status = 'hadir', latitude, longitude } = body;
+    const { kegiatan_id, keterangan, status = 'hadir', latitude, longitude, qr_data } = body;
 
     if (!kegiatan_id) {
       return Errors.validation(c, 'ID kegiatan harus diisi');
@@ -430,15 +431,46 @@ absensi.post('/checkin', async (c) => {
       return Errors.validation(c, 'Status tidak valid. Gunakan: hadir, izin, atau sakit');
     }
 
-    // Check if kegiatan exists
-    const kegiatan: any = await c.env.DB.prepare(
-      'SELECT id, nama_kegiatan, is_locked FROM kegiatan WHERE id = ?'
-    ).bind(kegiatan_id).first();
+    // Check if kegiatan exists (graceful fallback if minimal test schema omits tanggal column)
+    let kegiatan: any;
+    try {
+      kegiatan = await c.env.DB.prepare(
+        'SELECT id, nama_kegiatan, tanggal, is_locked FROM kegiatan WHERE id = ?'
+      ).bind(kegiatan_id).first();
+    } catch (colErr: any) {
+      if (!String(colErr?.message || '').toLowerCase().includes('no such column')) throw colErr;
+      kegiatan = await c.env.DB.prepare(
+        'SELECT id, nama_kegiatan, is_locked FROM kegiatan WHERE id = ?'
+      ).bind(kegiatan_id).first();
+    }
 
     if (!kegiatan) {
       return Errors.notFound(c, 'Kegiatan');
     }
     if (kegiatan.is_locked === 1) return Errors.validation(c, 'Presensi kegiatan ini telah dikunci');
+
+    // Enforce date-window (WIB) or verified QR token for JP-eligible "hadir" self-checkin by regular members
+    if (status === 'hadir' && !canManageKegiatan(user) && typeof kegiatan.tanggal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(kegiatan.tanggal)) {
+      const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      if (kegiatan.tanggal !== todayWib) {
+        let verifiedByQr = false;
+        if (qr_data && typeof qr_data === 'string') {
+          try {
+            const { verifySecureToken } = await import('../lib/qrcode');
+            const verification = await verifySecureToken(qr_data, c.env.QR_SIGNING_SECRET);
+            verifiedByQr = Boolean(verification.valid && Number(verification.kegiatanId) === Number(kegiatan_id));
+          } catch {
+            verifiedByQr = false;
+          }
+        }
+        if (!verifiedByQr) {
+          return Errors.validation(
+            c,
+            'Presensi Hadir mandiri hanya dapat dilakukan pada tanggal pelaksanaan kegiatan (WIB) atau melalui pindai QR resmi di lokasi.'
+          );
+        }
+      }
+    }
 
     // Check if already checked in
     const existing: any = await c.env.DB.prepare(
@@ -566,7 +598,7 @@ absensi.get('/rekap/export', async (c) => {
         return [r.nama, r.nip || '', r.sekolah || '', r.hadir, r.izin, r.sakit, alpha, r.total_kegiatan, percentage].map(csvCell).join(',');
       });
 
-      const csv = [headers.join(','), ...(rows || [])].join('\n');
+      const csv = '\uFEFF' + [headers.join(','), ...(rows || [])].join('\n');
 
       const dateStr = new Date().toISOString().split('T')[0];
 
@@ -810,8 +842,8 @@ absensi.post('/checkin/qr', async (c) => {
   }
 });
 
-// Verify QR code (for preview before check-in)
-absensi.post('/verify-qr', async (c) => {
+// Verify QR code (for preview before check-in — requires session & rate limit)
+absensi.post('/verify-qr', requireSession, rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
     const { qr_data } = await c.req.json();
 

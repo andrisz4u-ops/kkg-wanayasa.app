@@ -328,7 +328,10 @@ export async function generateProtaDocxBuffer(data: AnalisisCpDocxInput): Promis
     nipKepalaSekolah: metadata.nip_kepala_sekolah,
     guru: metadata.guru,
     nipGuru: metadata.nip_guru,
-    titimangsa: getKaldikTitimangsa(metadata.tahun_pembelajaran, 1),
+    titimangsa: getKaldikTitimangsa(metadata.tahun_pembelajaran, 1, {
+      kabupaten: metadata.kabupaten,
+      regionProfile: metadata.region_profile,
+    }),
     jabatanGuru: 'Guru Mata Pelajaran'
   });
 

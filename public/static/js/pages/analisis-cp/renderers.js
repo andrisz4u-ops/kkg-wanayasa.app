@@ -1,4 +1,5 @@
 import { escapeHtml, showToast } from '../../utils.js';
+import { state } from '../../state.js';
 import { getKopSuratHtml, getPengesahanHtml, getItemJpText, parseJpNum, getKaldikTitimangsa } from './helpers.js';
 import { getAlokasiWaktuResmi, balanceSemesterJpItems } from './alokasi-waktu.js';
 import { calculateRpe, KALDIK_PURWAKARTA_2026_2027 } from './kaldik-purwakarta.js';
@@ -226,11 +227,14 @@ export function renderAnalisisTable(data, inputData = {}) {
             <td rowspan="${rowSpan}" class="border border-slate-900 p-2.5 align-top font-bold" data-sem-idx="${semIdx}" data-bab-idx="${babIdx}">
               <div contenteditable="true" data-field="bab" class="outline-none">${escapeHtml(bab.bab)}</div>
               <div class="mt-2 flex flex-col gap-1.5 print:hidden">
-                <button type="button" onclick="window.bridgeToRpp('${escapeHtml(bab.bab).replace(/'/g, "\\'")}', '${escapeHtml(bab.cp).replace(/'/g, "\\'")}', ${sem.semester})" class="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-300 text-[9.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs" title="Lanjut buat RPP untuk Bab ini">
+                <button type="button" data-bab="${escapeHtml(bab.bab)}" data-cp="${escapeHtml(bab.cp)}" data-semester="${Number(sem.semester) || 1}" onclick="window.bridgeToRpp(this.dataset.bab, this.dataset.cp, Number(this.dataset.semester))" class="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-300 text-[9.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs" title="Lanjut buat RPP untuk Bab ini">
                   <i class="fas fa-magic text-teal-600"></i> Buat RPP Bab Ini
                 </button>
-                <button type="button" onclick="window.bridgeToKisi('${escapeHtml(bab.bab).replace(/'/g, "\\'")}', '${escapeHtml(bab.cp).replace(/'/g, "\\'")}', ${sem.semester})" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 text-[9.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs" title="Lanjut buat Kisi-Kisi & Soal untuk Bab ini">
+                <button type="button" data-bab="${escapeHtml(bab.bab)}" data-cp="${escapeHtml(bab.cp)}" data-semester="${Number(sem.semester) || 1}" onclick="window.bridgeToKisi(this.dataset.bab, this.dataset.cp, Number(this.dataset.semester))" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 text-[9.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs" title="Lanjut buat Kisi-Kisi & Soal untuk Bab ini">
                   <i class="fas fa-file-signature text-indigo-600"></i> Buat Soal Bab Ini
+                </button>
+                <button type="button" data-action="bridge-to-slide" data-bab="${escapeHtml(bab.bab)}" data-cp="${escapeHtml(bab.cp)}" data-semester="${Number(sem.semester) || 1}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[9.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs" title="Lanjut buat Presentasi Slide untuk Bab ini">
+                  <i class="fas fa-display text-amber-600"></i> Buat Slide Bab Ini
                 </button>
               </div>
             </td>
@@ -733,7 +737,7 @@ export function renderPromesTable(data, inputData = {}, activePromesSemester = '
           }).join('')}
         </tr>
         <tr class="bg-emerald-50 font-bold text-emerald-950">
-          <td colspan="4" class="border border-slate-900 p-1.5 text-left text-[10.5px]">Kegiatan Masantren di Sakola (Purwakarta Karakter)</td>
+          <td colspan="4" class="border border-slate-900 p-1.5 text-left text-[10.5px]">${state.settings?.region_profile === 'purwakarta' ? 'Kegiatan Masantren di Sakola (Purwakarta Karakter)' : 'Kegiatan Pembiasaan &amp; Pesantren Kilat Ramadhan'}</td>
           ${Array.from({ length: 30 }, (_, i) => {
             const w = i + 1;
             if (w === 8 || w === 9 || w === 11) return `<td class="border border-slate-900 p-0.5 text-center font-black bg-emerald-200 text-emerald-900">SAN</td>`;
@@ -745,6 +749,14 @@ export function renderPromesTable(data, inputData = {}, activePromesSemester = '
           ${Array.from({ length: 30 }, (_, i) => {
             const w = i + 1;
             if (w === 12) return `<td class="border border-slate-900 p-0.5 text-center font-black bg-slate-300 text-slate-900">LBR</td>`;
+            return `<td class="border border-slate-900 p-0.5 text-center"></td>`;
+          }).join('')}
+        </tr>
+        <tr class="bg-amber-50 font-bold text-amber-950">
+          <td colspan="4" class="border border-slate-900 p-1.5 text-left text-[10.5px]">Sumatif Tengah Semester (STS) Genap</td>
+          ${Array.from({ length: 30 }, (_, i) => {
+            const w = i + 1;
+            if (w === 15) return `<td class="border border-slate-900 p-0.5 text-center font-black bg-amber-200 text-amber-900">STS</td>`;
             return `<td class="border border-slate-900 p-0.5 text-center"></td>`;
           }).join('')}
         </tr>
@@ -816,6 +828,15 @@ export function renderRpeTable(data, inputData = {}, activeRpeSemester = 'all') 
     return s.semester === activeRpeSemester;
   });
 
+  const isPurwakartaRegion = state.settings?.region_profile === 'purwakarta';
+  const kabLabel = String(state.settings?.kabupaten || '').trim();
+  const dinasRegionLabel = isPurwakartaRegion
+    ? 'Dinas Pendidikan Kabupaten Purwakarta'
+    : (kabLabel ? `Dinas Pendidikan ${kabLabel}` : 'Dinas Pendidikan');
+  const rpeAcuanShort = isPurwakartaRegion
+    ? 'Acuan: SE Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026'
+    : `Acuan: Pedoman Kaldik ${dinasRegionLabel} & Permendikdasmen No. 13/2025`;
+
   let html = `
     <!-- Filter Bar Semester RPE -->
     <div class="flex items-center justify-between mb-5 pb-3 border-b border-slate-200 print:hidden font-sans">
@@ -825,7 +846,7 @@ export function renderRpeTable(data, inputData = {}, activeRpeSemester = 'all') 
         <button type="button" class="btn-sem-filter px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeRpeSemester === 1 ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-sem="1">Semester 1 (Ganjil)</button>
         <button type="button" class="btn-sem-filter px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeRpeSemester === 2 ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-sem="2">Semester 2 (Genap)</button>
       </div>
-      <span class="text-[11px] text-slate-500 font-medium">Acuan: SE Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026</span>
+      <span class="text-[11px] text-slate-500 font-medium">${escapeHtml(rpeAcuanShort)}</span>
     </div>
   `;
 
@@ -843,7 +864,7 @@ export function renderRpeTable(data, inputData = {}, activeRpeSemester = 'all') 
             KURIKULUM MERDEKA - SEMESTER ${sem.semester} (${isSem1 ? 'GANJIL' : 'GENAP'}) TAHUN AJARAN ${escapeHtml(rpe.tahunAjaran)}
           </p>
           <p class="text-[11px] text-slate-500 italic font-serif mt-1">
-            Berdasarkan Pedoman Kalender Pendidikan Dinas Pendidikan Kabupaten Purwakarta TA 2026/2027
+            Berdasarkan Pedoman Kalender Pendidikan ${escapeHtml(dinasRegionLabel)} TA ${escapeHtml(rpe.tahunAjaran)}
           </p>
         </div>
 
@@ -986,7 +1007,7 @@ export function renderRpeTable(data, inputData = {}, activeRpeSemester = 'all') 
             </tbody>
           </table>
           <p class="text-[10px] text-slate-500 italic mt-1.5 font-serif">
-            * Catatan: Sesuai pedoman Dinas Pendidikan Kabupaten Purwakarta, alokasi waktu mengacu pada Permendikdasmen No. 13 Tahun 2025 (${rpe.jpPerMinggu} JP/minggu).
+            * Catatan: Sesuai pedoman ${escapeHtml(dinasRegionLabel)}, alokasi waktu mengacu pada Permendikdasmen No. 13 Tahun 2025 (${rpe.jpPerMinggu} JP/minggu).
           </p>
         </div>
 
@@ -1264,10 +1285,10 @@ export function groupAnalysisDataByElementsClient(data) {
     ];
   } else if (mapel.includes('pjok') || mapel.includes('jasmani') || mapel.includes('penjas') || mapel.includes('olahraga')) {
     elementDefs = [
-      { name: "Keterampilan Gerak", cp: "Mempraktikkan dan menghaluskan pola gerak dasar fundamental, kombinasi gerak lokomotor, non-lokomotor, dan manipulatif dalam situasi permainan olahraga modifikasi." },
-      { name: "Pengetahuan Gerak", cp: "Menerapkan konsep, prinsip, dan strategi gerak sederhana serta menaati aturan (fair play) dalam aktivitas jasmani." },
-      { name: "Pemanfaatan Gerak & Kebugaran", cp: "Mempraktikkan aktivitas jasmani untuk kebugaran jasmani, memahami pola hidup sehat, nutrisi bergizi, serta penanganan cedera ringan." },
-      { name: "Pengembangan Karakter & Nilai Gerak", cp: "Menunjukkan perilaku bertanggung jawab, sportivitas, gotong royong, disiplin, dan percaya diri dalam berolahraga." }
+      { name: "Terampil Bergerak", cp: "Mempraktikkan, menghaluskan, dan menyesuaikan keterampilan gerak fundamental serta mentransfer strategi dan konsep gerak dalam berbagai situasi aktivitas jasmani." },
+      { name: "Belajar melalui Gerak", cp: "Menerapkan strategi gerak untuk memecahkan masalah gerak, menaati dan memodifikasi peraturan demi fair play serta partisipasi inklusif, dan berkolaborasi aktif dalam kelompok atau tim." },
+      { name: "Bergaya Hidup Aktif", cp: "Berpartisipasi secara rutin dalam berbagai aktivitas jasmani, mengeksplorasi manfaat aktivitas jasmani yang teratur bagi kesehatan, serta mencegah perilaku sedenter." },
+      { name: "Memilih Hidup yang Menyehatkan", cp: "Mengenali risiko gaya hidup terhadap kesehatan, memilih makanan sehat bergizi seimbang sesuai rekomendasi kesehatan, menjaga keselamatan diri, serta mempraktikkan penanganan cedera sesuai prinsip pertolongan pertama." }
     ];
   } else if (mapel.includes('tatanen') || mapel.includes('tdba')) {
     elementDefs = [
@@ -1424,10 +1445,11 @@ export function groupAnalysisDataByElementsClient(data) {
     if (cleanElem.includes('pemahaman ipas') && !combined.includes('keterampilan proses')) score += 25;
     if (cleanElem.includes('keterampilan proses') && (combined.includes('keterampilan proses') || combined.includes('mengamati') || combined.includes('penyelidikan') || combined.includes('percobaan') || combined.includes('eksperimen'))) score += 25;
 
-    // PJOK
-    if (cleanElem.includes('keterampilan gerak') && (combined.includes('gerak') || combined.includes('lokomotor') || combined.includes('manipulatif') || combined.includes('senam') || combined.includes('atletik') || combined.includes('bola') || combined.includes('renang'))) score += 25;
-    if (cleanElem.includes('pengetahuan gerak') && (combined.includes('konsep gerak') || combined.includes('strategi') || combined.includes('taktik') || combined.includes('aturan') || combined.includes('fair play'))) score += 25;
-    if (cleanElem.includes('pemanfaatan gerak') || cleanElem.includes('kebugaran') && (combined.includes('kebugaran') || combined.includes('daya tahan') || combined.includes('makanan sehat') || combined.includes('gizi') || combined.includes('cedera') || combined.includes('kesehatan'))) score += 25;
+    // PJOK (BSKAP 046/2025: Terampil Bergerak, Belajar melalui Gerak, Bergaya Hidup Aktif, Memilih Hidup yang Menyehatkan)
+    if (cleanElem.includes('terampil bergerak') && (combined.includes('terampil bergerak') || combined.includes('keterampilan gerak') || combined.includes('gerak') || combined.includes('lokomotor') || combined.includes('nonlokomotor') || combined.includes('manipulatif') || combined.includes('senam') || combined.includes('atletik') || combined.includes('bola') || combined.includes('renang'))) score += 25;
+    if (cleanElem.includes('belajar melalui gerak') && (combined.includes('belajar melalui gerak') || combined.includes('strategi') || combined.includes('taktik') || combined.includes('aturan') || combined.includes('peraturan') || combined.includes('fair play') || combined.includes('sportivitas') || combined.includes('kolaborasi') || combined.includes('tim') || combined.includes('kelompok') || combined.includes('inklusif'))) score += 25;
+    if (cleanElem.includes('bergaya hidup aktif') && (combined.includes('bergaya hidup aktif') || combined.includes('kebugaran') || combined.includes('daya tahan') || combined.includes('sedenter') || combined.includes('aktivitas jasmani') || combined.includes('latihan fisik') || combined.includes('aktif'))) score += 25;
+    if (cleanElem.includes('memilih hidup yang menyehatkan') && (combined.includes('menyehatkan') || combined.includes('makanan sehat') || combined.includes('pola makan') || combined.includes('gizi') || combined.includes('nutrisi') || combined.includes('cedera') || combined.includes('pertolongan pertama') || combined.includes('p3k') || combined.includes('keselamatan') || combined.includes('risiko kesehatan') || combined.includes('hidup sehat'))) score += 25;
 
     // Koding & KA
     if (cleanElem.includes('komputasional') && (combined.includes('komputasional') || combined.includes('algoritma') || combined.includes('logika') || combined.includes('pola') || combined.includes('instruksi') || combined.includes('flowchart'))) score += 25;
@@ -1578,7 +1600,7 @@ export function resolveEmptyElementFallbackClient(params) {
       items: [
         {
           kode_tp: `${kelasNum}.${elemIdx + 1}.1`,
-          tp: 'Kompetensi Elemen Aljabar Fase C (Rasio & Proporsi) diprogramkan pada pembelajaran Kelas 6 sesuai struktur kurikulum resmi BSKAP Kemendikbudristek.',
+          tp: 'Kompetensi Elemen Aljabar Fase C (Rasio & Proporsi) diprogramkan pada pembelajaran Kelas 6 sesuai struktur kurikulum resmi BSKAP Kemendikdasmen.',
           materi_pokok: 'Rasio dan Proporsi',
           alokasi_waktu: 'Kelas 6'
         }
@@ -1880,7 +1902,7 @@ export function renderAtpElemenTable(data, inputData = {}) {
           </div>
         `).join('')
       : (isAljabarKelas5
-          ? '<div class="italic text-slate-600 font-sans leading-relaxed">Kompetensi Elemen Aljabar Fase C (Rasio & Proporsi) diprogramkan pada pembelajaran Kelas 6 sesuai struktur kurikulum resmi Kemendikbudristek.</div>'
+          ? '<div class="italic text-slate-600 font-sans leading-relaxed">Kompetensi Elemen Aljabar Fase C (Rasio & Proporsi) diprogramkan pada pembelajaran Kelas 6 sesuai struktur kurikulum resmi Kemendikdasmen.</div>'
           : '<div>Mencapai tujuan pembelajaran elemen ini.</div>');
 
     html += `
@@ -1929,7 +1951,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       mata_pelajaran: 'Pendidikan Pancasila',
       fase,
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'Pendidikan Pancasila merupakan muatan pembelajaran strategis untuk menanamkan nilai-nilai luhur falsafah dasar negara, membina moralitas, konstitusionalisme, semangat kebangsaan, dan kebinekaan global bagi murid. Mata pelajaran ini berorientasi pada pembentukan karakter warga negara yang beriman, bertakwa kepada Tuhan Yang Maha Esa, berakhlak mulia, bergotong royong, mandiri, bernalar kritis, dan berjiwa patriotik.',
       tujuan: [
         'Menginternalisasi dan mengamalkan nilai-nilai Pancasila dalam kehidupan berkeluarga, bermasyarakat, berbangsa, dan bernegara.',
@@ -1963,7 +1985,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       mata_pelajaran: 'Bahasa Indonesia',
       fase,
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'Bahasa Indonesia adalah wahana utama untuk mengembangkan kecakapan berpikir kritis, bernalar kreatif, berkomunikasi santun, dan menumbuhkan kecintaan terhadap karya sastra serta identitas kebangsaan. Pembelajaran bahasa membekali murid dengan literasi multi-moda yang relevan untuk mengakses ilmu pengetahuan dan berkontribusi positif di masyarakat.',
       tujuan: [
         'Menumbuhkan kemahiran berbahasa Indonesia lisan dan tulis secara tepat, santun, efektif, dan percaya diri dalam berbagai konteks sosial.',
@@ -1997,7 +2019,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       mata_pelajaran: 'Ilmu Pengetahuan Alam dan Sosial (IPAS)',
       fase: fase === 'Fase A' ? 'Fase B' : fase,
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'IPAS merupakan integrasi holistik antara sains kealaman dan ilmu sosial yang dirancang untuk merawat rasa ingin tahu alami murid tentang dirinya, lingkungan fisik, ekosistem, sejarah peradaban, serta interaksi sosial-ekonomi. Pembelajaran IPAS melatih murid menjadi penyelidik cilik yang berwawasan ilmiah, peka terhadap kelestarian lingkungan, dan bangga akan warisan budaya nusantara.',
       tujuan: [
         'Menumbuhkan rasa ingin tahu, kecintaan terhadap alam, dan kepedulian sosial terhadap dinamika lingkungan tempat tinggal.',
@@ -2025,7 +2047,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       mata_pelajaran: 'Seni Rupa',
       fase,
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'Seni Rupa merupakan wadah pengembangan sensibilitas visual, imajinasi kreatif, keterampilan motorik halus, serta apresiasi nilai keindahan karya seni dan alam sekitar untuk memperkaya kesejahteraan emosional murid.',
       tujuan: [
         'Mengembangkan kepekaan mengamati unsur-unsur rupa dan prinsip estetika di lingkungan sekitar.',
@@ -2056,12 +2078,120 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
     };
   }
 
+  if (mapelLower.includes('seni musik') || mapelLower.includes('musik')) {
+    return {
+      mata_pelajaran: 'Seni Musik',
+      fase,
+      kelas: jenjangKelas,
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
+      rasional: 'Seni Musik membina kepekaan pendengaran, rasa irama, ekspresi artistik, dan apresiasi kekayaan musik nusantara maupun dunia untuk menumbuhkan kecerdasan emosional, kolaborasi, serta rasa gembira murid dalam berkarya.',
+      tujuan: [
+        'Mengenali dan menerapkan unsur-unsur musik (nada, irama, tempo, dan melodi) secara selaras.',
+        'Mengembangkan keterampilan memainkan dan merawat alat musik ritmis serta melodis sederhana.',
+        'Mengekspresikan ide dan kreativitas musikal berdasarkan pengalaman dan kearifan lokal daerah.',
+        'Memberikan umpan balik dan apresiasi terhadap karya musik diri sendiri maupun orang lain secara santun.'
+      ],
+      karakteristik: 'Pembelajaran Seni Musik berpusat pada pengalaman mendengarkan, menirukan, mengeksplorasi bunyi, dan berkreasi musikal secara aktif melalui 5 (lima) elemen artistik.',
+      elemen_deskripsi: [
+        { elemen: 'Mengalami (Experiencing)', deskripsi: 'Mengenali, merasakan, dan menerapkan unsur-unsur musik (nada, irama, melodi) melalui anggota tubuh maupun alat musik.' },
+        { elemen: 'Merefleksikan (Reflecting)', deskripsi: 'Memberikan umpan balik dan apresiasi terhadap praktik dan karya musik diri sendiri atau orang lain.' },
+        { elemen: 'Berpikir dan Bekerja Artistik (Thinking and Working Artistically)', deskripsi: 'Menirukan, mengeksplorasi variasi pola irama/melodi, serta memainkan dan merawat instrumen musik dengan teknik yang tepat.' },
+        { elemen: 'Menciptakan (Creating)', deskripsi: 'Menciptakan dan mengembangkan bunyi serta pola irama menggunakan tubuh atau alat musik di lingkungan sekitar.' },
+        { elemen: 'Berdampak (Impacting)', deskripsi: 'Menunjukkan ekspresi gembira, minat, rasa ingin tahu, dan kepedulian melalui kegiatan bermusik.' }
+      ],
+      capaian_umum: fase === 'Fase A'
+        ? 'Pada akhir Fase A, murid mengenali nada dan irama sederhana, menirukan pola ritmis, membuat pola irama sederhana dari benda sekitar, serta mengekspresikan rasa senang bermusik.'
+        : fase === 'Fase B'
+          ? 'Pada akhir Fase B, murid mengenali pola irama dan melodi, memberikan umpan balik dengan istilah musik dasar, merawat alat musik, serta menghasilkan bunyi ritmis dan melodis.'
+          : 'Pada akhir Fase C, murid menerapkan nada, irama, dan melodi secara peka, mengeksplorasi notasi dan bunyi dari material sekitar, serta mengembangkan pola irama berbasis kearifan lokal.',
+      capaian_elemen: [
+        { no: 1, elemen: 'Mengalami (Experiencing)', cp: fase === 'Fase A' ? 'Mengenali unsur-unsur musik (nada dan irama) menggunakan anggota tubuh maupun alat musik.' : fase === 'Fase B' ? 'Mengenali nada dan pola irama menggunakan anggota tubuh maupun alat musik.' : 'Mengenali dan menerapkan unsur-unsur musik (nada, irama dan melodi) menggunakan alat musik ritmis dan melodis serta menunjukkan tingkat kepekaan akan unsur-unsur musik dengan menggunakan alat musik ritmis dan melodis.' },
+        { no: 2, elemen: 'Merefleksikan (Reflecting)', cp: fase === 'Fase A' ? 'Melakukan umpan balik mengenai praktik bermain musik diri sendiri atau orang lain menggunakan bahasa sehari-hari.' : fase === 'Fase B' ? 'Melakukan umpan balik mengenai praktik bermusik diri sendiri atau orang lain menggunakan istilah musik.' : 'Melakukan umpan balik mengenai karya dan kemampuan bermusik diri sendiri atau orang lain menggunakan istilah musik yang tepat.' },
+        { no: 3, elemen: 'Berpikir dan Bekerja Artistik (Thinking and Working Artistically)', cp: fase === 'Fase A' ? 'Menirukan pola irama dan nada menggunakan alat musik ritmis atau melodis; mengenali ragam alat musik dan bunyi yang dihasilkan; mengenali cara memainkan dan membersihkan instrumen/alat musik.' : fase === 'Fase B' ? 'Menirukan pola irama dan melodi menggunakan alat musik ritmis atau melodis; menyebutkan karakteristik ragam alat musik dan bunyi yang dihasilkan; mengetahui cara memainkan dan merawat alat musik.' : 'Mengeksplorasi variasi pola irama, tempo dan melodi dengan alat musik ritmis dan melodis menggunakan notasi musik dan teknik dasar yang telah dipelajari; menemukan alternatif untuk menghasilkan bunyi musik sederhana melalui eksplorasi material yang tersedia di lingkungan sekitar dan menerapkan cara memainkan dan merawat alat musik dengan teknik yang tepat sesuai dengan spesifikasi bahan alat musik.' },
+        { no: 4, elemen: 'Menciptakan (Creating)', cp: fase === 'Fase A' ? 'Membuat pola irama menggunakan anggota tubuh atau alat musik ritmis yang tersedia di lingkungan sekitar.' : fase === 'Fase B' ? 'Membuat bunyi menggunakan anggota tubuh atau alat musik ritmis dan melodis yang tersedia di lingkungan sekitar.' : 'Membuat dan mengembangkan pola irama menggunakan anggota tubuh atau alat musik ritmis yang tersedia berdasarkan nilai kearifan lokal daerahnya.' },
+        { no: 5, elemen: 'Berdampak (Impacting)', cp: fase === 'Fase A' ? 'Menunjukkan ekspresi senang dalam kegiatan bermusik.' : fase === 'Fase B' ? 'Menunjukkan minat dalam kegiatan bermusik.' : 'Menunjukkan minat dan rasa ingin tahu dalam kegiatan bermusik.' }
+      ]
+    };
+  }
+
+  if (mapelLower.includes('seni tari') || mapelLower.includes('tari')) {
+    return {
+      mata_pelajaran: 'Seni Tari',
+      fase,
+      kelas: jenjangKelas,
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
+      rasional: 'Seni Tari mengembangkan kesadaran kinestetik, kepekaan ritmis, ekspresi tubuh, etika pertunjukan, serta kecintaan terhadap keberagaman tari tradisi dan kreasi Indonesia sebagai bagian dari pembentukan karakter murid.',
+      tujuan: [
+        'Mengenal dan mengeksplorasi unsur utama tari (gerak, ruang, waktu, dan tenaga) serta unsur pendukungnya.',
+        'Mengembangkan kepercayaan diri, koordinasi gerak, dan kerja sama dalam meragakan rangkaian tari.',
+        'Menciptakan gerak tari sederhana hingga desain kelompok yang berpijak pada tradisi maupun kreasi.',
+        'Menumbuhkan apresiasi terhadap tari tradisi serta sikap santun sebagai penampil dan penonton.'
+      ],
+      karakteristik: 'Pembelajaran Seni Tari mengutamakan olah tubuh kontekstual, eksplorasi gerak bermakna, kolaborasi kelompok, dan apresiasi tari nusantara melalui 5 (lima) elemen artistik.',
+      elemen_deskripsi: [
+        { elemen: 'Mengalami (Experiencing)', deskripsi: 'Mengamati bentuk penyajian tari serta mengeksplorasi unsur utama dan unsur pendukung tari.' },
+        { elemen: 'Merefleksikan (Reflecting)', deskripsi: 'Mengidentifikasi unsur tari dan menilai pencapaian diri dengan menghargai pendapat orang lain.' },
+        { elemen: 'Berpikir dan Bekerja Artistik (Thinking and Working Artistically)', deskripsi: 'Meragakan gerak tari secara percaya diri, beretika, dan kooperatif dalam kelompok.' },
+        { elemen: 'Menciptakan (Creating)', deskripsi: 'Mengembangkan dan merangkai gerak tari sederhana hingga desain kelompok berbasis tradisi atau kreasi.' },
+        { elemen: 'Berdampak (Impacting)', deskripsi: 'Menunjukkan antusiasme, usaha berkarya, dan kepekaan terhadap lingkungan sekitar melalui penyajian tari.' }
+      ],
+      capaian_umum: fase === 'Fase A'
+        ? 'Pada akhir Fase A, murid mengenal tari sebagai media komunikasi, mengeksplorasi gerak di tempat dan berpindah, serta menampilkan gerak sederhana dengan percaya diri.'
+        : fase === 'Fase B'
+          ? 'Pada akhir Fase B, murid mengamati tari berdasarkan latar belakangnya, mengeksplorasi level dan arah hadap, serta bekerja sama secara kooperatif dalam peragaan tari.'
+          : 'Pada akhir Fase C, murid mengamati tari tradisi beserta unsur pendukungnya, merangkai gerak tari dengan desain kelompok, serta menanggapi fenomena sekitar melalui penyajian tari.',
+      capaian_elemen: [
+        { no: 1, elemen: 'Mengalami (Experiencing)', cp: fase === 'Fase A' ? 'Mengenal bentuk tari sebagai media komunikasi serta mengembangkan kesadaran diri dalam bereksplorasi unsur utama tari meliputi gerak, ruang, tenaga, waktu, gerak di tempat dan gerak berpindah.' : fase === 'Fase B' ? 'Mengamati bentuk penyajian tari berdasarkan latar belakang serta mengeksplorasi unsur utama tari sesuai level gerak, dan perubahan arah hadap.' : 'Mengamati berbagai bentuk tari tradisi yang dapat digunakan untuk mengekspresikan diri melalui unsur pendukung tari.' },
+        { no: 2, elemen: 'Merefleksikan (Reflecting)', cp: fase === 'Fase A' ? 'Mengidentifikasi unsur utama tari meliputi gerak, ruang, tenaga, waktu, gerak di tempat dan gerak berpindah, serta mengemukakan pencapaian diri secara lisan, tulisan, dan kinestetik.' : fase === 'Fase B' ? 'Mengidentifikasi unsur utama tari sesuai level gerak, dan perubahan arah hadap, serta menilai pencapaian diri saat melakukan aktivitas pembelajaran tari.' : 'Mengidentifikasi unsur pendukung tari dalam tari tradisi serta menghargai hasil pencapaian diri dengan mempertimbangkan pendapat orang lain.' },
+        { no: 3, elemen: 'Berpikir dan Bekerja Artistik (Thinking and Working Artistically)', cp: fase === 'Fase A' ? 'Meragakan hasil gerak berdasarkan etika sebagai penampil dan penonton dengan keyakinan dan percaya diri saat mengekspresikan ide, perasaan kepada penonton atau lingkungan sekitar.' : fase === 'Fase B' ? 'Meragakan hasil tari dengan bekerja secara kooperatif untuk mengembangkan kemampuan bekerja sama dan saling menghargai demi tercapainya tujuan bersama.' : 'Meragakan hasil rangkaian gerak tari menggunakan unsur pendukung tari dengan menunjukkan kerja sama dan berperan aktif dalam kelompok.' },
+        { no: 4, elemen: 'Menciptakan (Creating)', cp: fase === 'Fase A' ? 'Mengembangkan unsur utama tari (gerak, ruang, waktu, dan tenaga), gerak di tempat, dan gerak berpindah untuk membuat gerak sederhana yang memiliki kesatuan gerak yang indah.' : fase === 'Fase B' ? 'Mengembangkan gerak dengan unsur utama tari, level, dan perubahan arah hadap.' : 'Merangkai gerak tari yang berpijak pada tradisi/ kreasi dengan menerapkan desain kelompok.' },
+        { no: 5, elemen: 'Berdampak (Impacting)', cp: fase === 'Fase A' ? 'Menerima proses pembelajaran sehingga tumbuh rasa ingin tahu dan dapat menunjukkan antusiasme yang berdampak pada kemampuan diri dalam menyelesaikan aktivitas pembelajaran tari.' : fase === 'Fase B' ? 'Menerima proses pembelajaran sehingga tumbuh rasa ingin tahu dan dapat menunjukkan usaha yang berdampak pada kemampuan diri dalam menyelesaikan aktivitas pembelajaran tari.' : 'Menanggapi kejadian-kejadian di lingkungan sekitar melalui tari yang disajikan kepada penonton atau masyarakat sekitar.' }
+      ]
+    };
+  }
+
+  if (mapelLower.includes('seni teater') || mapelLower.includes('teater')) {
+    return {
+      mata_pelajaran: 'Seni Teater',
+      fase,
+      kelas: jenjangKelas,
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
+      rasional: 'Seni Teater melatih empati, kecakapan berkomunikasi lisan dan non-verbal, keberanian berekspresi, imajinasi kolaboratif, serta pemahaman karakter tokoh dan nilai kemanusiaan melalui permainan peran dan pementasan lakon sederhana.',
+      tujuan: [
+        'Mengembangkan kepekaan gerak tubuh, ekspresi emosi, dan olah suara/vokal dalam permainan peran.',
+        'Melatih kemampuan improvisasi, aksi-reaksi, dan kolaborasi kelompok dalam pementasan cerita sederhana.',
+        'Mengenal dan memanfaatkan properti pendukung cerita secara kreatif dan aman.',
+        'Menumbuhkan keberanian menyampaikan pendapat dan refleksi terhadap tokoh serta amanat cerita.'
+      ],
+      karakteristik: 'Pembelajaran Seni Teater berlangsung melalui eksplorasi bermain peran, mimesis, improvisasi kelompok, dan apresiasi lakon melalui 5 (lima) elemen artistik.',
+      elemen_deskripsi: [
+        { elemen: 'Mengalami (Experiencing)', deskripsi: 'Mengamati, meniru (mimesis), merespons gerak/suara, dan berlatih improvisasi aksi-reaksi dalam permainan peran.' },
+        { elemen: 'Merefleksikan (Reflecting)', deskripsi: 'Mengenali pengalaman, emosi, penokohan, dan perwatakan dalam cerita serta menyampaikan pendapat secara santun.' },
+        { elemen: 'Berpikir dan Bekerja Artistik (Thinking and Working Artistically)', deskripsi: 'Mengenal, mengidentifikasi, dan menggunakan properti sederhana yang sesuai dengan tokoh dan cerita.' },
+        { elemen: 'Menciptakan (Creating)', deskripsi: 'Mengeksplorasi dan memainkan ragam peran tokoh dari cerita sekitar maupun rekaan.' },
+        { elemen: 'Berdampak (Impacting)', deskripsi: 'Memerankan gerak, lagu, dan lakon secara individu maupun berkelompok berdasarkan minat dan pengalaman.' }
+      ],
+      capaian_umum: fase === 'Fase A'
+        ? 'Pada akhir Fase A, murid meniru gerak tubuh dan suara untuk mengekspresikan emosi, mengenal properti pendukung peran, dan memainkan lakon sederhana sesuai arahan.'
+        : fase === 'Fase B'
+          ? 'Pada akhir Fase B, murid mengenal teknik dasar pemeranan melalui mimesis, menggunakan properti sesuai tokoh, dan memainkan lakon dari cerita sederhana.'
+          : 'Pada akhir Fase C, murid melakukan improvisasi peran berkelompok, menyampaikan pendapat tentang penokohan cerita, serta mementaskan lakon individu maupun kelompok.',
+      capaian_elemen: [
+        { no: 1, elemen: 'Mengalami (Experiencing)', cp: fase === 'Fase A' ? 'Mengamati, merespons, meniru gerak tubuh dan suara sebagai media untuk mengomunikasikan emosi.' : fase === 'Fase B' ? 'Mengenal teknik dasar akting (pemeranan) melalui proses meniru (mimesis), mengenal gerak tubuh, suara/vokal sesuai tokoh/peran atau perilaku objek sekitar.' : 'Melakukan permainan peran berkelompok, seperti improvisasi untuk melatih aksi dan reaksi dalam mengelaborasi cerita atau tokoh dan melakukan pengenalan karakter melalui pengamatan kebiasaan tokoh yang diperankan.' },
+        { no: 2, elemen: 'Merefleksikan (Reflecting)', cp: fase === 'Fase A' ? 'Mengenali pengalaman dan emosi selama proses berseni teater serta menceritakan sebuah karya dengan kosakata sehari-hari.' : fase === 'Fase B' ? 'Mengenali pengalaman diri dan lingkungan sekitarnya dalam bermain teater.' : 'Menceritakan pendapatnya tentang sebuah cerita sederhana (penokohan, perwatakan).' },
+        { no: 3, elemen: 'Berpikir dan Bekerja Artistik (Thinking and Working Artistically)', cp: fase === 'Fase A' ? 'Mengenal jenis-jenis properti/alat bantu yang dapat mendukung cerita/permainan peran.' : fase === 'Fase B' ? 'Menggunakan properti yang sesuai dengan tokoh yang diperankan.' : 'Mengidentifikasi properti sederhana berdasarkan cerita yang akan dimainkan.' },
+        { no: 4, elemen: 'Menciptakan (Creating)', cp: fase === 'Fase A' ? 'Mengeksplorasi beragam peran mengenai tokoh di sekitar atau rekaan, dan memainkan sebuah lakon pertunjukan.' : fase === 'Fase B' ? 'Mengamati berbagai peran, mengenal tokoh di sekitar, dan memainkan sebuah lakon dalam cerita.' : 'Mengenal dan memainkan ragam peran dari cerita sederhana berdasarkan hasil pengamatan.' },
+        { no: 5, elemen: 'Berdampak (Impacting)', cp: fase === 'Fase A' ? 'Memainkan gerak dan lagu sesuai arahan dari pendidik.' : fase === 'Fase B' ? 'Mengenal bentuk lakon dalam bermain teater.' : 'Memerankan lakon secara individu maupun berkelompok berdasarkan minat, pengamatan, dan pengalaman.' }
+      ]
+    };
+  }
+
   if (mapelLower.includes('koding') || mapelLower.includes('kecerdasan artifisial') || mapelLower.includes('ai')) {
     return {
       mata_pelajaran: 'Koding dan Kecerdasan Artifisial',
       fase: 'Fase C',
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'Koding dan Kecerdasan Artifisial (KA) membekali generasi muda dengan kompetensi berpikir komputasional, pemecahan masalah algoritmis, literasi kecerdasan artifisial, dan kesadaran etika digital di era revolusi industri 4.0 dan Society 5.0.',
       tujuan: [
         'Mengembangkan pola pikir komputasional (dekomposisi, pengenalan pola, abstraksi, dan algoritma) dalam menyelesaikan masalah.',
@@ -2091,7 +2221,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       mata_pelajaran: 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
       fase,
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'PJOK merupakan sarana esensial untuk membentuk kebiasaan beraktivitas jasmani secara teratur, meningkatkan kebugaran jasmani, menumbuhkan sportivitas, serta mengembangkan pemahaman komprehensif tentang pola hidup bersih dan sehat sepanjang hayat.',
       tujuan: [
         'Mengembangkan keterampilan gerak dasar fundamental hingga variasi dan kombinasi gerak terstruktur.',
@@ -2101,10 +2231,10 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       ],
       karakteristik: 'Pembelajaran PJOK memadukan aktivitas fisik langsung, permainan edukatif, dan literasi kesehatan melalui 4 (empat) elemen kompetensi.',
       elemen_deskripsi: [
-        { elemen: 'Keterampilan Gerak', deskripsi: 'Penguasaan gerak lokomotor, nonlokomotor, manipulatif, senam, gerak berirama, dan aktivitas air.' },
-        { elemen: 'Pengetahuan Gerak', deskripsi: 'Pemahaman konsep, prinsip, dan mekanika gerak untuk efisiensi dan keamanan aktivitas jasmani.' },
-        { elemen: 'Pemanfaatan Gerak', deskripsi: 'Penerapan aktivitas fisik untuk memelihara kebugaran jasmani, postur tubuh, dan pola hidup sehat.' },
-        { elemen: 'Pengembangan Karakter dan Nilai-nilai Gerak', deskripsi: 'Internalisasi nilai tanggung jawab personal dan sosial, kepemimpinan, dan etika berolahraga.' }
+        { elemen: 'Terampil Bergerak', deskripsi: 'Penguasaan dan pengembangan keterampilan gerak fundamental hingga variasi gerak kompleks, penerapan strategi gerak, serta eksplorasi konsep gerak dalam berbagai situasi aktivitas jasmani.' },
+        { elemen: 'Belajar melalui Gerak', deskripsi: 'Penerapan strategi gerak dan pemecahan masalah gerak, kepatuhan serta modifikasi peraturan untuk fair play dan partisipasi inklusif, serta kolaborasi dan tanggung jawab dalam tim.' },
+        { elemen: 'Bergaya Hidup Aktif', deskripsi: 'Partisipasi rutin dan menyenangkan dalam berbagai aktivitas jasmani serta pemahaman pengaruh aktivitas jasmani teratur terhadap pencegahan perilaku sedenter.' },
+        { elemen: 'Memilih Hidup yang Menyehatkan', deskripsi: 'Pengenalan risiko gaya hidup, pemilihan pola makan sehat bergizi seimbang, keselamatan diri, serta praktik penanganan cedera ringan hingga sedang sesuai prinsip pertolongan pertama.' }
       ],
       capaian_umum: fase === 'Fase A'
         ? 'Pada akhir Fase A, murid mempraktikkan gerak fundamental dalam situasi bermain, mematuhi aturan sederhana, memilih makanan bergizi, dan mengenali situasi aman untuk beraktivitas.'
@@ -2112,10 +2242,10 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
           ? 'Pada akhir Fase B, murid memperhalus variasi dan kombinasi gerak dasar, menyesuaikan strategi gerak permainan, berpartisipasi aktif dalam tim, serta mempraktikkan P3K sederhana.'
           : 'Pada akhir Fase C, murid menguasai pola gerak kompleks, memodifikasi aturan untuk permainan fair play, mengaitkan aktivitas jasmani dengan pencegahan penyakit sedenter, serta mengelola kebugaran diri.',
       capaian_elemen: [
-        { no: 1, elemen: 'Keterampilan Gerak', cp: fase === 'Fase A' ? 'Mempraktikkan gerak fundamental lokomotor, nonlokomotor, dan manipulatif dalam situasi bermain teratur.' : fase === 'Fase B' ? 'Mempraktikkan variasi dan kombinasi pola gerak dasar secara lancar dalam permainan beregu dan aktivitas kebugaran.' : 'Mempraktikkan modifikasi pola gerak dasar kompleks dalam permainan bola besar, bola kecil, atletik, dan senam lantai.' },
-        { no: 2, elemen: 'Pengetahuan Gerak', cp: fase === 'Fase A' ? 'Memahami prosedur melakukan gerak fundamental dalam permainan sederhana.' : fase === 'Fase B' ? 'Memahami konsep variasi dan kombinasi pola gerak dasar serta strategi gerak sederhana.' : 'Menganalisis prinsip dan mekanika gerak untuk meningkatkan efektivitas gerak dalam berbagai cabang olahraga.' },
-        { no: 3, elemen: 'Pemanfaatan Gerak', cp: fase === 'Fase A' ? 'Membiasakan aktivitas fisik harian dan mengenal makanan bergizi seimbang.' : fase === 'Fase B' ? 'Memantau kebugaran jasmani pribadi dan mempraktikkan pertolongan pertama pada cedera ringan.' : 'Mengukur kebugaran jasmani mandiri dan mengaitkannya dengan pencegahan penyakit perilaku sedenter.' },
-        { no: 4, elemen: 'Pengembangan Karakter dan Nilai-nilai Gerak', cp: fase === 'Fase A' ? 'Menunjukkan perilaku patuh aturan, kerja sama, dan percaya diri saat beraktivitas jasmani.' : fase === 'Fase B' ? 'Menunjukkan sportivitas, menerima kemenangan dan kekalahan, serta menghargai teman dalam aktivitas tim.' : 'Menunjukkan kepemimpinan, integritas etika fair play, dan tanggung jawab sosial dalam aktivitas jasmani beregu.' }
+        { no: 1, elemen: 'Terampil Bergerak', cp: fase === 'Fase A' ? 'Mempraktikkan keterampilan gerak fundamental dan menerapkannya dalam berbagai situasi gerak yang berbeda; mengeksplorasi berbagai cara menggerakkan tubuh; memanipulasi objek dengan bagian tubuh dan dalam ruang yang berbeda, serta menyimpulkan efektivitasnya.' : fase === 'Fase B' ? 'Menghaluskan keterampilan gerak fundamental dan menerapkannya dalam situasi gerak yang baru; menyesuaikan strategi gerak untuk mendapatkan capaian keterampilan gerak; dan memperagakan berbagai konsep gerak yang dapat diterapkan dalam rangkaian gerak.' : 'Menyesuaikan keterampilan gerak melintasi berbagai situasi gerak; mentransfer strategi gerak yang sudah dikuasai ke dalam berbagai situasi gerak yang berbeda; dan menginvestigasi berbagai konsep gerak yang dapat diterapkan untuk meningkatkan capaian keterampilan gerak.' },
+        { no: 2, elemen: 'Belajar melalui Gerak', cp: fase === 'Fase A' ? 'Menaati dan menerapkan peraturan untuk mengembangkan fair play di dalam berbagai aktivitas jasmani; menerapkan strategi kolaborasi ketika berpartisipasi dalam aktivitas jasmani.' : fase === 'Fase B' ? 'Menerapkan strategi gerak sederhana dan memecahkan masalah gerak; menyusun bersama dan menerapkan peraturan untuk mengembangkan fair play ketika berpartisipasi atau merancang aktivitas jasmani; serta mempertunjukkan berbagai peran dengan cara yang terhormat untuk mendapatkan keberhasilan capaian di dalam aktivitas gerak kelompok atau tim.' : 'Menguji efektivitas penerapan strategi gerak dalam berbagai situasi gerak; merancang peraturan alternatif dan modifikasi permainan untuk mendukung fair play dan partisipasi inklusif; serta berpartisipasi secara positif dalam kelompok atau tim dengan memberi kontribusi pada aktivitas kelompok, mendorong orang lain, dan menegosiasikan peran dan tanggung jawab.' },
+        { no: 3, elemen: 'Bergaya Hidup Aktif', cp: fase === 'Fase A' ? 'Berpartisipasi di dalam berbagai aktivitas jasmani dan mengeksplorasi manfaatnya.' : fase === 'Fase B' ? 'Berpartisipasi dalam berbagai aktivitas jasmani dan mengenali faktor-faktor yang menyebabkan aktivitas jasmani menyenangkan.' : 'Berpartisipasi dalam aktivitas jasmani dan menjelaskan pengaruh aktivitas jasmani yang teratur terhadap kesehatan; mengidentifikasi rekomendasi aktivitas jasmani serta pencegahan perilaku sedenter.' },
+        { no: 4, elemen: 'Memilih Hidup yang Menyehatkan', cp: fase === 'Fase A' ? 'Mengenali gaya hidup aktif dan sehat; mengenali manfaat komponen makanan bergizi seimbang; serta mengenali situasi dan potensi yang berisiko terhadap kesehatan dan keselamatan serta strategi mencari bantuan kepada orang dewasa terpercaya.' : fase === 'Fase B' ? 'Mengenali risiko kesehatan akibat gaya hidup dan berbagai aktivitas jasmani untuk pencegahannya; mengidentifikasi pola makan sehat dan bergizi seimbang sesuai rekomendasi kesehatan untuk menunjang aktivitas sehari-hari; serta mempraktikkan penanganan cedera ringan sesuai pemahaman tentang prinsip pertolongan pertama.' : 'Mengidentifikasi dan menguraikan risiko kesehatan akibat gaya hidup dan pencegahan melalui aktivitas jasmani berdasarkan rekomendasi otoritas kesehatan; memilih makanan sehat untuk menunjang aktivitas jasmani berdasarkan informasi kandungan gizi pada makanan; serta mempraktikkan penanganan cedera sedang sesuai pemahaman tentang prinsip pertolongan pertama.' }
       ]
     };
   }
@@ -2125,7 +2255,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
       mata_pelajaran: 'Bahasa Inggris',
       fase,
       kelas: jenjangKelas,
-      regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+      regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
       rasional: 'Bahasa Inggris di sekolah dasar membekali murid dengan rasa percaya diri, keterampilan interaksi verbal dasar, dan wawasan antarbudaya dalam bahasa komunikasi global melalui aktivitas yang menyenangkan, kontekstual, dan bermakna.',
       tujuan: [
         'Menumbuhkan minat dan keberanian berkomunikasi dalam Bahasa Inggris pada ranah kehidupan sehari-hari.',
@@ -2312,7 +2442,7 @@ export function getOfficialCpDocumentDataClient(mataPelajaran = 'Matematika', je
     mata_pelajaran: 'Matematika',
     fase,
     kelas: jenjangKelas,
-    regulasi: 'Keputusan Kepala BSKAP Kemendikbudristek No. 046 Tahun 2025',
+    regulasi: 'Keputusan Kepala BSKAP Kemendikdasmen No. 046 Tahun 2025',
     rasional: 'Matematika merupakan ilmu universal yang mendasari perkembangan sains, teknologi, dan kecakapan bernalar logis, sistematis, kritis, dan analitis. Melalui pembelajaran matematika, murid dibimbing membangun kepekaan numerik (number sense), pemecahan masalah (problem solving), dan penalaran matematis yang konkret hingga abstrak dalam kehidupan sehari-hari.',
     tujuan: [
       'Memahami konsep matematis, operasi hitung, dan hubungan antar-konsep secara mendalam dan fleksibel.',

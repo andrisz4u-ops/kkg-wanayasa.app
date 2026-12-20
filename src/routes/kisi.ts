@@ -727,6 +727,7 @@ export const resolveQuestionVisualStimulus = async (
     }
 };
 
+import { sanitizeMuridString } from '../lib/terminology';
 const SLUG_MAP: Record<string, string> = {
     vertex: 'vertex-proxy',
     gemini: 'gemini-flash',
@@ -735,11 +736,32 @@ const SLUG_MAP: Record<string, string> = {
     z_ai: 'glm4-flash'
 };
 
+function sanitizeAssessmentQuestionText(q: any) {
+    if (!q || typeof q !== 'object') return;
+    for (const key of ['soal', 'indikator', 'tp', 'cp', 'elemen', 'pembahasan', 'rubrik', 'pertanyaan', 'petunjuk', 'clue']) {
+        if (typeof q[key] === 'string') {
+            q[key] = sanitizeMuridString(q[key]);
+        }
+    }
+    if (q.opsi && typeof q.opsi === 'object') {
+        for (const optKey of Object.keys(q.opsi)) {
+            if (typeof q.opsi[optKey] === 'string') {
+                q.opsi[optKey] = sanitizeMuridString(q.opsi[optKey]);
+            }
+        }
+    }
+    // Sanitasi kunci hanya jika berupa teks kalimat (bukan kode huruf A-D tunggal)
+    if (typeof q.kunci === 'string' && q.kunci.trim().length > 2) {
+        q.kunci = sanitizeMuridString(q.kunci);
+    }
+}
+
 // Helper: Normalisasi kisi-kisi untuk seluruh butir soal (PG, Isian, Uraian)
 function normalizeAssessmentItems(finalData: any, resolvedCP: string, topik: string, isianType: string, totalPG: number) {
     if (finalData.pg && Array.isArray(finalData.pg)) {
         finalData.pg.forEach((q: any, i: number) => {
             normalizeItemKisiMetadata(q, 'Pilihan Ganda', i + 1, resolvedCP, topik);
+            sanitizeAssessmentQuestionText(q);
         });
     }
 
@@ -747,6 +769,7 @@ function normalizeAssessmentItems(finalData: any, resolvedCP: string, topik: str
         const isianBentukLabel = isianType === 'Crossword' ? 'Teka-Teki Silang' : isianType === 'Menjodohkan' ? 'Menjodohkan' : 'Isian Singkat';
         finalData.isian.data.forEach((q: any, i: number) => {
             normalizeItemKisiMetadata(q, isianBentukLabel, (q.no || (totalPG + i + 1)), resolvedCP, topik);
+            sanitizeAssessmentQuestionText(q);
         });
     }
 
@@ -754,6 +777,7 @@ function normalizeAssessmentItems(finalData: any, resolvedCP: string, topik: str
         finalData.uraian.forEach((q: any, i: number) => {
             const defaultUraianNo = (finalData.isian?.data?.length ? Math.max(...finalData.isian.data.map((x: any) => x.no || 0)) : totalPG) + i + 1;
             normalizeItemKisiMetadata(q, 'Uraian', (q.no || defaultUraianNo), resolvedCP, topik);
+            sanitizeAssessmentQuestionText(q);
         });
     }
 }
@@ -1800,9 +1824,11 @@ kisi.post('/regenerate-batch', requireSession, requireAIAdmission, async (c) => 
                     distraktor_homogen: false,
                     notes: 'Butir pengganti lolos pemeriksaan heuristik; belum memiliki hasil verifier independen. Perlu tinjauan guru.'
                 };
+                sanitizeAssessmentQuestionText(healedItem);
                 healedReplacements.push(healedItem);
             } else {
                 found.soal = normalizeSoalMarkdown(cleanPromptDebris(found.soal || ''));
+                sanitizeAssessmentQuestionText(found);
                 found.audit = {
                     status: 'flagged',
                     quality_score: 0,

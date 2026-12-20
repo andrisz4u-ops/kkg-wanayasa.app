@@ -46,9 +46,31 @@ const PINISI_SHIP_SVG = `
   </svg>
 `;
 
+let pinisiAbortController = null;
+
+function escapePinisiHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+export function cleanupPinisiDuel() {
+  if (gameState.advanceTimeout) {
+    clearTimeout(gameState.advanceTimeout);
+    gameState.advanceTimeout = null;
+  }
+  if (pinisiAbortController) {
+    pinisiAbortController.abort();
+    pinisiAbortController = null;
+  }
+  gameState.active = false;
+  gameState.isPaused = false;
+  gameState.wasWaitingToAdvance = false;
+}
+
+export const cleanup = cleanupPinisiDuel;
+
 export function renderPinisiDuel() {
   return `
-    <div class="flex flex-col w-full h-full bg-slate-950 text-white select-none overflow-hidden relative font-sans">
+    <div class="flex flex-col w-full h-full bg-slate-950 text-white select-none overflow-y-auto md:overflow-hidden relative font-sans">
       
       <!-- 1. TOP HEADER & CONTROL TOOLBAR -->
       <div class="bg-slate-900/95 px-3 sm:px-6 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
@@ -72,21 +94,21 @@ export function renderPinisiDuel() {
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
           
           <!-- Jenjang / Fase Select -->
-          <select id="pinisi-fase-select" class="bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
+          <select id="pinisi-fase-select" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
             <option value="fase-a" ${gameState.fase === 'fase-a' ? 'selected' : ''}>Fase A (Kelas 1–2)</option>
             <option value="fase-b" ${gameState.fase === 'fase-b' ? 'selected' : ''}>Fase B (Kelas 3–4)</option>
             <option value="fase-c" ${gameState.fase === 'fase-c' ? 'selected' : ''}>Fase C (Kelas 5–6)</option>
           </select>
 
           <!-- Tingkat Kesulitan Select -->
-          <select id="pinisi-tingkat-select" class="bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
+          <select id="pinisi-tingkat-select" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
             <option value="mudah" ${gameState.difficulty === 'mudah' ? 'selected' : ''}>🟢 Mudah</option>
             <option value="sedang" ${gameState.difficulty === 'sedang' ? 'selected' : ''}>🟡 Sedang</option>
             <option value="hebat" ${gameState.difficulty === 'hebat' ? 'selected' : ''}>🔴 Hebat</option>
           </select>
 
           <!-- Paket Soal Select (1–5) -->
-          <select id="pinisi-paket-select" class="bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
+          <select id="pinisi-paket-select" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
             <option value="all" ${gameState.paket === 'all' ? 'selected' : ''}>🎲 Acak Semua</option>
             <option value="1" ${gameState.paket === '1' ? 'selected' : ''}>Paket 1</option>
             <option value="2" ${gameState.paket === '2' ? 'selected' : ''}>Paket 2</option>
@@ -96,7 +118,7 @@ export function renderPinisiDuel() {
           </select>
 
           <!-- Target Skor Select -->
-          <select id="pinisi-target-select" class="bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
+          <select id="pinisi-target-select" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer">
             <option value="750" ${gameState.targetScore === 750 ? 'selected' : ''}>🎯 750 Poin</option>
             <option value="1000" ${gameState.targetScore === 1000 ? 'selected' : ''}>🎯 1.000 Poin</option>
             <option value="1500" ${gameState.targetScore === 1500 ? 'selected' : ''}>🎯 1.500 Poin</option>
@@ -207,27 +229,27 @@ export function renderPinisiDuel() {
 
       </div>
 
-      <!-- 3. CENTRAL CLOZE SENTENCE BOARD (Tengah) -->
-      <div class="shrink-0 px-4 sm:px-8 py-2 sm:py-3 bg-slate-900/70 border-b border-slate-800 flex items-center justify-center min-h-[85px] sm:min-h-[110px] max-h-[165px] overflow-y-auto">
-        <div class="max-w-4xl text-center px-4 py-0.5">
-          <div class="text-[10px] sm:text-xs font-bold text-sky-400 tracking-widest uppercase mb-1">
+      <!-- 3. CENTRAL CLOZE SENTENCE BOARD (Tengah — adaptif untuk kalimat panjang hingga 200+ karakter) -->
+      <div class="shrink-0 px-3 sm:px-8 py-3 sm:py-4 bg-slate-900/70 border-b border-slate-800 flex items-center justify-center min-h-[84px] sm:min-h-[104px] max-h-[34vh] overflow-y-auto">
+        <div class="w-full max-w-5xl text-center px-2 sm:px-4 py-0.5">
+          <div class="text-[10px] sm:text-xs font-bold text-sky-400 tracking-widest uppercase mb-1.5">
             Lengkapilah Kalimat Rumpang Berikut:
           </div>
           <div 
             id="pinisi-question-text" 
-            class="font-black text-white leading-relaxed tracking-tight"
-            style="font-size: clamp(1.15rem, 3.2vh, 2.2rem);"
+            class="font-black text-white leading-snug tracking-tight break-words"
+            style="font-size: clamp(0.95rem, 2.3vw, 1.75rem);"
           >
             Memuat kalimat petualangan...
           </div>
         </div>
       </div>
 
-      <!-- 4. SPLIT-SCREEN TOUCH CONSOLES: TIM MERAH (Kiri) vs TIM BIRU (Kanan) -->
-      <div class="flex-1 w-full flex flex-row min-h-0 divide-x divide-slate-800">
+      <!-- 4. SPLIT-SCREEN TOUCH CONSOLES: TIM MERAH (Kiri/Atas) vs TIM BIRU (Kanan/Bawah) -->
+      <div class="flex-1 w-full flex flex-col md:flex-row min-h-0 divide-y md:divide-y-0 md:divide-x divide-slate-800 overflow-y-auto md:overflow-hidden">
         
-        <!-- Red Team Console (Left 50%) -->
-        <div id="pinisi-console-red" class="w-1/2 flex flex-col p-3 sm:p-5 bg-gradient-to-b from-rose-950/20 to-transparent transition-all duration-300 relative min-h-0">
+        <!-- Red Team Console (Top on mobile, Left 50% on desktop) -->
+        <div id="pinisi-console-red" class="w-full md:w-1/2 flex flex-col p-3 sm:p-5 bg-gradient-to-b from-rose-950/20 to-transparent transition-all duration-300 relative min-h-0">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs sm:text-sm font-black text-rose-400 tracking-wider flex items-center gap-1.5 uppercase">
               🔴 KONSOL TIM MERAH
@@ -235,14 +257,14 @@ export function renderPinisiDuel() {
             <span class="text-[10px] text-slate-400 font-semibold">Pilih Jawaban</span>
           </div>
 
-          <!-- 2x2 Grid of Touch Choice Buttons -->
-          <div id="pinisi-choices-red" class="grid grid-cols-2 grid-rows-2 gap-2 sm:gap-3 flex-1 min-h-0">
+          <!-- Responsive Touch Choice Buttons (1 col on narrow phones, 2x2 on sm+) -->
+          <div id="pinisi-choices-red" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 flex-1 min-h-0">
             <!-- Buttons dynamically populated -->
           </div>
         </div>
 
-        <!-- Blue Team Console (Right 50%) -->
-        <div id="pinisi-console-blue" class="w-1/2 flex flex-col p-3 sm:p-5 bg-gradient-to-b from-blue-950/20 to-transparent transition-all duration-300 relative min-h-0">
+        <!-- Blue Team Console (Bottom on mobile, Right 50% on desktop) -->
+        <div id="pinisi-console-blue" class="w-full md:w-1/2 flex flex-col p-3 sm:p-5 bg-gradient-to-b from-blue-950/20 to-transparent transition-all duration-300 relative min-h-0">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs sm:text-sm font-black text-blue-400 tracking-wider flex items-center gap-1.5 uppercase">
               🔵 KONSOL TIM BIRU
@@ -250,8 +272,8 @@ export function renderPinisiDuel() {
             <span class="text-[10px] text-slate-400 font-semibold">Pilih Jawaban</span>
           </div>
 
-          <!-- 2x2 Grid of Touch Choice Buttons -->
-          <div id="pinisi-choices-blue" class="grid grid-cols-2 grid-rows-2 gap-2 sm:gap-3 flex-1 min-h-0">
+          <!-- Responsive Touch Choice Buttons (1 col on narrow phones, 2x2 on sm+) -->
+          <div id="pinisi-choices-blue" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 flex-1 min-h-0">
             <!-- Buttons dynamically populated -->
           </div>
         </div>
@@ -325,8 +347,9 @@ export function renderPinisiDuel() {
           <!-- Action Buttons: Copy Recap & Play Again -->
           <div class="space-y-2">
             <button 
+              type="button"
               id="btn-pinisi-copy-recap" 
-              class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-750 text-sky-300 font-bold text-xs border border-sky-500/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
+              class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs border border-sky-500/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <i class="fas fa-copy"></i> <span>Salin Rekap Nilai Pertandingan</span>
             </button>
@@ -346,11 +369,15 @@ export function renderPinisiDuel() {
 }
 
 export function initPinisiDuel() {
-  setupEventListeners();
+  cleanupPinisiDuel();
+  pinisiAbortController = new AbortController();
+  setupEventListeners(pinisiAbortController.signal);
   startNewRound();
 }
 
-function setupEventListeners() {
+function setupEventListeners(signal) {
+  const opts = signal ? { signal } : undefined;
+
   // Jenjang Change
   const faseSelect = document.getElementById('pinisi-fase-select');
   if (faseSelect) {
@@ -358,7 +385,7 @@ function setupEventListeners() {
       gameState.fase = e.target.value;
       sfx.playClick();
       startNewRound();
-    });
+    }, opts);
   }
 
   // Tingkat Change
@@ -368,7 +395,7 @@ function setupEventListeners() {
       gameState.difficulty = e.target.value;
       sfx.playClick();
       startNewRound();
-    });
+    }, opts);
   }
 
   // Paket Change
@@ -378,17 +405,17 @@ function setupEventListeners() {
       gameState.paket = e.target.value;
       sfx.playClick();
       startNewRound();
-    });
+    }, opts);
   }
 
   // Target Score Change
   const targetSelect = document.getElementById('pinisi-target-select');
   if (targetSelect) {
     targetSelect.addEventListener('change', (e) => {
-      gameState.targetScore = parseInt(e.target.value) || 1000;
+      gameState.targetScore = parseInt(e.target.value, 10) || 1000;
       sfx.playClick();
       updateShipPositions();
-    });
+    }, opts);
   }
 
   // Teacher Pause Toggle
@@ -396,7 +423,7 @@ function setupEventListeners() {
   if (pauseBtn) {
     pauseBtn.addEventListener('click', () => {
       toggleTeacherPause();
-    });
+    }, opts);
   }
 
   // Resume Button in Pause Modal
@@ -404,7 +431,7 @@ function setupEventListeners() {
   if (resumeBtn) {
     resumeBtn.addEventListener('click', () => {
       toggleTeacherPause(false);
-    });
+    }, opts);
   }
 
   // Restart Button
@@ -413,7 +440,7 @@ function setupEventListeners() {
     restartBtn.addEventListener('click', () => {
       sfx.playClick();
       startNewRound();
-    });
+    }, opts);
   }
 
   // Play Again Button in Winner Modal
@@ -423,7 +450,7 @@ function setupEventListeners() {
       document.getElementById('pinisi-winner-modal')?.classList.add('hidden');
       sfx.playClick();
       startNewRound();
-    });
+    }, opts);
   }
 
   // Copy Recap Button
@@ -431,7 +458,7 @@ function setupEventListeners() {
   if (copyRecapBtn) {
     copyRecapBtn.addEventListener('click', () => {
       copyMatchRecap();
-    });
+    }, opts);
   }
 }
 
@@ -481,10 +508,14 @@ function loadCurrentQuestion() {
   document.getElementById('pinisi-console-red')?.classList.remove('ring-4', 'ring-emerald-500/60', 'ring-rose-500/60');
   document.getElementById('pinisi-console-blue')?.classList.remove('ring-4', 'ring-emerald-500/60', 'ring-rose-500/60');
 
-  // Render question text with stylized amber underline
+  // Render question text with stylized amber underline & adaptive sizing for long sentences
   const qEl = document.getElementById('pinisi-question-text');
   if (qEl) {
-    const formatted = q.q.replace(
+    const rawLen = String(q.q || '').length;
+    qEl.style.fontSize = rawLen > 125
+      ? 'clamp(0.875rem, 1.9vw, 1.4rem)'
+      : 'clamp(0.95rem, 2.3vw, 1.75rem)';
+    const formatted = escapePinisiHtml(q.q).replace(
       '_____', 
       `<span class="text-amber-400 underline decoration-wavy decoration-2 font-black mx-1.5">______</span>`
     );
@@ -512,17 +543,20 @@ function renderTeamChoices(team, q) {
     <button 
       type="button"
       data-option="${encodeURIComponent(opt)}"
-      class="pinisi-btn-${team} w-full h-full rounded-2xl ${teamBg} border-2 ${teamBorder} font-extrabold flex items-center justify-center p-2 sm:p-4 text-center active:scale-95 transition-all shadow-md cursor-pointer select-none touch-manipulation break-words hyphens-auto"
-      style="font-size: clamp(0.95rem, 2.3vh, 1.75rem);"
+      data-keyboard-handled="true"
+      class="pinisi-btn-${team} w-full h-full min-h-[48px] sm:min-h-[60px] rounded-2xl ${teamBg} border-2 ${teamBorder} font-extrabold leading-snug flex items-center justify-center px-3 py-2.5 sm:p-4 text-center active:scale-95 transition-all shadow-md cursor-pointer select-none touch-manipulation whitespace-normal break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+      style="font-size: clamp(0.875rem, 2vh, 1.45rem);"
     >
-      ${opt}
+      ${escapePinisiHtml(opt)}
     </button>
   `).join('');
 
-  // Pasang pointerdown & click listener dengan proteksi debounce per tim (multi-touch & mouse safe)
+  // Pasang pointerdown, click, dan keydown (Enter/Space) dengan proteksi debounce per tim
+  const signal = pinisiAbortController?.signal;
+  const listenerOpts = signal ? { signal } : undefined;
   container.querySelectorAll(`.pinisi-btn-${team}`).forEach(btn => {
-    const triggerAnswer = (e) => {
-      e.preventDefault();
+    let handledByPointer = false;
+    const triggerAnswer = () => {
       const now = Date.now();
       if (now - (gameState.lastTapTime[team] || 0) < 150) return; // Debounce per team
       gameState.lastTapTime[team] = now;
@@ -531,8 +565,27 @@ function renderTeamChoices(team, q) {
       handleTeamAnswer(team, selectedOpt, btn);
     };
 
-    btn.addEventListener('pointerdown', triggerAnswer);
-    btn.addEventListener('click', triggerAnswer);
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handledByPointer = true;
+      triggerAnswer();
+    }, listenerOpts);
+
+    btn.addEventListener('click', () => {
+      if (handledByPointer) {
+        handledByPointer = false;
+        return;
+      }
+      triggerAnswer();
+    }, listenerOpts);
+
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handledByPointer = false;
+        triggerAnswer();
+      }
+    }, listenerOpts);
   });
 }
 
@@ -557,9 +610,9 @@ function handleTeamAnswer(team, selectedOpt, btnElement) {
     // Isi langsung titik-titik kalimat rumpang di papan tengah dengan kata yang benar (highlight hijau)
     const qEl = document.getElementById('pinisi-question-text');
     if (qEl) {
-      qEl.innerHTML = currentQ.q.replace(
+      qEl.innerHTML = escapePinisiHtml(currentQ.q).replace(
         '_____', 
-        `<span class="text-emerald-400 font-black px-2.5 py-0.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 shadow-sm mx-1 underline decoration-2 inline-block">${currentQ.a}</span>`
+        `<span class="text-emerald-400 font-black px-2.5 py-0.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 shadow-sm mx-1 underline decoration-2 inline-block">${escapePinisiHtml(currentQ.a)}</span>`
       );
     }
 
@@ -638,9 +691,9 @@ function handleTeamAnswer(team, selectedOpt, btnElement) {
       // Perlihatkan jawaban benar di kalimat rumpang tengah (highlight amber)
       const qEl = document.getElementById('pinisi-question-text');
       if (qEl) {
-        qEl.innerHTML = currentQ.q.replace(
+        qEl.innerHTML = escapePinisiHtml(currentQ.q).replace(
           '_____', 
-          `<span class="text-amber-400 font-black px-2.5 py-0.5 rounded-xl bg-amber-500/20 border border-amber-500/40 shadow-sm mx-1 underline decoration-2 inline-block">${currentQ.a}</span>`
+          `<span class="text-amber-400 font-black px-2.5 py-0.5 rounded-xl bg-amber-500/20 border border-amber-500/40 shadow-sm mx-1 underline decoration-2 inline-block">${escapePinisiHtml(currentQ.a)}</span>`
         );
       }
 
@@ -774,9 +827,9 @@ function toggleTeacherPause(forceState) {
       const sentenceEl = document.getElementById('pinisi-pause-sentence');
       const expEl = document.getElementById('pinisi-pause-explanation');
       if (sentenceEl) {
-        sentenceEl.innerHTML = currentQ.q.replace(
+        sentenceEl.innerHTML = escapePinisiHtml(currentQ.q).replace(
           '_____', 
-          `<span class="text-emerald-400 underline decoration-2 font-black">${currentQ.a}</span>`
+          `<span class="text-emerald-400 underline decoration-2 font-black">${escapePinisiHtml(currentQ.a)}</span>`
         );
       }
       if (expEl) {

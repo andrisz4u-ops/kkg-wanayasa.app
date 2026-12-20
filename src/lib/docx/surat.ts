@@ -36,11 +36,16 @@ import { sanitizeText, cleanMarkdownSymbols, parseMarkdownToTextRuns, createRich
 export async function generateSuratDocx(data: SuratData, settings: KKGSettings): Promise<Document> {
     // Content parsing moved inside sections to handle Lampiran splitting
     const header = await getHeaderWithLogo(settings);
+    const isSuratTugas = /tugas|spt|penugasan/i.test(data.jenis_kegiatan || '') || /\/ST\//i.test(data.nomor_surat || '');
+    const docLabel = isSuratTugas ? 'Surat Tugas' : 'Surat Undangan';
 
     const doc = new Document({
         creator: `Portal Digital ${settings.nama_kkg || 'KKG'}`,
-        title: `Surat Undangan - ${data.jenis_kegiatan}`,
-        description: `Surat undangan untuk ${data.jenis_kegiatan}`,
+        title: `${docLabel} - ${data.jenis_kegiatan}`,
+        description: `${docLabel} untuk ${data.jenis_kegiatan}`,
+        features: {
+            updateFields: false,
+        },
         styles: {
             default: {
                 document: {
@@ -57,7 +62,9 @@ export async function generateSuratDocx(data: SuratData, settings: KKGSettings):
         sections: [
             {
                 properties: {
+                    titlePage: true,
                     page: {
+                        size: { width: 11906, height: 16838 },
                         margin: {
                             top: convertInchesToTwip(1),
                             right: convertInchesToTwip(1),
@@ -67,11 +74,25 @@ export async function generateSuratDocx(data: SuratData, settings: KKGSettings):
                     },
                 },
                 headers: {
-                    default: header,
+                    first: header,
+                    default: new Header({ children: [] }),
                 },
                 children: [
-                    // Metadata Table (Nomor, Lampiran, Perihal)
-                    createMetadataTable(data),
+                    ...(isSuratTugas ? [
+                        createParagraph('SURAT TUGAS', {
+                            bold: true,
+                            alignment: AlignmentType.CENTER,
+                            fontSize: FONT_SIZE_HEADER,
+                            spacing: { after: 60 },
+                        }),
+                        createParagraph(`Nomor: ${data.nomor_surat}`, {
+                            alignment: AlignmentType.CENTER,
+                            spacing: { after: 200 },
+                        }),
+                    ] : [
+                        // Metadata Table (Nomor, Lampiran, Perihal)
+                        createMetadataTable(data),
+                    ]),
 
                     // Body Content (Part 1)
                     ...parseContentToParagraphs(data.isi_surat.split('[LAMPIRAN_STRUKTUR]')[0], [], settings),

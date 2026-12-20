@@ -42,6 +42,22 @@ export function parseMuatanLokalList(raw?: string | null): RegionalSubjectOption
   return items;
 }
 
+export function isPurwakartaRegion(kotaOrKabupaten?: string | null, regionProfile?: string | null): boolean {
+  if (regionProfile === 'custom') return false;
+  if (regionProfile === 'purwakarta') return true;
+  const cleaned = String(kotaOrKabupaten || '').trim();
+  if (!cleaned) return false;
+  return /purwakarta/i.test(cleaned);
+}
+
+export function formatPemerintahLabel(kabupaten?: string | null): string {
+  const cleaned = String(kabupaten || '').trim();
+  if (!cleaned) return '';
+  if (/^pemerintah\b/i.test(cleaned)) return cleaned;
+  if (/^(kabupaten|kota)\b/i.test(cleaned)) return `Pemerintah ${cleaned}`;
+  return `Pemerintah Kabupaten ${cleaned}`;
+}
+
 export function resolveRegionalProfile(settings: Record<string, string | undefined>): RegionalProfileSummary {
   const isPwk = settings?.region_profile === 'purwakarta';
   const customMulok = parseMuatanLokalList(settings?.muatan_lokal_list);

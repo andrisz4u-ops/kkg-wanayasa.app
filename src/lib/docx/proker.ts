@@ -31,7 +31,7 @@ import {
 
 import { SuratData, ProkerData, LaporanData, KKGSettings, Kegiatan, RppInputData, RppContentData, FONT_FAMILY, FONT_SIZE_NORMAL, FONT_SIZE_SMALL, FONT_SIZE_HEADER, FONT_SIZE_TITLE } from './types';
 
-import { sanitizeText, cleanMarkdownSymbols, parseMarkdownToTextRuns, createRichParagraph, createParagraph, parseMarkdownTable, createKegiatanTable, createTableCell, createLembarPengesahan, createSignatureCell, parseContentToParagraphs, createAgendaTable, createLampiranStruktur, base64toBuffer, getHeaderWithLogo, createMetadataTable, createSignatureBlock, base64ToBytes } from './helpers';
+import { sanitizeText, cleanMarkdownSymbols, parseMarkdownToTextRuns, createRichParagraph, createParagraph, parseMarkdownTable, createKegiatanTable, createTableCell, createLembarPengesahan, createSignatureCell, parseContentToParagraphs, createAgendaTable, createLampiranStruktur, base64toBuffer, getHeaderWithLogo, createMetadataTable, createSignatureBlock, base64ToBytes, findRealMainBodyStartIndex } from './helpers';
 
 // Standar Margin Akademis Indonesia A4: Atas 4cm, Kiri 4cm, Bawah 3cm, Kanan 3cm (1 cm = 567 twips)
 const PROKER_ACADEMIC_MARGIN = {
@@ -50,11 +50,31 @@ function formatProkerRegion(kabupaten?: string): string {
     return `KABUPATEN ${clean.toUpperCase()}`;
 }
 
-export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Document {
-    // Parse content with kegiatan data for structured table
-    const contentElements = parseContentToParagraphs(data.isi_dokumen, data.kegiatan, settings);
+export function splitProkerFrontMatter(rawText: string): { frontMatter: string; mainBody: string } {
+    const text = String(rawText || '');
+    const lines = text.split(/\r?\n/);
+    const babIdx = findRealMainBodyStartIndex(lines);
+    if (babIdx <= 0) {
+        return { frontMatter: '', mainBody: text };
+    }
+    return {
+        frontMatter: lines.slice(0, babIdx).join('\n').trim(),
+        mainBody: lines.slice(babIdx).join('\n').trim(),
+    };
+}
 
-    // Create lembar pengesahan (without leading redundant PageBreak because it lives in its own section)
+export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Document {
+    // Split front matter (KATA PENGANTAR & DAFTAR ISI -> Section 2 Lower Roman ii-iii)
+    // from Main Body (BAB I onward -> Section 3 Arabic 1+)
+    const { frontMatter, mainBody } = splitProkerFrontMatter(data.isi_dokumen);
+    const frontMatterElements = frontMatter
+        ? parseContentToParagraphs(frontMatter, data.kegiatan, settings)
+        : [];
+    const contentElements = parseContentToParagraphs(mainBody, data.kegiatan, settings, {
+        suppressFirstPageBreak: true,
+    });
+
+    // Create lembar pengesahan (Section 2 page i, followed by Kata Pengantar ii & Daftar Isi iii)
     const lembarPengesahan = createLembarPengesahan(settings, data.created_at, { includeLeadingPageBreak: false });
 
     const regionUpper = formatProkerRegion(settings.kabupaten);
@@ -188,7 +208,7 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                     }),
                 ],
             },
-            // Section 2: Lembar Pengesahan (Romawi kecil i)
+            // Section 2: Front Matter — Lembar Pengesahan (i), Kata Pengantar (ii), Daftar Isi (iii)
             {
                 properties: {
                     page: {
@@ -200,7 +220,7 @@ export function generateProkerDocx(data: ProkerData, settings: KKGSettings): Doc
                         },
                     },
                 },
-                children: [...lembarPengesahan],
+                children: [...lembarPengesahan, ...frontMatterElements],
                 footers: {
                     default: new Footer({
                         children: [

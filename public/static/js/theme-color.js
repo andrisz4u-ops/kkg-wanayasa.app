@@ -123,6 +123,7 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
   root.style.setProperty('--color-brand-primary', t.primary);
   root.style.setProperty('--color-brand-secondary', t.dark);
   root.style.setProperty('--color-brand-accent', t.primary);
+  root.style.setProperty('--kkg-primary', t.primary);
   root.style.setProperty('--theme-glow', t.glow);
   root.style.setProperty('--os-forest', t.deepDark);
   root.style.setProperty('--studio-action-soft', t.cardLight);
@@ -132,16 +133,12 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
   if (metaTheme) metaTheme.setAttribute('content', t.primary);
 
   // Update or inject dynamic stylesheet for Tailwind utility classes override
+  // Always emit explicit tokens for ALL 6 themes (including 'teal') for SSR/CSR parity
   let dynamicStyle = document.getElementById('dynamic-theme-style');
   if (!dynamicStyle) {
     dynamicStyle = document.createElement('style');
     dynamicStyle.id = 'dynamic-theme-style';
     document.head.appendChild(dynamicStyle);
-  }
-
-  if (t.id === 'teal') {
-    dynamicStyle.innerHTML = '';
-    return;
   }
 
   dynamicStyle.innerHTML = `
@@ -153,6 +150,7 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --color-brand-primary: ${t.primary} !important;
       --color-brand-secondary: ${t.dark} !important;
       --color-brand-accent: ${t.primary} !important;
+      --kkg-primary: ${t.primary} !important;
       --theme-glow: ${t.glow} !important;
       --mono-link: ${t.primary} !important;
       --studio-action: ${t.primary} !important;
@@ -162,13 +160,13 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --os-forest: ${t.deepDark} !important;
       --os-focus: ${t.primary} !important;
     }
-    .workspace-shell.wk-paper-studio.wk-paper-home {
+    html:not(.dark) .workspace-shell.wk-paper-studio.wk-paper-home {
       --mono-link: ${t.primary} !important;
       --studio-action: ${t.primary} !important;
       --studio-action-hover: ${t.dark} !important;
       --studio-action-soft: ${t.cardLight} !important;
     }
-    .feature-workspace {
+    html:not(.dark) .feature-workspace {
       --fw-accent: ${t.primary} !important;
       --fw-dark: ${t.deepDark} !important;
       --fw-soft: ${t.cardLight} !important;
@@ -177,6 +175,12 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --page-accent-2: ${t.accent} !important;
       --page-soft: ${t.cardLight} !important;
       --page-ink: ${t.deepDark} !important;
+    }
+    .dark .feature-workspace {
+      --fw-accent: ${t.primary} !important;
+      --os-focus: ${t.cardLight} !important;
+      --page-accent: ${t.primary} !important;
+      --page-accent-2: ${t.dark} !important;
     }
     .rk-landing {
       --brand: ${t.primary} !important;
@@ -187,7 +191,7 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       --band-bg: ${t.deepDark} !important;
       --band-card: ${t.accent} !important;
     }
-    body {
+    html:not(.dark) body {
       background-image:
         radial-gradient(ellipse 600px 400px at 85% 10%, ${t.glow}, transparent),
         radial-gradient(ellipse 500px 500px at 10% 80%, ${t.glow}, transparent) !important;
@@ -209,13 +213,13 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* Text colors */
-    .text-teal-500, .text-teal-600, .text-teal-700, .text-primary-500, .text-primary-600 {
+    html:not(.dark) .text-teal-500, html:not(.dark) .text-teal-600, html:not(.dark) .text-teal-700, .text-primary-500, .text-primary-600 {
       color: ${t.primary} !important;
     }
-    .text-teal-950, .text-teal-900 {
+    html:not(.dark) .text-teal-950, html:not(.dark) .text-teal-900 {
       color: ${t.accent} !important;
     }
-    .hover\\:text-teal-600:hover, .hover\\:text-teal-500:hover, .group:hover .group-hover\\:text-teal-600 {
+    html:not(.dark) .hover\\:text-teal-600:hover, html:not(.dark) .hover\\:text-teal-500:hover, html:not(.dark) .group:hover .group-hover\\:text-teal-600 {
       color: ${t.dark} !important;
     }
 
@@ -227,14 +231,14 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       border-color: ${t.primary} !important;
     }
 
-    /* Light tints & badges */
-    .bg-teal-50, .bg-teal-50\\/50, .bg-teal-500\\/5, .bg-teal-500\\/10 {
+    /* Light tints & badges (guarded for light mode so dark mode never leaks) */
+    html:not(.dark) .bg-teal-50, html:not(.dark) .bg-teal-50\\/50, html:not(.dark) .bg-teal-500\\/5, html:not(.dark) .bg-teal-500\\/10 {
       background-color: ${t.light} !important;
     }
-    .bg-teal-100, .hover\\:bg-teal-100:hover {
+    html:not(.dark) .bg-teal-100, html:not(.dark) .hover\\:bg-teal-100:hover {
       background-color: ${t.cardLight} !important;
     }
-    .border-teal-500\\/10, .border-teal-500\\/20, .border-teal-100, .border-teal-200 {
+    html:not(.dark) .border-teal-500\\/10, html:not(.dark) .border-teal-500\\/20, html:not(.dark) .border-teal-100, html:not(.dark) .border-teal-200 {
       border-color: ${t.cardLight} !important;
     }
 
@@ -269,28 +273,28 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       background-color: ${t.dark} !important;
       border-color: ${t.dark} !important;
     }
-    .control-workspace .text-indigo-600,
-    .control-workspace .text-indigo-700,
-    .control-workspace .text-indigo-800 {
+    html:not(.dark) .control-workspace .text-indigo-600,
+    html:not(.dark) .control-workspace .text-indigo-700,
+    html:not(.dark) .control-workspace .text-indigo-800 {
       color: ${t.primary} !important;
     }
-    .control-workspace .bg-indigo-50,
-    .control-workspace .bg-indigo-50\\/60,
-    .control-workspace .bg-indigo-50\\/70,
-    .control-workspace .hover\\:bg-indigo-50\\/70:hover,
-    .control-workspace .from-indigo-50 {
+    html:not(.dark) .control-workspace .bg-indigo-50,
+    html:not(.dark) .control-workspace .bg-indigo-50\\/60,
+    html:not(.dark) .control-workspace .bg-indigo-50\\/70,
+    html:not(.dark) .control-workspace .hover\\:bg-indigo-50\\/70:hover,
+    html:not(.dark) .control-workspace .from-indigo-50 {
       background-color: ${t.light} !important;
       --tw-gradient-from: ${t.light} var(--tw-gradient-from-position) !important;
     }
-    .control-workspace .bg-indigo-100,
-    .control-workspace .bg-indigo-100\\/70 {
+    html:not(.dark) .control-workspace .bg-indigo-100,
+    html:not(.dark) .control-workspace .bg-indigo-100\\/70 {
       background-color: ${t.cardLight} !important;
     }
-    .control-workspace .border-indigo-100,
-    .control-workspace .border-indigo-200,
-    .control-workspace .border-indigo-200\\/80,
-    .control-workspace .hover\\:border-indigo-200:hover,
-    .control-workspace .hover\\:border-indigo-400:hover {
+    html:not(.dark) .control-workspace .border-indigo-100,
+    html:not(.dark) .control-workspace .border-indigo-200,
+    html:not(.dark) .control-workspace .border-indigo-200\\/80,
+    html:not(.dark) .control-workspace .hover\\:border-indigo-200:hover,
+    html:not(.dark) .control-workspace .hover\\:border-indigo-400:hover {
       border-color: ${t.cardLight} !important;
     }
     .control-workspace .border-indigo-600,
@@ -375,14 +379,14 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     .wk-top-active::after {
       background: ${t.primary} !important;
     }
-    .wk-organic-studio .wk-top-link.wk-top-active,
-    .wk-top-link.wk-top-active {
+    html:not(.dark) .wk-organic-studio .wk-top-link.wk-top-active,
+    html:not(.dark) .wk-top-link.wk-top-active {
       color: ${t.primary} !important;
     }
 
     /* Canvas & Studio Page Backgrounds */
-    .workspace-shell.wk-paper-studio,
-    .workspace-shell.wk-paper-studio.wk-paper-home {
+    html:not(.dark) .workspace-shell.wk-paper-studio,
+    html:not(.dark) .workspace-shell.wk-paper-studio.wk-paper-home {
       --mono-canvas: ${t.light} !important;
       --mono-soft: ${t.light} !important;
       --mono-line: ${t.cardLight} !important;
@@ -394,21 +398,21 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* Admin / Workspace Management Card on Home */
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-management,
-    .wk-management {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-management,
+    html:not(.dark) .wk-management {
       background: ${t.light} !important;
       border: 1px solid ${t.cardLight} !important;
     }
-    .wk-management .wk-eyebrow {
+    html:not(.dark) .wk-management .wk-eyebrow {
       background: ${t.cardLight} !important;
       color: ${t.accent} !important;
     }
-    .wk-management .wk-management-links a,
-    .wk-management a {
+    html:not(.dark) .wk-management .wk-management-links a,
+    html:not(.dark) .wk-management a {
       color: ${t.primary} !important;
     }
-    .wk-management .wk-management-links a:hover,
-    .wk-management a:hover {
+    html:not(.dark) .wk-management .wk-management-links a:hover,
+    html:not(.dark) .wk-management a:hover {
       color: ${t.dark} !important;
     }
     .wk-approval-summary i,
@@ -417,28 +421,28 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* Community Access & Links on Home */
-    .wk-paper-studio.wk-paper-home .wk-studio-community-links button:hover {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-community-links button:hover {
       background: ${t.cardLight} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-documents-empty {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-documents-empty {
       background: ${t.light} !important;
       border-color: ${t.cardLight} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-empty-file {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-empty-file {
       color: ${t.primary} !important;
     }
-    .wk-announcement-list li button:hover strong {
+    html:not(.dark) .wk-announcement-list li button:hover strong {
       color: ${t.primary} !important;
     }
-    .wk-discussion-icon {
+    html:not(.dark) .wk-discussion-icon {
       color: ${t.primary} !important;
     }
-    .wk-discussion-list li button:hover strong {
+    html:not(.dark) .wk-discussion-list li button:hover strong {
       color: ${t.primary} !important;
     }
 
     /* Admin Dashboard Metric Grids */
-    #panel-dashboard > .grid:has(#metric-new-users) > div {
+    html:not(.dark) #panel-dashboard > .grid:has(#metric-new-users) > div {
       background: ${t.light} !important;
       border-color: ${t.cardLight} !important;
     }
@@ -447,13 +451,13 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* AI Monitor & Slide Studio */
-    .ai-generation-notice {
+    html:not(.dark) .ai-generation-notice {
       background: ${t.cardLight} !important;
       border-color: ${t.primary}33 !important;
       border-top-color: ${t.primary} !important;
       color: ${t.deepDark} !important;
     }
-    .slide-classroom-studio {
+    html:not(.dark) .slide-classroom-studio {
       --slide-accent: ${t.primary} !important;
       --slide-soft: ${t.cardLight} !important;
       --slide-line: ${t.cardLight} !important;
@@ -472,40 +476,40 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       background: rgba(255, 255, 255, 0.18) !important;
       color: #ffffff !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}33 !important;
       color: ${t.deepDark} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-dashboard .wk-studio-launch-cp .wk-studio-launch-icon,
-    .wk-paper-studio.wk-paper-home .wk-studio-launch-cp .wk-studio-launch-icon {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-dashboard .wk-studio-launch-cp .wk-studio-launch-icon,
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-launch-cp .wk-studio-launch-icon {
       background: #ffffff !important;
       color: ${t.primary} !important;
       border: 1px solid ${t.primary}28 !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-studio-launch-cp small {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-launch-cp small {
       color: ${t.accent}dd !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool-icon,
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool:hover {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool-icon,
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool:hover {
       color: ${t.primary} !important;
     }
     .wk-paper-studio.wk-paper-home .wk-green-dashboard button:focus-visible {
       outline-color: ${t.primary} !important;
     }
-    .wk-paper-studio .wk-paper-dashboard .wk-open-document,
-    .wk-open-document {
+    html:not(.dark) .wk-paper-studio .wk-paper-dashboard .wk-open-document,
+    html:not(.dark) .wk-open-document {
       background: ${t.cardLight} !important;
       color: ${t.accent} !important;
       border: 1px solid ${t.primary}22 !important;
     }
-    .wk-paper-studio .wk-paper-dashboard .wk-open-document:hover,
-    .wk-open-document:hover {
+    html:not(.dark) .wk-paper-studio .wk-paper-dashboard .wk-open-document:hover,
+    html:not(.dark) .wk-open-document:hover {
       background: ${t.light} !important;
       color: ${t.primary} !important;
       border-color: ${t.primary} !important;
     }
-    .wk-section-kicker {
+    html:not(.dark) .wk-section-kicker {
       color: ${t.primary} !important;
     }
 
@@ -549,7 +553,7 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     #panel-dashboard > :first-child .flex-wrap > button:not(:first-child):hover {
       background: rgba(255, 255, 255, 0.22) !important;
     }
-    #panel-dashboard > .grid:has(#total-guru) > div > div:first-child > span:first-child {
+    html:not(.dark) #panel-dashboard > .grid:has(#total-guru) > div > div:first-child > span:first-child {
       background: ${t.cardLight} !important;
       color: ${t.primary} !important;
       border-color: ${t.primary}33 !important;
@@ -557,12 +561,12 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     #panel-dashboard > .grid:has(#total-guru) > div:hover {
       border-color: ${t.primary}66 !important;
     }
-    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn).bg-primary-600 {
+    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn):is(.bg-primary-600, .bg-indigo-600) {
       background-color: ${t.primary} !important;
       border-color: ${t.primary} !important;
       color: #ffffff !important;
     }
-    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn).bg-primary-600:hover {
+    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn):is(.bg-primary-600, .bg-indigo-600):hover {
       background-color: ${t.dark} !important;
       border-color: ${t.dark} !important;
     }
@@ -615,14 +619,14 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* 8 Dimensi Profil Lulusan Chips (RPP) */
-    .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag,
-    #profil-tags .rpp-tag {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag,
+    html:not(.dark) #profil-tags .rpp-tag {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}44 !important;
       color: ${t.accent} !important;
     }
-    .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:hover,
-    #profil-tags .rpp-tag:hover {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:hover,
+    html:not(.dark) #profil-tags .rpp-tag:hover {
       background: ${t.light} !important;
       border-color: ${t.primary} !important;
       color: ${t.primary} !important;
@@ -635,18 +639,18 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* Step Badges, Section Title Icons & Accents */
-    .feature-workspace .fw-heading-icon,
-    .fw-section-title > i,
-    .fw-section-title i {
+    html:not(.dark) .feature-workspace .fw-heading-icon,
+    html:not(.dark) .fw-section-title > i,
+    html:not(.dark) .fw-section-title i {
       color: ${t.primary} !important;
     }
-    .feature-workspace .fw-badge,
-    .feature-workspace[data-feature-page] .fw-badge {
+    html:not(.dark) .feature-workspace .fw-badge,
+    html:not(.dark) .feature-workspace[data-feature-page] .fw-badge {
       background-color: ${t.cardLight} !important;
       color: ${t.accent} !important;
       border-color: ${t.primary}44 !important;
     }
-    .feature-workspace[data-feature-page] .fw-form-progress .fw-progress-steps > li.done .fw-step-count {
+    html:not(.dark) .feature-workspace[data-feature-page] .fw-form-progress .fw-progress-steps > li.done .fw-step-count {
       background: ${t.cardLight} !important;
       color: ${t.accent} !important;
       border-color: ${t.primary} !important;
@@ -670,8 +674,8 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
       border-color: ${t.primary} !important;
       color: #ffffff !important;
     }
-    .ui-loading-card i,
-    .ui-page-loading i {
+    html:not(.dark) .ui-loading-card i,
+    html:not(.dark) .ui-page-loading i {
       color: ${t.primary};
     }
 
@@ -686,6 +690,42 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
   `;
 }
 
+const THEME_CARD_ACTIVE_CLASSES = [
+  'border-slate-900',
+  'dark:border-slate-200',
+  'bg-white',
+  'dark:bg-slate-800',
+  'shadow-md',
+  'ring-2',
+  'ring-slate-900/10',
+  'dark:ring-slate-200/20',
+];
+
+const THEME_CARD_INACTIVE_CLASSES = [
+  'border-slate-200/80',
+  'dark:border-slate-700',
+  'bg-white/70',
+  'dark:bg-slate-800/60',
+  'hover:border-slate-400',
+  'dark:hover:border-slate-500',
+  'hover:bg-white',
+  'dark:hover:bg-slate-800',
+];
+
+const THEME_TAG_ACTIVE_CLASSES = [
+  'bg-slate-900',
+  'dark:bg-slate-100',
+  'text-white',
+  'dark:text-slate-900',
+];
+
+const THEME_TAG_INACTIVE_CLASSES = [
+  'bg-slate-100',
+  'dark:bg-slate-700',
+  'text-slate-500',
+  'dark:text-slate-300',
+];
+
 /**
  * Render Theme Option Cards for Admin Settings
  */
@@ -699,9 +739,7 @@ export function renderThemeCards(currentTheme = 'teal') {
         id="theme-card-${t.id}"
         aria-pressed="${isSelected ? 'true' : 'false'}"
         class="theme-card w-full text-left cursor-pointer p-4 rounded-2xl border-2 transition-all duration-300 relative overflow-hidden group ${
-          isSelected 
-            ? 'border-slate-900 bg-white shadow-md ring-2 ring-slate-900/10' 
-            : 'border-slate-200/80 bg-white/70 hover:border-slate-400 hover:bg-white'
+          (isSelected ? THEME_CARD_ACTIVE_CLASSES : THEME_CARD_INACTIVE_CLASSES).join(' ')
         }"
       >
         <div class="flex items-start gap-3.5">
@@ -713,12 +751,12 @@ export function renderThemeCards(currentTheme = 'teal') {
           </div>
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between gap-1">
-              <span class="font-bold text-sm text-slate-900 truncate">${t.name}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-                isSelected ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'
+              <span class="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">${t.name}</span>
+              <span data-theme-tag class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                (isSelected ? THEME_TAG_ACTIVE_CLASSES : THEME_TAG_INACTIVE_CLASSES).join(' ')
               }">${t.tag}</span>
             </div>
-            <p class="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">${t.desc}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">${t.desc}</p>
           </div>
         </div>
       </button>
@@ -742,31 +780,37 @@ if (typeof window !== 'undefined') {
       labelEl.textContent = THEME_PRESETS[themeId].name;
     }
 
-    // Update active visual state on cards
+    // Update active visual state on cards (synchronized with renderThemeCards for both Light & Dark mode)
     document.querySelectorAll('.theme-card').forEach(card => {
       card.setAttribute('aria-pressed', 'false');
-      card.classList.remove('border-slate-900', 'ring-2', 'ring-slate-900/10');
-      card.classList.add('border-slate-200/80');
+      card.classList.remove(...THEME_CARD_ACTIVE_CLASSES);
+      card.classList.add(...THEME_CARD_INACTIVE_CLASSES);
       const checkIcon = card.querySelector('.fa-check');
-      if (checkIcon) checkIcon.classList.replace('opacity-100', 'opacity-0');
-      const tag = card.querySelector('span:last-child');
+      if (checkIcon) {
+        checkIcon.classList.remove('opacity-100');
+        checkIcon.classList.add('opacity-0');
+      }
+      const tag = card.querySelector('[data-theme-tag], span:last-child');
       if (tag) {
-        tag.classList.replace('bg-slate-900', 'bg-slate-100');
-        tag.classList.replace('text-white', 'text-slate-500');
+        tag.classList.remove(...THEME_TAG_ACTIVE_CLASSES);
+        tag.classList.add(...THEME_TAG_INACTIVE_CLASSES);
       }
     });
 
     const activeCard = document.getElementById(`theme-card-${themeId}`);
     if (activeCard) {
       activeCard.setAttribute('aria-pressed', 'true');
-      activeCard.classList.remove('border-slate-200/80');
-      activeCard.classList.add('border-slate-900', 'ring-2', 'ring-slate-900/10');
+      activeCard.classList.remove(...THEME_CARD_INACTIVE_CLASSES);
+      activeCard.classList.add(...THEME_CARD_ACTIVE_CLASSES);
       const checkIcon = activeCard.querySelector('.fa-check');
-      if (checkIcon) checkIcon.classList.replace('opacity-0', 'opacity-100');
-      const tag = activeCard.querySelector('span:last-child');
+      if (checkIcon) {
+        checkIcon.classList.remove('opacity-0');
+        checkIcon.classList.add('opacity-100');
+      }
+      const tag = activeCard.querySelector('[data-theme-tag], span:last-child');
       if (tag) {
-        tag.classList.replace('bg-slate-100', 'bg-slate-900');
-        tag.classList.replace('text-slate-500', 'text-white');
+        tag.classList.remove(...THEME_TAG_INACTIVE_CLASSES);
+        tag.classList.add(...THEME_TAG_ACTIVE_CLASSES);
       }
     }
 

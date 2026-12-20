@@ -32,7 +32,7 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
   const makePara = (text, opts = {}) => {
     const {
       bold = false,
-      italic = false,
+      italics = false,
       size = 22, // 11pt
       align = AlignmentType.LEFT,
       spaceBefore = 0,
@@ -49,7 +49,7 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
           font: FONT_LATIN,
           size,
           bold,
-          italic,
+          italics,
           underline: underline ? {} : undefined
         })
       ]
@@ -150,10 +150,14 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
   children.push(makePara('2. Isikan huruf pada kotak-kotak teka-teki silang sesuai dengan nomor pertanyaan.', { size: 20, spaceAfter: 1 }));
   children.push(makePara('3. Setiap satu kotak hanya boleh diisi oleh satu huruf kapital.', { size: 20, spaceAfter: 12 }));
 
-  // 5. GRID KOTAK TEKA-TEKI SILANG
+  // 5. GRID KOTAK TEKA-TEKI SILANG (Auto-scale agar muat di A4 meski >22 kolom)
   const cw = data.crossword || {};
   if (cw.success && Array.isArray(cw.grid)) {
-    const CELL_SIZE = CM(0.75); // 0.75 cm per cell
+    const maxCols = Math.max(1, ...cw.grid.map(row => Array.isArray(row) ? row.length : 0));
+    // Lebar area cetak A4 = 21cm - 2.5cm (kiri) - 2.0cm (kanan) = 16.5cm
+    const cellCm = Math.min(0.75, Math.max(0.36, 16.2 / maxCols));
+    const CELL_SIZE = CM(cellCm);
+    const cellNumSize = cellCm < 0.5 ? 10 : 13;
     const CW_BORDER = { style: BorderStyle.SINGLE, size: 4, color: '000000' };
     const CW_NO_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
 
@@ -175,26 +179,26 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
           if (cellNum) {
             cellChildren.push(new Paragraph({
               spacing: { before: 0, after: 0, line: 180 },
-              children: [new TextRun({ text: cellNum, size: 13, bold: true, font: FONT_LATIN })]
+              children: [new TextRun({ text: cellNum, size: cellNumSize, bold: true, font: FONT_LATIN })]
             }));
           } else {
             cellChildren.push(new Paragraph({
               spacing: { before: 0, after: 0, line: 180 },
-              children: [new TextRun({ text: ' ', size: 13, font: FONT_LATIN })]
+              children: [new TextRun({ text: ' ', size: cellNumSize, font: FONT_LATIN })]
             }));
           }
           rowCells.push(new TableCell({
             children: cellChildren,
             width: { size: CELL_SIZE, type: WidthType.DXA },
             borders: { top: CW_BORDER, bottom: CW_BORDER, left: CW_BORDER, right: CW_BORDER },
-            margins: { top: PT(1), bottom: PT(0), left: PT(2), right: PT(1) },
+            margins: { top: PT(1), bottom: PT(0), left: PT(1), right: PT(1) },
             verticalAlign: VerticalAlign.TOP
           }));
         } else {
           rowCells.push(new TableCell({
             children: [new Paragraph({
               spacing: { before: 0, after: 0, line: 180 },
-              children: [new TextRun({ text: '', size: 13, font: FONT_LATIN })]
+              children: [new TextRun({ text: '', size: cellNumSize, font: FONT_LATIN })]
             })],
             width: { size: CELL_SIZE, type: WidthType.DXA },
             borders: { top: CW_NO_BORDER, bottom: CW_NO_BORDER, left: CW_NO_BORDER, right: CW_NO_BORDER },
@@ -271,7 +275,7 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
     spaceAfter: 4
   }));
   children.push(makePara(`(Pegangan Guru) — ${formData.topik || data.topik || 'Topik'} (${formData.jenjangKelas || data.jenjangKelas || 'Kelas 5'})`, {
-    italic: true,
+    italics: true,
     size: 20,
     align: AlignmentType.CENTER,
     spaceAfter: 16
@@ -337,7 +341,15 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
 
   children.push(makePara('', { spaceAfter: 20 }));
 
-  // 8. TANDA TANGAN
+  // 8. TANDA TANGAN (otomatis terisi dari profil user & pengaturan sekolah bila formData kosong)
+  const currentUser = window.state?.user || {};
+  const currentSettings = window.state?.settings || {};
+  const resolvedNamaKs = String(formData.namaKepalaSekolah || currentUser.kepala_sekolah || currentSettings.kepala_sekolah || '').trim();
+  const resolvedNipKs = String(formData.nipKepalaSekolah || currentUser.nip_kepala_sekolah || currentSettings.nip_kepala_sekolah || '').trim();
+  const resolvedNamaGuru = String(formData.namaGuru || currentUser.nama || '').trim();
+  const resolvedNipGuru = String(formData.nipGuru || currentUser.nip || '').trim();
+  const resolvedTempat = String(formData.tempat || currentSettings.kecamatan || currentSettings.kabupaten || 'Tempat').trim();
+
   children.push(new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: NO_BORDERS,
@@ -351,19 +363,19 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
               makePara('Mengetahui,', { align: AlignmentType.CENTER, size: 20 }),
               makePara('Kepala Sekolah', { align: AlignmentType.CENTER, size: 20 }),
               makePara('', { spaceAfter: 36 }),
-              makePara(formData.namaKepalaSekolah || '............................................', { bold: true, underline: true, align: AlignmentType.CENTER, size: 20 }),
-              makePara(`NIP. ${formData.nipKepalaSekolah || '............................................'}`, { align: AlignmentType.CENTER, size: 20 })
+              makePara(resolvedNamaKs || '............................................', { bold: true, underline: true, align: AlignmentType.CENTER, size: 20 }),
+              makePara(`NIP. ${resolvedNipKs || '............................................'}`, { align: AlignmentType.CENTER, size: 20 })
             ]
           }),
           new TableCell({
             width: { size: 50, type: WidthType.PERCENTAGE },
             borders: NO_BORDERS,
             children: [
-              makePara(`${window.state?.settings?.kecamatan || 'Tempat'}, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`, { align: AlignmentType.CENTER, size: 20 }),
+              makePara(`${resolvedTempat}, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`, { align: AlignmentType.CENTER, size: 20 }),
               makePara('Guru Pengampu', { align: AlignmentType.CENTER, size: 20 }),
               makePara('', { spaceAfter: 36 }),
-              makePara(formData.namaGuru || '............................................', { bold: true, underline: true, align: AlignmentType.CENTER, size: 20 }),
-              makePara(`NIP. ${formData.nipGuru || '............................................'}`, { align: AlignmentType.CENTER, size: 20 })
+              makePara(resolvedNamaGuru || '............................................', { bold: true, underline: true, align: AlignmentType.CENTER, size: 20 }),
+              makePara(`NIP. ${resolvedNipGuru || '............................................'}`, { align: AlignmentType.CENTER, size: 20 })
             ]
           })
         ]
@@ -376,6 +388,7 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
     sections: [{
       properties: {
         page: {
+          size: { width: 11906, height: 16838 },
           margin: { top: CM(2), bottom: CM(2), left: CM(2.5), right: CM(2) }
         }
       },
@@ -383,7 +396,7 @@ export async function generateTtsDocx(data, formData, kopSuratUrl) {
         default: new Header({
           children: [new Paragraph({
             alignment: AlignmentType.RIGHT,
-            children: [new TextRun({ text: `Lembar Kerja Siswa (LKPD) TTS • ${window.state?.settings?.nama_kkg || 'KKG'}`, font: FONT_LATIN, size: 16, italic: true })]
+            children: [new TextRun({ text: `Lembar Kerja Murid (LKM) TTS • ${currentSettings.nama_kkg || 'KKG'}`, font: FONT_LATIN, size: 16, italics: true })]
           })]
         })
       },

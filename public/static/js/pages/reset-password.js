@@ -2,8 +2,8 @@
  * Reset Password Page
  */
 
-import { api } from '../api.js';
-import { showToast, getQueryParams } from '../utils.js';
+import { api, validators } from '../api.js';
+import { showToast, getQueryParams, escapeHtml } from '../utils.js';
 import { navigate } from '../router.js';
 
 export function renderResetPassword() {
@@ -101,7 +101,7 @@ function renderResetForm(token) {
     </div>
 
     <form id="reset-password-form" class="hidden space-y-5" onsubmit="handleResetPassword(event)">
-      <input type="hidden" name="token" value="${token}">
+      <input type="hidden" name="token" value="${escapeHtml(token)}">
       
       <div>
         <label for="new_password" class="block text-[var(--color-text-secondary)] text-sm font-medium mb-2 ml-1">Password Baru</label>
@@ -209,7 +209,7 @@ export function initResetPassword() {
 
 async function verifyToken(token) {
   try {
-    const res = await api(`/auth/verify-reset-token/${token}`);
+    const res = await api(`/auth/verify-reset-token/${encodeURIComponent(token)}`);
 
     document.getElementById('token-checking')?.classList.add('hidden');
 
@@ -252,7 +252,7 @@ window.handleForgotPassword = async function (e) {
   } catch (e) {
     showToast(e.message || 'Gagal mengirim email', 'error');
     btn.disabled = false;
-    btn.innerHTML = '<i class="fas fa-paper-plane mr-2"></i>Kirim Link Reset';
+    btn.innerHTML = '<span class="btn-text group-hover/btn:tracking-widest transition-all uppercase tracking-wider text-xs font-semibold"><i class="fas fa-paper-plane mr-2"></i> Kirim Link Reset</span>';
   }
 }
 
@@ -270,8 +270,9 @@ window.handleResetPassword = async function (e) {
     return;
   }
 
-  if (newPassword.length < 8) {
-    showToast('Password minimal 8 karakter', 'warning');
+  const pwError = validators.password(newPassword);
+  if (pwError) {
+    showToast(pwError, 'warning');
     return;
   }
 
@@ -294,7 +295,7 @@ window.handleResetPassword = async function (e) {
   } catch (e) {
     showToast(e.message || 'Gagal reset password', 'error');
     btn.disabled = false;
-    btn.innerHTML = '<i class="fas fa-save mr-2"></i>Simpan Password Baru';
+    btn.innerHTML = '<span class="btn-text group-hover/btn:tracking-widest transition-all uppercase tracking-wider text-xs font-semibold"><i class="fas fa-save mr-2"></i> Simpan Password Baru</span>';
   }
 }
 

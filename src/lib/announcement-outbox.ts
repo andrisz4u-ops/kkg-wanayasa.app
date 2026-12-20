@@ -63,11 +63,26 @@ export async function drainAnnouncementOutbox(
   if (outbox.complete) return { processed: 0, complete: true };
 
   // Fetch one look-ahead row so a final full chunk can still be marked complete.
-  const { results } = await db.prepare(`
-    SELECT id FROM users
-    WHERE id > ? AND id <= ? AND id != ?
-    ORDER BY id LIMIT ?
-  `).bind(outbox.cursorRecipientId, outbox.maxRecipientId, outbox.authorId, CHUNK_SIZE + 1).all<{ id: number }>();
+  // Exclude deactivated or unapproved accounts when those columns exist in the schema.
+  let results: Array<{ id: number }>;
+  try {
+    const queryRes = await db.prepare(`
+      SELECT id FROM users
+      WHERE id > ? AND id <= ? AND id != ?
+        AND COALESCE(is_active, 1) = 1
+        AND COALESCE(is_approved, 1) = 1
+      ORDER BY id LIMIT ?
+    `).bind(outbox.cursorRecipientId, outbox.maxRecipientId, outbox.authorId, CHUNK_SIZE + 1).all<{ id: number }>();
+    results = queryRes.results;
+  } catch (err: any) {
+    if (!String(err?.message || '').toLowerCase().includes('no such column')) throw err;
+    const fallbackRes = await db.prepare(`
+      SELECT id FROM users
+      WHERE id > ? AND id <= ? AND id != ?
+      ORDER BY id LIMIT ?
+    `).bind(outbox.cursorRecipientId, outbox.maxRecipientId, outbox.authorId, CHUNK_SIZE + 1).all<{ id: number }>();
+    results = fallbackRes.results;
+  }
   const recipients = results.slice(0, CHUNK_SIZE);
   if (recipients.length === 0) {
     await db.prepare(`

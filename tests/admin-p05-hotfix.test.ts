@@ -207,7 +207,7 @@ describe('P0.5 Templates, Sekolah, CP, Users & Audit Logs Hardening', () => {
     expect(((await statsRes.json()) as any).data.pending).toBe(1);
 
     const membersRes = await req('/api/dashboard/members');
-    expect(((await membersRes.json()) as any).data.total).toBe(2); // 910 + 911 active only
+    expect(((await membersRes.json()) as any).data.total).toBe(1); // 910 approved & active only (excludes pending 911 & soft-deleted)
 
     const cleanRes = await req('/api/admin/logs/cleanup', { method: 'POST', body: { days_to_keep: 90 } });
     expect(cleanRes.status).toBe(200);

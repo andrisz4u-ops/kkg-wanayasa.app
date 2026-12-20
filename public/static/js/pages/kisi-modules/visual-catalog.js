@@ -353,7 +353,10 @@ export async function openVisualCatalogModal() {
         const badgeClass = getVcCategoryBadge(item.category);
         const fases = Array.isArray(item.fase) && item.fase.length > 0 ? item.fase : ['B', 'C'];
         const faseBadges = fases.map(f => `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">Fase ${escapeHtml(f)}</span>`).join('');
-        const cachedThumb = _visualThumbCache.get(item.id);
+        const rawCachedThumb = _visualThumbCache.get(item.id);
+        const cachedThumb = typeof rawCachedThumb === 'string' && /^data:image\/(svg\+xml|png|jpeg|webp);/i.test(rawCachedThumb.trim())
+          ? rawCachedThumb.trim()
+          : '';
         const sampleChips = Object.entries(item.sampleParams || {})
           .slice(0, 3)
           .map(([k, v]) => {
@@ -374,7 +377,7 @@ export async function openVisualCatalogModal() {
               </div>
               <div class="vc-thumb-slot w-full h-28 mb-2.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer" data-thumb-id="${escapeHtml(item.id)}" title="Klik untuk pratinjau penuh">
                 ${cachedThumb
-                  ? `<img src="${cachedThumb}" alt="${escapeHtml(item.name)}" class="max-w-full max-h-full object-contain"/>`
+                  ? `<img src="${escapeHtml(cachedThumb)}" alt="${escapeHtml(item.name)}" class="max-w-full max-h-full object-contain"/>`
                   : `<span class="text-[10px] text-slate-400 flex items-center gap-1.5"><i class="fas fa-shapes text-teal-500"></i> Memuat pratinjau...</span>`}
               </div>
               <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug">
@@ -413,7 +416,12 @@ export async function openVisualCatalogModal() {
           item,
           el: slot,
           onReady: (uri) => {
-            slot.innerHTML = `<img src="${uri}" alt="${escapeHtml(item.name)}" class="max-w-full max-h-full object-contain"/>`;
+            const safeUri = typeof uri === 'string' && /^data:image\/(svg\+xml|png|jpeg|webp);/i.test(uri.trim()) ? uri.trim() : '';
+            if (!safeUri) {
+              slot.innerHTML = '<span class="text-[10px] text-slate-400">Pratinjau tidak tersedia</span>';
+              return;
+            }
+            slot.innerHTML = `<img src="${escapeHtml(safeUri)}" alt="${escapeHtml(item.name)}" class="max-w-full max-h-full object-contain"/>`;
           }
         });
         drainVisualThumbQueue();
@@ -620,13 +628,14 @@ export async function openVisualPreviewModal(item) {
       }
 
       if (displayArea) {
-        if (data.dataUri) {
+        const safeDataUri = typeof data.dataUri === 'string' && /^data:image\/(svg\+xml|png|jpeg|webp);/i.test(data.dataUri.trim())
+          ? data.dataUri.trim()
+          : (typeof data.svg === 'string' && data.svg.trim().startsWith('<svg')
+            ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.svg)}`
+            : '');
+        if (safeDataUri) {
           displayArea.innerHTML = `
-            <img src="${data.dataUri}" alt="${escapeHtml(item.name)}" class="max-h-[280px] w-auto object-contain mx-auto transition-transform hover:scale-105 duration-200" />
-          `;
-        } else if (data.svg) {
-          displayArea.innerHTML = `
-            <div class="max-h-[280px] w-full flex items-center justify-center">${data.svg}</div>
+            <img src="${escapeHtml(safeDataUri)}" alt="${escapeHtml(item.name)}" class="max-h-[280px] w-auto object-contain mx-auto transition-transform hover:scale-105 duration-200" />
           `;
         }
       }

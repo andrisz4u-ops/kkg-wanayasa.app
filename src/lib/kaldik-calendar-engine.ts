@@ -74,8 +74,8 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalMulai: '2026-07-13',
     tanggalSelesai: '2026-07-17',
     judul: 'Masa Pengenalan Lingkungan Sekolah (MPLS) Ramah Anak',
-    kategori: 'purwakarta',
-    keterangan: 'MPLS transisi PAUD-SD menyenangkan dan ramah anak Purwakarta',
+    kategori: 'sekolah',
+    keterangan: 'Hari pertama masuk sekolah dan MPLS transisi PAUD-SD ramah anak',
     warnaHex: '#BAE6FD',
     badgeLabel: 'MPLS'
   },
@@ -102,7 +102,7 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalSelesai: '2026-08-17',
     judul: 'HUT Proklamasi Kemerdekaan Republik Indonesia ke-81',
     kategori: 'nasional',
-    keterangan: 'Upacara bendera dan lomba kemerdekaan siswa',
+    keterangan: 'Upacara bendera dan lomba kemerdekaan murid',
     warnaHex: '#FDA4AF',
     badgeLabel: 'HUT RI'
   },
@@ -192,7 +192,7 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalSelesai: '2026-12-18',
     judul: 'Pengolahan Nilai, Remedial & Pekan Olahraga/Classmeeting',
     kategori: 'sekolah',
-    keterangan: 'Penyelesaian nilai e-Rapor dan perlombaan antarkelas siswa',
+    keterangan: 'Penyelesaian nilai e-Rapor dan perlombaan antarkelas murid',
     warnaHex: '#CCFBF1',
     badgeLabel: 'Pengolahan/Porseni'
   },
@@ -201,7 +201,7 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalSelesai: '2026-12-21',
     judul: 'Titimangsa Resmi Buku Rapor Semester 1',
     kategori: 'asesmen',
-    keterangan: 'Tanggal resmi penetapan rapor semester ganjil Disdik Purwakarta',
+    keterangan: 'Tanggal resmi penetapan rapor semester ganjil',
     warnaHex: '#99F6E4',
     badgeLabel: 'Titimangsa Smt 1'
   },
@@ -228,7 +228,7 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalSelesai: '2027-01-08',
     judul: 'Libur Akhir Semester 1 (Ganjil) TP 2026/2027',
     kategori: 'libur',
-    keterangan: 'Libur semester ganjil bagi peserta didik',
+    keterangan: 'Libur semester ganjil bagi murid',
     warnaHex: '#CBD5E1',
     badgeLabel: 'Libur Smt 1'
   },
@@ -266,7 +266,7 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalSelesai: '2027-02-10',
     judul: 'Prakiraan Libur Awal Ramadhan 1448 H',
     kategori: 'keagamaan',
-    keterangan: 'Libur awal puasa Ramadhan sesuai Kaldik Disdik Purwakarta',
+    keterangan: 'Libur awal puasa Ramadhan sesuai kalender pendidikan Dinas Pendidikan',
     warnaHex: '#CBD5E1',
     badgeLabel: 'Awal Ramadhan'
   },
@@ -379,20 +379,29 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     badgeLabel: 'ASAT'
   },
   {
+    tanggalMulai: '2027-06-16',
+    tanggalSelesai: '2027-06-16',
+    judul: 'Tahun Baru Islam 1 Muharram 1449 H',
+    kategori: 'keagamaan',
+    keterangan: 'Hari Libur Nasional Keagamaan',
+    warnaHex: '#FCA5A5',
+    badgeLabel: '1 Muharram'
+  },
+  {
     tanggalMulai: '2027-06-21',
     tanggalSelesai: '2027-06-23',
-    judul: 'Pengolahan Nilai & Gelar Karya Pentas Seni Profil Lulusan / P5',
+    judul: 'Pengolahan Nilai & Gelar Karya Pentas Seni Kokurikuler',
     kategori: 'sekolah',
-    keterangan: 'Festival panen hasil karya siswa, pameran TdBA, dan unjuk kebolehan',
+    keterangan: 'Festival panen hasil karya murid dan unjuk kebolehan kokurikuler',
     warnaHex: '#CCFBF1',
-    badgeLabel: 'Pentas Seni / P5'
+    badgeLabel: 'Gelar Karya'
   },
   {
     tanggalMulai: '2027-06-24',
     tanggalSelesai: '2027-06-24',
     judul: 'Titimangsa Resmi Buku Rapor Semester 2',
     kategori: 'asesmen',
-    keterangan: 'Tanggal resmi penetapan rapor kenaikan kelas Disdik Purwakarta',
+    keterangan: 'Tanggal resmi penetapan rapor kenaikan kelas',
     warnaHex: '#99F6E4',
     badgeLabel: 'Titimangsa Smt 2'
   },
@@ -401,7 +410,7 @@ export const OFFICIAL_KALDIK_EVENTS_2026_2027: KaldikEventItem[] = [
     tanggalSelesai: '2027-06-25',
     judul: 'Pembagian Buku Laporan Hasil Belajar (Rapor) Kenaikan Kelas',
     kategori: 'sekolah',
-    keterangan: 'Pemberian apresiasi prestasi siswa dan penyerahan buku rapor',
+    keterangan: 'Pemberian apresiasi prestasi murid dan penyerahan buku rapor',
     warnaHex: '#A7F3D0',
     badgeLabel: 'Bagi Rapor Smt 2'
   },
@@ -434,6 +443,54 @@ export const MONTH_CONFIGS = [
   { monthNum: 6, year: 2027, name: 'Juni 2027', semester: 2 as const },
 ];
 
+const BULAN_INDO = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+export function formatKaldikDateRange(startStr: string, endStr?: string): string {
+  const parse = (s: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
+    if (!m) return null;
+    return { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]) };
+  };
+  const s = parse(startStr);
+  if (!s) return startStr || '-';
+  const e = endStr ? parse(endStr) : null;
+  if (!e || (s.y === e.y && s.mo === e.mo && s.d === e.d)) {
+    return `${s.d} ${BULAN_INDO[s.mo - 1] || ''} ${s.y}`;
+  }
+  if (s.y === e.y && s.mo === e.mo) {
+    return `${s.d} – ${e.d} ${BULAN_INDO[s.mo - 1] || ''} ${s.y}`;
+  }
+  if (s.y === e.y) {
+    return `${s.d} ${BULAN_INDO[s.mo - 1] || ''} – ${e.d} ${BULAN_INDO[e.mo - 1] || ''} ${s.y}`;
+  }
+  return `${s.d} ${BULAN_INDO[s.mo - 1] || ''} ${s.y} – ${e.d} ${BULAN_INDO[e.mo - 1] || ''} ${e.y}`;
+}
+
+export function parseCustomKaldikEvents(rawText?: string): KaldikEventItem[] {
+  const text = String(rawText || '').trim();
+  if (!text) return [];
+  const results: KaldikEventItem[] = [];
+  const lines = text.split(/\r?\n|;/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const isoRange = /^(\d{4}-\d{2}-\d{2})(?:\s*(?:s\.?d\.?|[-–])\s*(\d{4}-\d{2}-\d{2}))?\s*[:\-–]\s*(.+)$/i.exec(line);
+    if (isoRange) {
+      results.push({
+        tanggalMulai: isoRange[1],
+        tanggalSelesai: isoRange[2] || isoRange[1],
+        judul: isoRange[3].trim(),
+        kategori: 'sekolah',
+        keterangan: 'Agenda kustom satuan pendidikan',
+        warnaHex: '#93C5FD',
+        badgeLabel: 'Kustom',
+      });
+    }
+  }
+  return results;
+}
+
 /**
  * Menggabungkan agenda bawaan resmi dengan agenda kustom yang ditambahkan sekolah
  */
@@ -443,7 +500,18 @@ export function mergeKaldikEvents(
   regionProfile: 'purwakarta' | 'custom' = 'purwakarta'
 ): KaldikEventItem[] {
   const base = includeDefaults
-    ? OFFICIAL_KALDIK_EVENTS_2026_2027.filter(ev => regionProfile === 'purwakarta' || ev.kategori !== 'purwakarta' || ev.badgeLabel === 'MPLS')
+    ? OFFICIAL_KALDIK_EVENTS_2026_2027
+        .filter(ev => regionProfile === 'purwakarta' || ev.kategori !== 'purwakarta' || ev.badgeLabel === 'MPLS')
+        .map(ev => {
+          if (regionProfile !== 'purwakarta' && ev.badgeLabel === 'Masantren Ramadhan') {
+            return {
+              ...ev,
+              judul: 'Program Pembiasaan Karakter & Pesantren Kilat Ramadhan 1448 H',
+              badgeLabel: 'Pesantren Kilat',
+            };
+          }
+          return ev;
+        })
     : [];
   if (!Array.isArray(customEvents) || customEvents.length === 0) return base;
 
@@ -545,11 +613,32 @@ export function generate12MonthGrid(
           else status = 'STS';
           colorHex = topEvent.warnaHex || '#FEF08A';
           isEffectiveKbm = false; // Pekan asesmen dipisahkan dari KBM reguler
-        } else if (topEvent.kategori === 'purwakarta') {
-          status = topEvent.badgeLabel === 'MPLS' ? 'MPLS' : 'PWK';
+        } else if (topEvent.badgeLabel === 'MPLS') {
+          status = 'MPLS';
           colorHex = topEvent.warnaHex || '#BAE6FD';
-          isEffectiveKbm = topEvent.badgeLabel !== 'MPLS';
-          if (isEffectiveKbm) hariEfektifCount++;
+          isEffectiveKbm = false;
+        } else if (topEvent.kategori === 'sekolah') {
+          const badgeOrTitle = `${topEvent.badgeLabel || ''} ${topEvent.judul || ''}`;
+          if (/rapor|pengolahan|gelar\s+karya/i.test(badgeOrTitle)) {
+            status = 'RPT';
+            colorHex = topEvent.warnaHex || '#A7F3D0';
+            isEffectiveKbm = false;
+          } else {
+            status = 'KBM';
+            colorHex = topEvent.warnaHex || '#93C5FD';
+            if (!topEvent.judul.toLowerCase().includes('libur')) {
+              isEffectiveKbm = true;
+              hariEfektifCount++;
+            } else {
+              isEffectiveKbm = false;
+              hariLiburCount++;
+            }
+          }
+        } else if (topEvent.kategori === 'purwakarta') {
+          status = 'PWK';
+          colorHex = topEvent.warnaHex || '#BAE6FD';
+          isEffectiveKbm = true;
+          hariEfektifCount++;
         } else {
           status = 'NAS';
           colorHex = topEvent.warnaHex || '#FED7AA';

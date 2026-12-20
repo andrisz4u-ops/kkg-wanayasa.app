@@ -14,6 +14,7 @@ import {
 import {
   resolveCertSigningSecret,
   signCertificatePayload,
+  verifySignerPin,
 } from '../lib/certificate-crypto';
 import { getOrganizationSettings } from '../lib/organization';
 import { createAuditLog } from '../lib/audit';
@@ -73,7 +74,7 @@ function isMissingTableErr(err: unknown): boolean {
 async function loadSignerProfilesMap(db: D1Database): Promise<{ ketua?: any; pengawas?: any }> {
   try {
     const rows = await db.prepare(
-      `SELECT role_type, user_id, nama_gelar, nip, jabatan, instansi, signature_r2_key, stamp_r2_key FROM signer_profiles`
+      `SELECT role_type, user_id, nama_gelar, nip, jabatan, instansi, signature_r2_key, stamp_r2_key, pin_hash FROM signer_profiles`
     ).all();
     const out: { ketua?: any; pengawas?: any } = {};
     for (const r of (rows.results || []) as any[]) {
@@ -84,6 +85,59 @@ async function loadSignerProfilesMap(db: D1Database): Promise<{ ketua?: any; pen
   } catch {
     return {};
   }
+}
+
+async function enforceDualSignerPins(
+  c: any,
+  user: any,
+  body: any,
+  signers: { ketua?: any; pengawas?: any },
+  contextLabel: string
+): Promise<Response | null> {
+  const callerRole = getRole(user);
+  const pengawasPinHash = String(signers.pengawas?.pin_hash || '').trim();
+
+  // Fail-closed SoD for Pengawas signature: non-pengawas callers can NEVER bypass when PIN is unset
+  if (callerRole !== 'pengawas') {
+    if (!pengawasPinHash) {
+      return Errors.forbidden(
+        c,
+        'PIN Pengawas belum disetel; penerbitan sertifikat ber-TTD Pengawas wajib disetujui Pengawas atau disertai PIN Pengawas aktif'
+      );
+    }
+    const providedPin = typeof body?.pin === 'string' ? body.pin.trim() : '';
+    const pinOk = providedPin ? await verifySignerPin(providedPin, pengawasPinHash) : false;
+    if (!pinOk) {
+      return Errors.forbidden(
+        c,
+        `PIN pengesahan 6 digit Pengawas Pembina wajib diisi dan sesuai sebelum menerbitkan ${contextLabel}.`
+      );
+    }
+  } else if (pengawasPinHash) {
+    const providedPin = typeof body?.pin === 'string' ? body.pin.trim() : '';
+    const pinOk = providedPin ? await verifySignerPin(providedPin, pengawasPinHash) : false;
+    if (!pinOk) {
+      return Errors.forbidden(
+        c,
+        `PIN pengesahan 6 digit Pengawas Pembina wajib diisi dan sesuai sebelum menerbitkan ${contextLabel}.`
+      );
+    }
+  }
+
+  // Ketua KKG PIN Guard: when Ketua KKG has an active PIN and caller is not ketua_kkg, require valid ketua_pin
+  const ketuaPinHash = String(signers.ketua?.pin_hash || '').trim();
+  if (ketuaPinHash && callerRole !== 'ketua_kkg') {
+    const providedKetuaPin = typeof body?.ketua_pin === 'string' ? body.ketua_pin.trim() : '';
+    const ketuaPinOk = providedKetuaPin ? await verifySignerPin(providedKetuaPin, ketuaPinHash) : false;
+    if (!ketuaPinOk) {
+      return Errors.forbidden(
+        c,
+        `PIN pengesahan 6 digit Ketua KKG wajib diisi dan sesuai sebelum menerbitkan ${contextLabel}.`
+      );
+    }
+  }
+
+  return null;
 }
 
 function normalizeMateriInput(raw: unknown, alokasiJp: number, judul: string): Array<{ materi: string; narasumber?: string; jp: number }> {
@@ -471,6 +525,38 @@ export function registerSertifikatP3Routes(sertifikat: Hono<{ Bindings: AppBindi
       getOrganizationSettings(c.env.DB),
       loadSignerProfilesMap(c.env.DB),
     ]);
+
+    // Separation of Duties & Fail-Closed PIN Guard on instant Manual/Bulk issuance
+    const pinGuardErr = await enforceDualSignerPins(c, user, body, signers, 'sertifikat resmi');
+    if (pinGuardErr) return pinGuardErr;
+
+    // Auto-resolve user_id for internal KKG teachers matched by NIP so Narasumber/Panitia certificates appear in "Sertifikat Saya"
+    const unresolvedNips = Array.from(
+      new Set(
+        recipients
+          .filter((r) => !r.user_id && r.recipient_nip)
+          .map((r) => r.recipient_nip.replace(/\s+/g, ''))
+          .filter((n) => n.length >= 8)
+      )
+    );
+    if (unresolvedNips.length > 0) {
+      try {
+        const placeholders = unresolvedNips.map(() => '?').join(', ');
+        const matchedUsers = await c.env.DB.prepare(
+          `SELECT id, REPLACE(TRIM(nip), ' ', '') AS clean_nip FROM users WHERE REPLACE(TRIM(nip), ' ', '') IN (${placeholders})`
+        ).bind(...unresolvedNips).all();
+        const nipToUserId = new Map<string, number>();
+        for (const u of (matchedUsers.results || []) as any[]) {
+          if (u.clean_nip && u.id) nipToUserId.set(String(u.clean_nip), Number(u.id));
+        }
+        for (const r of recipients) {
+          if (!r.user_id && r.recipient_nip) {
+            const matchedId = nipToUserId.get(r.recipient_nip.replace(/\s+/g, ''));
+            if (matchedId) r.user_id = matchedId;
+          }
+        }
+      } catch (_) {}
+    }
 
     const dateObj = new Date(tanggalMulai);
     const numbers = await allocateCertificateNumbers(c.env.DB, orgCode, dateObj, prefix, recipients.length);
@@ -875,10 +961,11 @@ export function registerSertifikatP3Routes(sertifikat: Hono<{ Bindings: AppBindi
     try {
       const user = c.get('user');
       if (!canIssueSeriesCerts(user)) {
-        return Errors.forbidden(c, 'Hanya Admin, Ketua KKG, atau Pengawas yang dapat menerbitkan sertifikat seri');
+        return Errors.forbidden(c, 'Hanya Administrator atau Pengawas Pembina yang dapat menerbitkan sertifikat seri');
       }
       const programId = parsePositiveId(c.req.param('id'));
       if (!programId) return Errors.validation(c, 'ID program tidak valid');
+      const body: any = await c.req.json().catch(() => ({}));
 
       const data = await computeProgramEligibility(c.env.DB, programId);
       if (!data) return Errors.notFound(c, 'Program sertifikat');
@@ -893,6 +980,10 @@ export function registerSertifikatP3Routes(sertifikat: Hono<{ Bindings: AppBindi
         getOrganizationSettings(c.env.DB),
         loadSignerProfilesMap(c.env.DB),
       ]);
+
+      // Separation of Duties & Fail-Closed PIN Guard on Series issuance
+      const pinGuardErr = await enforceDualSignerPins(c, user, body, signers, 'sertifikat program seri');
+      if (pinGuardErr) return pinGuardErr;
 
       const prog = data.program;
       const dateStr = isValidCertificateDate(prog.tanggal_selesai) ? prog.tanggal_selesai : prog.tanggal_mulai;

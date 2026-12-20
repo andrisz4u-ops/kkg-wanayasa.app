@@ -154,14 +154,19 @@ export function formatComplexText(text: any): string {
 
         if (text.profil_lulusan && typeof text.profil_lulusan === 'object') {
             const pl = text.profil_lulusan;
+            // 8 Dimensi Profil Lulusan resmi sesuai SK Kepala BSKAP No. 058/H/KR/2025 (+ fallback alias historis)
             const labelMap: Record<string, string> = {
-                keimanan_ketakwaan: 'Keimanan & Ketakwaan',
+                keimanan: 'Keimanan dan Ketakwaan terhadap Tuhan YME',
+                keimanan_ketakwaan: 'Keimanan dan Ketakwaan terhadap Tuhan YME',
+                kewargaan: 'Kewargaan',
                 penalaran_kritis: 'Penalaran Kritis',
-                kolaborasi: 'Kolaborasi',
-                komunikasi: 'Komunikasi',
                 kreativitas: 'Kreativitas',
-                kebhinnekaan: 'Kebhinnekaan Global',
-                mandiri: 'Mandiri',
+                kolaborasi: 'Kolaborasi',
+                kemandirian: 'Kemandirian',
+                kesehatan: 'Kesehatan',
+                komunikasi: 'Komunikasi',
+                kebhinnekaan: 'Kewargaan',
+                mandiri: 'Kemandirian',
             };
             for (const [key, val] of Object.entries(pl)) {
                 if (typeof val === 'string' && val.trim()) {

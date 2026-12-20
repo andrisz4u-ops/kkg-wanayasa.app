@@ -3042,7 +3042,7 @@ export const DETECTION_RULES: StimulusDetectionRule[] = [
   {
     id: 'diagram_batang',
     match: (text) => text.includes('diagram batang') || text.includes('grafik batang') || text.includes('bar chart'),
-    extract: () => ({ type: 'diagram_batang', params: { judul: 'Data Siswa', labels: ['A', 'B', 'C'], data: [20, 35, 30] } })
+    extract: () => ({ type: 'diagram_batang', params: { judul: 'Data Murid', labels: ['A', 'B', 'C'], data: [20, 35, 30] } })
   },
   {
     id: 'diagram_garis',

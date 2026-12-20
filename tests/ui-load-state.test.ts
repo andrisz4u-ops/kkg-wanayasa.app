@@ -16,7 +16,8 @@ describe('Shared load and empty states', () => {
     const html = renderLoadFailure('Forum belum dapat dimuat', 'forum');
     expect(html).toContain('role="alert"');
     expect(html).toContain('Coba Lagi');
-    expect(html).toContain("navigate('forum')");
+    expect(html).toContain('data-retry-page="forum"');
+    expect(html).toContain('navigate(this.dataset.retryPage)');
   });
 
   it('renders an accessible loading shimmer with a label', () => {

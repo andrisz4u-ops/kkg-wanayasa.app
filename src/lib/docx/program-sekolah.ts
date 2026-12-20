@@ -21,6 +21,7 @@ import {
   HeadingLevel,
 } from 'docx';
 import { sanitizeText, cleanMarkdownSymbols, generateKopSuratDocx } from './helpers';
+import { isPurwakartaRegion } from '../region-profile';
 
 export interface ProgramSekolahData {
   metadata: {
@@ -42,6 +43,7 @@ export interface ProgramSekolahData {
     nip_pengawas?: string;
     tanggal_pengesahan?: string;
     kota?: string;
+    region_profile?: string;
     opsi_pengesahan?: 'internal' | 'lengkap';
     kondisi_rapor_pendidikan?: string;
     pagu_anggaran?: string;
@@ -247,8 +249,9 @@ function createAcademicRuns(
   return runs;
 }
 
-function formatDinasRegion(kota: string): string {
-  const cleanKota = String(kota || 'Purwakarta').trim();
+function formatDinasRegion(kota?: string): string {
+  const cleanKota = String(kota || '').trim();
+  if (!cleanKota) return 'DINAS PENDIDIKAN';
   if (/^(kota|kabupaten|kab\.)\s+/i.test(cleanKota)) {
     return `DINAS PENDIDIKAN ${cleanKota.toUpperCase()}`;
   }
@@ -529,6 +532,7 @@ function createStyledTableCell(opts: TableCellOptions): TableCell {
 
 function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: string): (Paragraph | Table)[] {
   const elements: (Paragraph | Table)[] = [];
+  const isPurwakartaDoc = isPurwakartaRegion(meta?.kota || meta?.kabupaten, meta?.region_profile);
 
   if (templateId === 'kokurikuler-p5' || templateId === 'kokurikuler-profil-lulusan') {
     // Lampiran 2: Rubrik 8 Dimensi Profil Lulusan
@@ -661,7 +665,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
-        createStyledTableCell({ width: 54, text: 'Pernyataan Refleksi Siswa', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
+        createStyledTableCell({ width: 54, text: 'Pernyataan Refleksi Murid', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 17 }),
         createStyledTableCell({ width: 10, text: 'Sangat Setuju', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 14 }),
         createStyledTableCell({ width: 10, text: 'Setuju', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 14 }),
         createStyledTableCell({ width: 10, text: 'Ragu-ragu', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: 14 }),
@@ -694,7 +698,20 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     );
 
   } else if (templateId === '7kaih') {
-    // Lampiran 2: Jurnal 7 KAIH & 7 Poé Atikan Purwakarta
+    // Lampiran 2: Jurnal 7 KAIH (+ 7 Poé Atikan khusus Purwakarta)
+    const dayHeader = (day: string, sub?: string) => createStyledTableCell({
+      width: 8,
+      align: AlignmentType.CENTER,
+      shading: 'F1F5F9',
+      margins: { top: 50, bottom: 50, left: 25, right: 25 },
+      children: [new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: sub
+          ? [new TextRun({ text: day, bold: true, font: FONT_NAME, size: 17 }), new TextRun({ text: sub, italics: true, font: FONT_NAME, size: 15, color: '475569', break: 1 })]
+          : [new TextRun({ text: day, bold: true, font: FONT_NAME, size: 17 })],
+      })],
+    });
+
     elements.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_2,
@@ -702,7 +719,9 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         spacing: { before: 400, after: 100 },
         children: [
           new TextRun({
-            text: 'LAMPIRAN 2: JURNAL MINGGUAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH) & 7 POÉ ATIKAN',
+            text: isPurwakartaDoc
+              ? 'LAMPIRAN 2: JURNAL MINGGUAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH) & 7 POÉ ATIKAN'
+              : 'LAMPIRAN 2: JURNAL MINGGUAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH)',
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -710,7 +729,9 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         ],
       }),
       createBodyParagraph(
-        'Format instrumen berikut memadukan 7 Kebiasaan Anak Indonesia Hebat dengan kearifan lokal 7 Poé Atikan Purwakarta Istimewa sebagai sarana kendali habituasi harian murid:'
+        isPurwakartaDoc
+          ? 'Format instrumen berikut memadukan 7 Kebiasaan Anak Indonesia Hebat dengan kearifan lokal 7 Poé Atikan Purwakarta Istimewa sebagai sarana kendali habituasi harian murid:'
+          : 'Format instrumen berikut digunakan sebagai sarana kendali habituasi harian 7 Kebiasaan Anak Indonesia Hebat bagi murid di sekolah dan di rumah:'
       )
     );
 
@@ -719,55 +740,35 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       cantSplit: true,
       children: [
         createStyledTableCell({ width: 6, text: 'No', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: SIZE_TABLE }),
-        createStyledTableCell({ width: 34, text: 'Fokus Pembiasaan (7 KAIH & 7 Poé Atikan)', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: SIZE_TABLE }),
-        createStyledTableCell({
-          width: 8,
-          align: AlignmentType.CENTER,
-          shading: 'F1F5F9',
-          margins: { top: 50, bottom: 50, left: 25, right: 25 },
-          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Sen', bold: true, font: FONT_NAME, size: 17 }), new TextRun({ text: 'Ajeg', italics: true, font: FONT_NAME, size: 15, color: '475569', break: 1 })] })],
-        }),
-        createStyledTableCell({
-          width: 8,
-          align: AlignmentType.CENTER,
-          shading: 'F1F5F9',
-          margins: { top: 50, bottom: 50, left: 25, right: 25 },
-          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Sel', bold: true, font: FONT_NAME, size: 17 }), new TextRun({ text: 'Mapag', italics: true, font: FONT_NAME, size: 15, color: '475569', break: 1 })] })],
-        }),
-        createStyledTableCell({
-          width: 8,
-          align: AlignmentType.CENTER,
-          shading: 'F1F5F9',
-          margins: { top: 50, bottom: 50, left: 25, right: 25 },
-          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Rab', bold: true, font: FONT_NAME, size: 17 }), new TextRun({ text: 'Maneuh', italics: true, font: FONT_NAME, size: 15, color: '475569', break: 1 })] })],
-        }),
-        createStyledTableCell({
-          width: 8,
-          align: AlignmentType.CENTER,
-          shading: 'F1F5F9',
-          margins: { top: 50, bottom: 50, left: 25, right: 25 },
-          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Kam', bold: true, font: FONT_NAME, size: 17 }), new TextRun({ text: 'Nyanding', italics: true, font: FONT_NAME, size: 15, color: '475569', break: 1 })] })],
-        }),
-        createStyledTableCell({
-          width: 8,
-          align: AlignmentType.CENTER,
-          shading: 'F1F5F9',
-          margins: { top: 50, bottom: 50, left: 25, right: 25 },
-          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Jum', bold: true, font: FONT_NAME, size: 17 }), new TextRun({ text: 'Nyucikeun', italics: true, font: FONT_NAME, size: 15, color: '475569', break: 1 })] })],
-        }),
+        createStyledTableCell({ width: 34, text: isPurwakartaDoc ? 'Fokus Pembiasaan (7 KAIH & 7 Poé Atikan)' : 'Fokus Pembiasaan (7 KAIH Nasional)', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: SIZE_TABLE }),
+        dayHeader('Sen', isPurwakartaDoc ? 'Ajeg' : undefined),
+        dayHeader('Sel', isPurwakartaDoc ? 'Mapag' : undefined),
+        dayHeader('Rab', isPurwakartaDoc ? 'Maneuh' : undefined),
+        dayHeader('Kam', isPurwakartaDoc ? 'Nyanding' : undefined),
+        dayHeader('Jum', isPurwakartaDoc ? 'Nyucikeun' : undefined),
         createStyledTableCell({ width: 20, text: 'Catatan & Paraf Guru', bold: true, align: AlignmentType.CENTER, shading: 'F1F5F9', size: SIZE_TABLE }),
       ],
     });
 
-    const kaihRows = [
-      'Bangun Pagi Mandiri (Senin Ajeg Nusantara)',
-      'Beribadah Tepat Waktu & Khusyuk (Jumat Nyucikeun Diri)',
-      'Berolahraga Teratur & Senam Anak Indonesia Hebat (Selasa Mapag Buana)',
-      'Makan Sehat dan Bergizi Seimbang (Kamis Nyanding Wawangi)',
-      'Gemar Belajar & Membaca 15 Menit (Rabu Maneuh di Sunda)',
-      'Bermasyarakat, Gotong Royong & Peduli Lingkungan (TdBA Karakter)',
-      'Tidur Cepat & Istirahat Teratur (Sabtu–Minggu Betah di Imah)',
-    ];
+    const kaihRows = isPurwakartaDoc
+      ? [
+          'Bangun Pagi Mandiri (Senin Ajeg Nusantara)',
+          'Beribadah Tepat Waktu & Khusyuk (Jumat Nyucikeun Diri)',
+          'Berolahraga Teratur & Senam Anak Indonesia Hebat (Selasa Mapag Buana)',
+          'Makan Sehat dan Bergizi Seimbang (Kamis Nyanding Wawangi)',
+          'Gemar Belajar & Membaca 15 Menit (Rabu Maneuh di Sunda)',
+          'Bermasyarakat, Gotong Royong & Peduli Lingkungan (TdBA Karakter)',
+          'Tidur Cepat & Istirahat Teratur (Sabtu–Minggu Betah di Imah)',
+        ]
+      : [
+          'Bangun Pagi Mandiri dan Persiapan Sekolah Tepat Waktu',
+          'Beribadah Tepat Waktu dan Khusyuk Sesuai Keyakinan',
+          'Berolahraga Teratur & Senam Anak Indonesia Hebat',
+          'Makan Sehat dan Bergizi Seimbang (Bekal & Air Putih)',
+          'Gemar Belajar & Membaca Mandiri Minimal 15 Menit',
+          'Bermasyarakat, Gotong Royong & Peduli Lingkungan Sekolah',
+          'Tidur Cepat & Istirahat Teratur Bersama Keluarga',
+        ];
 
     const kaihTableRows = kaihRows.map((kb, idx) => new TableRow({
       cantSplit: true,
@@ -917,7 +918,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     });
 
     const kombelData = [
-      { no: 1, siklus: 'Siklus 1: Rencanakan (Plan)', topik: 'Diferensiasi Pembelajaran & Asesmen Awal', solusi: 'Siswa memiliki rentang kesiapan beragam; guru menyiapkan scaffolding materi bertingkat.', pic: 'Tim Guru Fase' },
+      { no: 1, siklus: 'Siklus 1: Rencanakan (Plan)', topik: 'Diferensiasi Pembelajaran & Asesmen Awal', solusi: 'Murid memiliki rentang kesiapan beragam; guru menyiapkan scaffolding materi bertingkat.', pic: 'Tim Guru Fase' },
       { no: 2, siklus: 'Siklus 2: Terapkan (Do)', topik: 'Pemanfaatan Media Visual Interaktif & AI', solusi: 'Meningkatkan antusiasme dan pemahaman konsep sains/matematika secara konkret.', pic: 'Guru Penggerak' },
       { no: 3, siklus: 'Siklus 3: Evaluasi (Check)', topik: 'Analisis Hasil Formatif & Penilaian Karakter', solusi: 'Mendeteksi miskonsepsi dasar membaca pemahaman dan numerasi soal cerita.', pic: 'Semua Guru' },
       { no: 4, siklus: 'Siklus 4: Refleksi (Act)', topik: 'Penyusunan Praktik Baik & Modifikasi Modul', solusi: 'Menyusun bank soal reflektif dan modul ajar yang lebih ramah gaya belajar anak.', pic: 'Koord. Kurikulum' },
@@ -1121,7 +1122,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
-            text: 'LAMPIRAN 3: RUBRIK ASESMEN KEMAMPUAN RESENSI & PRESENTASI BACAAN SISWA',
+            text: 'LAMPIRAN 3: RUBRIK ASESMEN KEMAMPUAN RESENSI & PRESENTASI BACAAN MURID',
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -1246,7 +1247,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
 
     const sanRowsData = [
       { komp: '1. Sarana Cuci Tangan Pakai Sabun (CTPS)', std: 'Air bersih mengalir lancar, sabun cuci tangan selalu tersedia di depan tiap ruang kelas.' },
-      { komp: '2. Sanitasi Jamban / Kamar Mandi Siswa', std: 'Kering, bersih, tidak berbau, tersedia air bersih cukup, terpisah siswa laki-laki dan perempuan.' },
+      { komp: '2. Sanitasi Jamban / Kamar Mandi Murid', std: 'Kering, bersih, tidak berbau, tersedia air bersih cukup, terpisah murid laki-laki dan perempuan.' },
       { komp: '3. Higienitas Makanan Kantin Sekolah', std: 'Makanan tertutup rapat, bergizi seimbang, bebas bahan pengawet/pewarna sintetis berbahaya.' },
       { komp: '4. Pengelolaan Wadah Sampah Tertutup', std: 'Tersedia tempat sampah pilah tertutup dan dilakukan pengosongan berkala setiap hari.' },
     ];
@@ -1266,7 +1267,6 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     );
 
   } else if (templateId === 'adiwiyata') {
-    const isPurwakartaDoc = !String(meta?.kota || '').trim() || /purwakarta/i.test(String(meta?.kota || ''));
     // Lampiran 2: Monitoring PBLHS (+ TdBA khusus Purwakarta)
     elements.push(
       new Paragraph({
@@ -1383,7 +1383,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         spacing: { before: 400, after: 100 },
         children: [
           new TextRun({
-            text: "LAMPIRAN 2: BUKU KENDALI IBADAH HARIAN SISWA (MUTABA'AH YAUMIYAH)",
+            text: "LAMPIRAN 2: BUKU KENDALI IBADAH HARIAN MURID (MUTABA'AH YAUMIYAH)",
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -1475,13 +1475,13 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     );
 
   } else if (templateId === 'kalender-sekolah') {
-    // Lampiran 2: Matriks Rincian Pekan Efektif (RPE) Resmi Disdik Purwakarta
+    // Lampiran 2: Matriks Rincian Pekan Efektif (RPE)
     elements.push(
       new Paragraph({
         spacing: { before: 400, after: 100 },
         children: [
           new TextRun({
-            text: 'LAMPIRAN 2: MATRIKS RINCIAN PEKAN EFEKTIF (RPE) RESMI TAHUN AJARAN 2026/2027',
+            text: `LAMPIRAN 2: MATRIKS RINCIAN PEKAN EFEKTIF (RPE) RESMI TAHUN AJARAN ${meta?.tahun_ajaran || '2026/2027'}`,
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -1489,7 +1489,9 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         ],
       }),
       createBodyParagraph(
-        'Rekapitulasi pekan kalender, pekan efektif KBM, dan pekan tidak efektif mengacu pada Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026 (Aturan minimal 3 hari efektif KBM per pekan):'
+        isPurwakartaDoc
+          ? 'Rekapitulasi pekan kalender, pekan efektif KBM, dan pekan tidak efektif mengacu pada Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026 (Aturan minimal 3 hari efektif KBM per pekan):'
+          : 'Rekapitulasi pekan kalender, pekan efektif KBM, dan pekan tidak efektif mengacu pada Permendikdasmen No. 13 Tahun 2025 dan pedoman kalender pendidikan Dinas Pendidikan setempat (Aturan minimal 3 hari efektif KBM per pekan):'
       )
     );
 
@@ -1517,8 +1519,8 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       { no: 'Σ1', bulan: 'SEMESTER 1 (GANJIL)', total: '30', kbm: '18', non: '12', ket: '18 Pekan Efektif KBM Terpilih' },
       // SEMESTER 2
       { no: '7', bulan: 'Januari 2027', total: '5', kbm: '3', non: '2', ket: 'Lanjutan Libur & Masuk 11 Jan' },
-      { no: '8', bulan: 'Februari 2027', total: '5', kbm: '3', non: '2', ket: 'Rajaban, Libur Ramadhan & Masantren' },
-      { no: '9', bulan: 'Maret 2027', total: '5', kbm: '3', non: '2', ket: 'Masantren di Sakola & Libur Idul Fitri' },
+      { no: '8', bulan: 'Februari 2027', total: '5', kbm: '3', non: '2', ket: isPurwakartaDoc ? 'Rajaban, Libur Ramadhan & Masantren' : 'Isra Mi\'raj, Libur Ramadhan & Pesantren Kilat' },
+      { no: '9', bulan: 'Maret 2027', total: '5', kbm: '3', non: '2', ket: isPurwakartaDoc ? 'Masantren di Sakola & Libur Idul Fitri' : 'Pesantren Kilat Ramadhan & Libur Idul Fitri' },
       { no: '10', bulan: 'April 2027', total: '5', kbm: '4', non: '1', ket: 'KBM Efektif Penuh & Hari Kartini' },
       { no: '11', bulan: 'Mei 2027', total: '5', kbm: '5', non: '0', ket: 'KBM / PSAJ Khusus Kelas 6' },
       { no: '12', bulan: 'Juni 2027', total: '5', kbm: '0', non: '5', ket: 'ASAT Kenaikan Kelas, Rapor, Libur TP' },
@@ -1546,7 +1548,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       createFixedTable([6, 24, 14, 14, 14, 28], [rpeHeaders, ...rpeRows], borderLight)
     );
 
-    // Lampiran 3: Agenda Kegiatan Keagamaan (PHBI) & Karakter Purwakarta
+    // Lampiran 3: Agenda Kegiatan Keagamaan (PHBI) & Karakter Sekolah
     elements.push(
       createPageBreak(),
       new Paragraph({
@@ -1555,7 +1557,9 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
         spacing: { before: 120, after: 100 },
         children: [
           new TextRun({
-            text: 'LAMPIRAN 3: DAFTAR PERINGATAN HARI BESAR ISLAM (PHBI) & KEGIATAN KARAKTER PURWAKARTA',
+            text: isPurwakartaDoc
+              ? 'LAMPIRAN 3: DAFTAR PERINGATAN HARI BESAR ISLAM (PHBI) & KEGIATAN KARAKTER PURWAKARTA'
+              : 'LAMPIRAN 3: DAFTAR PERINGATAN HARI BESAR ISLAM (PHBI) & KEGIATAN KARAKTER SEKOLAH',
             bold: true,
             font: FONT_NAME,
             size: SIZE_SUB_HEADER,
@@ -1580,14 +1584,26 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
     });
 
     const phbiData = [
-      { no: 1, tgl: '20 Juli 2026', nama: 'Peringatan Hari Jadi Purwakarta (HJP ke-195) & 7 Poé Atikan', kat: 'Kearifan Lokal', pic: 'Koord. 7 Poé Atikan' },
+      ...(isPurwakartaDoc
+        ? [{ no: 1, tgl: '20 Juli 2026', nama: 'Peringatan Hari Jadi Purwakarta (HJP ke-195) & 7 Poé Atikan', kat: 'Kearifan Lokal', pic: 'Koord. 7 Poé Atikan' }]
+        : [{ no: 1, tgl: '13 - 17 Juli 2026', nama: 'Masa Pengenalan Lingkungan Sekolah (MPLS) & Pembiasaan Karakter', kat: 'Kegiatan Sekolah', pic: 'Panitia MPLS' }]),
       { no: 2, tgl: '14 Agustus 2026', nama: 'Peringatan Hari Pramuka Nasional ke-65', kat: 'Karakter/Pramuka', pic: 'Pembina Pramuka' },
       { no: 3, tgl: '17 Agustus 2026', nama: 'HUT Kemerdekaan Republik Indonesia ke-81', kat: 'Nasional', pic: 'Panitia HUT RI' },
       { no: 4, tgl: '25 Agustus 2026', nama: 'Peringatan Maulid Nabi Muhammad SAW 1448 H (PHBI)', kat: 'Keagamaan (PHBI)', pic: 'Guru PAI & DKM' },
-      { no: 5, tgl: '18 September 2026', nama: 'Peringatan Hari Bambu Sedunia (World Bamboo Day - TdBA)', kat: 'Kearifan Lokal TdBA', pic: 'Pokja TdBA' },
+      ...(isPurwakartaDoc
+        ? [{ no: 5, tgl: '18 September 2026', nama: 'Peringatan Hari Bambu Sedunia (World Bamboo Day - TdBA)', kat: 'Kearifan Lokal TdBA', pic: 'Pokja TdBA' }]
+        : [{ no: 5, tgl: '28 Oktober 2026', nama: 'Peringatan Hari Sumpah Pemuda & Bulan Bahasa Sekolah', kat: 'Nasional/Literasi', pic: 'Tim Literasi Sekolah' }]),
       { no: 6, tgl: '25 November 2026', nama: 'Hari Guru Nasional (HGN) & HUT PGRI ke-81', kat: 'Kegiatan Sekolah', pic: 'Tim Kombel Guru' },
       { no: 7, tgl: '5 Februari 2027', nama: 'Peringatan Isra Mi\'raj Nabi Muhammad SAW / Rajaban 1448 H', kat: 'Keagamaan (PHBI)', pic: 'Guru PAI & DKM' },
-      { no: 8, tgl: '11 Feb - 5 Mar 2027', nama: 'Program Pembiasaan Karakter "Masantren di Sakola" Ramadhan', kat: 'Keagamaan/Karakter', pic: 'Tim Masantren Ramadhan' },
+      {
+        no: 8,
+        tgl: '11 Feb - 5 Mar 2027',
+        nama: isPurwakartaDoc
+          ? 'Program Pembiasaan Karakter "Masantren di Sakola" Ramadhan'
+          : 'Program Pembiasaan Karakter & Pesantren Kilat Ramadhan',
+        kat: 'Keagamaan/Karakter',
+        pic: isPurwakartaDoc ? 'Tim Masantren Ramadhan' : 'Tim Pembiasaan Ramadhan',
+      },
       { no: 9, tgl: '17 Mei 2027', nama: 'Hari Raya Idul Adha 1448 H & Latihan Ibadah Qurban', kat: 'Keagamaan (PHBI)', pic: 'Guru PAI & Komite' },
       { no: 10, tgl: '21 - 25 Juni 2027', nama: 'Pentas Seni / Gelar Karya Profil Lulusan & Pembagian Rapor', kat: 'Kokurikuler & Rapor', pic: 'Wali Kelas & Tim P5' },
     ];
@@ -1644,7 +1660,7 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
       children: [
         createStyledTableCell({ width: 6, text: String(idx), align: AlignmentType.CENTER, size: 16 }),
         createStyledTableCell({ width: 34, text: `Kegiatan Program ${idx}`, size: 16 }),
-        createStyledTableCell({ width: 20, text: 'Siswa & Guru', align: AlignmentType.CENTER, size: 14 }),
+        createStyledTableCell({ width: 20, text: 'Murid & Guru', align: AlignmentType.CENTER, size: 14 }),
         createStyledTableCell({ width: 16, text: 'Ya / Tidak', align: AlignmentType.CENTER, color: '94A3B8', size: 14 }),
         createStyledTableCell({ width: 24, text: '' }),
       ],
@@ -1712,8 +1728,10 @@ function buildTemplateSpecificLampiran(templateId: string, meta: any, tahun: str
 
 export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promise<Uint8Array> {
   const meta = data.metadata || ({} as any);
-  const kota = meta.kota || 'Purwakarta';
-  const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : '2025';
+  const kota = String(meta.kota || '').trim();
+  const isPurwakartaDoc = isPurwakartaRegion(kota, meta.region_profile);
+  const kotaDisplay = kota || '....................................';
+  const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : String(new Date().getFullYear());
   const tanggalPengesahan = meta.tanggal_pengesahan || `Juli ${tahun}`;
   const tId = meta.template_id || '';
 
@@ -1936,7 +1954,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
                   tabStops: [{ type: TabStopType.LEFT, position: 1900 }],
                   children: [
                     new TextRun({ text: 'Ditetapkan di', font: FONT_NAME, size: SIZE_BODY }),
-                    new TextRun({ text: `\t: ${kota}`, font: FONT_NAME, size: SIZE_BODY }),
+                    new TextRun({ text: `\t: ${kotaDisplay}`, font: FONT_NAME, size: SIZE_BODY }),
                   ],
                 }),
                 new Paragraph({
@@ -2295,7 +2313,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
                   spacing: { before: 280, after: 40 },
                   children: [
                     new TextRun({
-                      text: `${kota}, ${tanggalPengesahan}`,
+                      text: kota ? `${kota}, ${tanggalPengesahan}` : tanggalPengesahan,
                       font: FONT_NAME,
                       size: SIZE_BODY,
                     }),
@@ -2334,7 +2352,9 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
     lampiran2Short = 'Rubrik Asesmen Autentik 8 Dimensi Profil Lulusan (SK BSKAP 058/2025)';
     lampiran3Short = 'Lembar Refleksi Diri Murid (Kokurikuler Profil Lulusan)';
   } else if (tId === '7kaih') {
-    lampiran2Short = 'Jurnal Mingguan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) & 7 Poé Atikan';
+    lampiran2Short = isPurwakartaDoc
+      ? 'Jurnal Mingguan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) & 7 Poé Atikan'
+      : 'Jurnal Mingguan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)';
     lampiran3Short = 'Lembar Observasi dan Monitoring Supervisi Pembiasaan Murid';
   } else if (tId === 'hari-belajar-guru') {
     lampiran2Short = 'Jurnal Refleksi Komunitas Belajar (Kombel) Guru';
@@ -2346,7 +2366,9 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
     lampiran2Short = 'Format Skrining Kesehatan Berkala Murid';
     lampiran3Short = 'Lembar Inspeksi Kesehatan Lingkungan & Kantin Sehat Sekolah';
   } else if (tId === 'adiwiyata') {
-    lampiran2Short = 'Lembar Monitoring Aksi PBLHS & Tatanen di Bale Atikan (TdBA)';
+    lampiran2Short = isPurwakartaDoc
+      ? 'Lembar Monitoring Aksi PBLHS & Tatanen di Bale Atikan (TdBA)'
+      : 'Lembar Monitoring Aksi Gerakan Peduli & Berbudaya Lingkungan Hidup (PBLHS)';
     lampiran3Short = 'Formulir Inventarisasi Reduksi Timbulan Sampah Sekolah';
   } else if (tId === 'keagamaan') {
     lampiran2Short = "Buku Kendali Ibadah Harian Murid (Mutaba'ah Yaumiyah)";
@@ -3355,7 +3377,7 @@ export async function generateProgramDocxBuffer(data: ProgramSekolahData): Promi
                   tabStops: [{ type: TabStopType.LEFT, position: 1900 }],
                   children: [
                     new TextRun({ text: 'Ditetapkan di', font: FONT_NAME, size: SIZE_BODY }),
-                    new TextRun({ text: `\t: ${kota}`, font: FONT_NAME, size: SIZE_BODY }),
+                    new TextRun({ text: `\t: ${kotaDisplay}`, font: FONT_NAME, size: SIZE_BODY }),
                   ],
                 }),
                 new Paragraph({
@@ -3518,8 +3540,8 @@ export async function generateProgramLampiranOnlyDocxBuffer(
   data: ProgramSekolahData
 ): Promise<Uint8Array> {
   const meta = data.metadata || ({} as any);
-  const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : '2025';
-  const kota = meta.kota || 'Purwakarta';
+  const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : String(new Date().getFullYear());
+  const kota = String(meta.kota || '').trim();
 
   const children: (Paragraph | Table)[] = [];
 
@@ -3594,7 +3616,7 @@ export async function generateProgramLampiranOnlyDocxBuffer(
       spacing: { before: 300, after: 100 },
       children: [
         new TextRun({
-          text: `${kota}, .................................... ${tahun}`,
+          text: `${kota ? `${kota}, ` : ''}.................................... ${tahun}`,
           font: FONT_NAME,
           size: SIZE_BODY,
         }),

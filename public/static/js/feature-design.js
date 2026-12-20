@@ -5,24 +5,38 @@ import { enhanceFeatureStudio } from './feature-studio.js?v=20261218';
 const FEATURE_PAGES = new Set([
   'rpp', 'kisi', 'slide', 'analisis-cp', 'program-sekolah', 'surat', 'proker',
   'laporan', 'absensi', 'materi', 'guru', 'forum', 'pengumuman', 'kalender',
-  'profile', 'notifications', 'games', 'tts', 'admin', 'login', 'reset-password'
+  'profile', 'notifications', 'games', 'tts', 'admin', 'pengawas', 'login', 'reset-password'
 ]);
 
 // These surfaces also supply document exports or classroom presentation content.
+// Signature canvases (#sig-canvas-*, [data-signature-canvas]) and admin chart canvases
+// are UI widgets, not document output surfaces, so #panel-profil and #pengawas-workspace keep .fw-panel.
 export const OUTPUT_SURFACES = [
   '#rpp-canvas', '#lampiran-canvas', '#asesmen-canvas', '#analisis-canvas',
   '#program-canvas', '#laporan-printable-area', '#surat-result', '#proker-result',
   '#sppd-rendered-preview', '#tts-canvas', '#interactive-tts-modal', '#sg-canvas-container',
   '#sg-slide-render-area', '#sg-fullscreen-container', '.sg-thumbnail-item',
-  '.sg-editable', '[contenteditable="true"]', 'svg', 'canvas:not(#activity-chart):not(#member-chart)', 'iframe',
+  '.sg-editable', '[contenteditable="true"]', 'svg',
+  'canvas:not(#activity-chart):not(#member-chart):not([id*="sig-canvas"]):not([data-signature-canvas])',
+  'iframe',
   '#game-active-container:not(:has(#tts-ai-form))'
+].join(',');
+
+const STUDIO_CHROME_SELECTORS = [
+  '#program-result-section > .no-print',
+  '#program-outline-sidebar',
+  '#program-quality-strip',
+  '#proker-result > .no-print',
+  '#proker-outline-sidebar',
+  '#studio-view-preview > .no-print',
+  '#analisis-result-view > div:first-child'
 ].join(',');
 
 const HERO_SELECTORS = [
   '.rpp-header', '.asesmen-header', '#analisis-form-view > div:first-child',
   '#program-form-view > div:first-child', '#panel-dashboard > div:first-child'
 ].join(',');
-const FLOATING_SURFACES = '#kkg-archive-drawer-root, #loading-overlay, .soal-editor-overlay, [id$="-modal"], [id$="-modal-root"]';
+const FLOATING_SURFACES = '#kkg-archive-drawer-root, #loading-overlay, .soal-editor-overlay, #program-archive-drawer, #modal-program-revision, [id^="modal-"], [id$="-modal"], [id$="-modal-root"], [id$="-drawer"]';
 let observer;
 let floatingObserver;
 let pendingFrame;
@@ -42,6 +56,20 @@ function mark(element, className) {
 }
 
 function decorate(root) {
+  // Tag interactive signature/UI canvases inside #panel-profil & #pengawas-workspace
+  // before canStyle checks so their ancestor panels still receive .fw-panel.
+  for (const canvas of root.querySelectorAll('#panel-profil canvas, #pengawas-workspace canvas')) {
+    if (!canvas.hasAttribute('data-signature-canvas')) {
+      canvas.setAttribute('data-signature-canvas', 'true');
+    }
+  }
+  // Mark non-paper Studio chrome surfaces so Dark Mode rules adapt toolbars/sidebars
+  // without altering A4 printable document paper inside OUTPUT_SURFACES.
+  for (const chrome of root.querySelectorAll(STUDIO_CHROME_SELECTORS)) {
+    if (chrome.getAttribute('data-studio-chrome') !== 'true') {
+      chrome.setAttribute('data-studio-chrome', 'true');
+    }
+  }
   arrangeFeatureForms(root, root.dataset.featurePage, OUTPUT_SURFACES);
   enhanceFeatureControls(root, root.dataset.featurePage || 'dialog', `${OUTPUT_SURFACES}, [data-ai-job-ui]`);
   for (const element of root.querySelectorAll('[class*="fw-"]')) {
@@ -193,6 +221,12 @@ export function mountFeatureDesign(page, app) {
   root.classList.add('feature-workspace');
   root.dataset.featurePage = page;
   decorate(root);
+  for (const floating of document.querySelectorAll(FLOATING_SURFACES)) {
+    if (!app.contains(floating) && !isOutput(floating)) {
+      mark(floating, 'feature-workspace');
+      decorate(floating);
+    }
+  }
   root.classList.remove('os-page-enter');
   void root.offsetWidth;
   root.classList.add('os-page-enter');
@@ -227,6 +261,11 @@ export function mountFeatureDesign(page, app) {
     });
   });
   observer.observe(root, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'open', 'hidden'] });
+  for (const floating of document.querySelectorAll(FLOATING_SURFACES)) {
+    if (!app.contains(floating) && !isOutput(floating)) {
+      observer.observe(floating, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'open', 'hidden'] });
+    }
+  }
   floatingObserver = new MutationObserver(records => {
     for (const record of records) {
       for (const node of record.addedNodes) {

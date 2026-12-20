@@ -15,7 +15,8 @@ function escapeHtml(value) {
 }
 
 function formatDinasRegion(kota) {
-  const cleanKota = String(kota || 'Purwakarta').trim();
+  const cleanKota = String(kota || '').trim();
+  if (!cleanKota) return 'DINAS PENDIDIKAN';
   if (/^(kota|kabupaten|kab\.)\s+/i.test(cleanKota)) {
     return `DINAS PENDIDIKAN ${cleanKota.toUpperCase()}`;
   }
@@ -225,8 +226,8 @@ export function renderProgramCanvas(data, activeTab = 'all') {
   }
 
   const meta = data.metadata || {};
-  const kota = meta.kota || 'Purwakarta';
-  const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : '2025';
+  const kota = String(meta.kota || meta.kabupaten || '').trim();
+  const tahun = meta.tahun_ajaran ? meta.tahun_ajaran.split('/')[0] : String(new Date().getFullYear());
 
   const outlineItems = [
     { id: 'doc-sec-cover', label: 'Halaman Sampul', icon: 'fa-book', group: 'cover' },
@@ -344,41 +345,103 @@ function escapeKaldikIdentity(value) {
 
 function renderKaldikExcelCanvas(data, activeTab = 'all') {
   const meta = data.metadata || {};
+  const spesifik = data.spesifik || {};
   const namaSekolah = escapeKaldikIdentity(meta.nama_sekolah || '[Nama sekolah belum diisi]');
-  const kotaValue = meta.kabupaten || meta.kota || 'Purwakarta';
+  const kotaValue = String(meta.kabupaten || meta.kota || '').trim();
   const kota = escapeKaldikIdentity(kotaValue);
+  const instansi = escapeKaldikIdentity(meta.instansi || 'DINAS PENDIDIKAN');
   const tahunAjaran = escapeKaldikIdentity(meta.tahun_ajaran || '2026/2027');
   const npsn = escapeKaldikIdentity(meta.npsn || '—');
-  const alamat = escapeKaldikIdentity(meta.alamat_sekolah || meta.alamat || [meta.kecamatan ? `Kecamatan ${meta.kecamatan}` : '', kotaValue ? `Kabupaten ${kotaValue}` : ''].filter(Boolean).join(', '));
+  const alamat = escapeKaldikIdentity(
+    meta.alamat_sekolah ||
+    meta.alamat ||
+    [
+      meta.kecamatan ? `Kecamatan ${meta.kecamatan}` : '',
+      kotaValue ? (/^(kabupaten|kota)\b/i.test(kotaValue) ? kotaValue : `Kabupaten ${kotaValue}`) : '',
+    ].filter(Boolean).join(', ')
+  );
   const kepalaSekolah = escapeKaldikIdentity(meta.kepala_sekolah || '[Nama kepala sekolah belum diisi]');
   const nipKs = escapeKaldikIdentity(meta.nip_kepala_sekolah || '—');
+  const isPurwakarta = meta.region_profile === 'custom'
+    ? false
+    : (meta.region_profile === 'purwakarta' || /purwakarta/i.test(kotaValue));
+  const rawSistem = String(spesifik.sistemHariSekolah || '5 Hari Kerja (Senin s.d. Jumat)');
+  const isFiveDay = !/6\s*hari/i.test(rawSistem);
+  const sistemHariLabel = escapeKaldikIdentity(isFiveDay ? '5 Hari Kerja (Senin s.d. Jumat)' : '6 Hari Kerja (Senin s.d. Sabtu)');
+  const pemdaHeader = kotaValue
+    ? escapeKaldikIdentity(`PEMERINTAH DAERAH ${/^(kabupaten|kota)\b/i.test(kotaValue) ? kotaValue : `KABUPATEN ${kotaValue}`}`)
+    : 'PEMERINTAH DAERAH';
+
   const missingFields = [['nama_sekolah', 'nama sekolah'], ['npsn', 'NPSN'], ['kepala_sekolah', 'nama kepala sekolah'], ['nip_kepala_sekolah', 'NIP kepala sekolah']]
     .filter(([key]) => !String(meta[key] || '').trim()).map(([, label]) => label);
 
-  const agendaGasal = [
-    { no: 1, tanggal: '13 - 15 Juli 2026', uraian: 'Hari Pertama Masuk Sekolah & Masa Pengenalan Lingkungan Sekolah (MPLS)' },
-    { no: 2, tanggal: '20 Juli 2026', uraian: 'Peringatan Hari Jadi Purwakarta (HJP) ke-195 & Kabupaten ke-58' },
-    { no: 3, tanggal: '17 Agustus 2026', uraian: 'Upacara HUT Kemerdekaan Republik Indonesia ke-81' },
-    { no: 4, tanggal: '25 Agustus 2026', uraian: 'Peringatan Maulid Nabi Muhammad SAW 1448 H (12 Rabiul Awal 1448 H)' },
-    { no: 5, tanggal: '21 - 26 September 2026', uraian: 'Pelaksanaan Sumatif Tengah Semester (STS) Gasal' },
-    { no: 6, tanggal: '30 Nov - 5 Des 2026', uraian: 'Pelaksanaan Sumatif Akhir Semester (SAS) Gasal' },
-    { no: 7, tanggal: '18 / 19 Desember 2026', uraian: 'Penyerahan Buku Laporan Hasil Belajar (Rapor) Semester Gasal' },
-    { no: 8, tanggal: '21 Des 2026 - 2 Jan 2027', uraian: 'Libur Pembelajaran Akhir Semester Gasal' }
+  // Sinkron 100% dengan Single-Source-of-Truth OFFICIAL_KALDIK_EVENTS_2026_2027
+  const rawAgendaGasal = [
+    { tanggal: '1 – 10 Juli 2026', uraian: 'Libur Akhir Tahun Ajaran 2025/2026' },
+    { tanggal: '13 – 17 Juli 2026', uraian: 'Hari Pertama Masuk Sekolah & Masa Pengenalan Lingkungan Sekolah (MPLS) Ramah Anak' },
+    ...(isPurwakarta ? [{ tanggal: '20 Juli 2026', uraian: 'Peringatan Hari Jadi Purwakarta (HJP) ke-195 & Kabupaten ke-58' }] : []),
+    { tanggal: '14 Agustus 2026', uraian: 'Peringatan Hari Pramuka Nasional ke-65' },
+    { tanggal: '17 Agustus 2026', uraian: 'HUT Proklamasi Kemerdekaan Republik Indonesia ke-81' },
+    { tanggal: '25 Agustus 2026', uraian: 'Peringatan Maulid Nabi Muhammad saw. (12 Rabiul Awal 1448 H)' },
+    ...(isPurwakarta ? [
+      { tanggal: '7 September 2026', uraian: 'Peringatan Hari Udara Bersih Internasional (Gerakan TdBA)' },
+      { tanggal: '18 September 2026', uraian: 'Peringatan Hari Bambu Sedunia (World Bamboo Day - TdBA)' },
+    ] : []),
+    { tanggal: '21 – 25 September 2026', uraian: 'Prakiraan Asesmen Sumatif Tengah Semester (STS) Ganjil' },
+    { tanggal: '1 Oktober 2026', uraian: 'Peringatan Hari Kesaktian Pancasila' },
+    { tanggal: '28 Oktober 2026', uraian: 'Peringatan Hari Sumpah Pemuda ke-98' },
+    { tanggal: '10 November 2026', uraian: 'Peringatan Hari Pahlawan Nasional' },
+    { tanggal: '25 November 2026', uraian: 'Hari Guru Nasional (HGN) & HUT PGRI ke-81' },
+    { tanggal: '30 November – 11 Desember 2026', uraian: 'Penilaian Sumatif Akhir Semester (SAS) Ganjil' },
+    { tanggal: '14 – 18 Desember 2026', uraian: 'Pengolahan Nilai, Remedial & Pekan Olahraga/Classmeeting' },
+    { tanggal: '21 Desember 2026', uraian: 'Titimangsa Resmi Buku Rapor Semester 1' },
+    { tanggal: '22 – 23 Desember 2026', uraian: 'Pembagian Buku Laporan Hasil Belajar (Rapor) Semester 1' },
+    { tanggal: '24 – 25 Desember 2026', uraian: 'Hari Raya Natal & Cuti Bersama' },
+    { tanggal: '28 Desember 2026 – 8 Januari 2027', uraian: 'Libur Akhir Semester 1 (Ganjil) TP 2026/2027' },
   ];
 
-  const agendaGenap = [
-    { no: 1, tanggal: '4 Januari 2027', uraian: 'Hari Pertama Masuk Sekolah Semester Genap' },
-    { no: 2, tanggal: '5 Februari 2027', uraian: 'Peringatan Isra Mi\'raj Nabi Muhammad SAW (Rajaban / 27 Rajab 1448 H)' },
-    { no: 3, tanggal: '11 Feb - 5 Maret 2027', uraian: 'Program Pembiasaan Masantren di Sakola Ramadhan 1448 H' },
-    { no: 4, tanggal: '8 - 13 Maret 2027', uraian: 'Pelaksanaan Sumatif Tengah Semester (STS) Genap' },
-    { no: 5, tanggal: '15 - 20 Maret 2027', uraian: 'Libur Hari Raya Idul Fitri 1448 H & Cuti Bersama' },
-    { no: 6, tanggal: '3 - 8 Mei 2027', uraian: 'Pelaksanaan Asesmen Sumatif Akhir Jenjang (PSAJ) Kelas 6 SD' },
-    { no: 7, tanggal: '17 Mei 2027', uraian: 'Hari Raya Idul Adha 1448 H (10 Dzulhijjah 1448 H)' },
-    { no: 8, tanggal: '7 - 12 Juni 2027', uraian: 'Pelaksanaan Asesmen Sumatif Akhir Tahun (ASAT) Kelas 1 s.d. 5' },
-    { no: 9, tanggal: '16 Juni 2027', uraian: 'Peringatan Tahun Baru Islam 1449 H (1 Muharram 1449 H)' },
-    { no: 10, tanggal: '25 / 26 Juni 2027', uraian: 'Penyerahan Rapor Kenaikan Kelas & Kelulusan' },
-    { no: 11, tanggal: '28 Juni - 10 Juli 2027', uraian: 'Libur Akhir Tahun Ajaran 2026/2027' }
+  const rawAgendaGenap = [
+    { tanggal: '1 Januari 2027', uraian: 'Tahun Baru Masehi 2027' },
+    { tanggal: '11 Januari 2027', uraian: 'Hari Pertama Masuk KBM Semester 2 (Genap)' },
+    { tanggal: '5 Februari 2027', uraian: 'Peringatan Isra Mi\'raj Nabi Muhammad saw. (27 Rajab 1448 H)' },
+    { tanggal: '8 – 10 Februari 2027', uraian: 'Prakiraan Libur Awal Ramadhan 1448 H' },
+    {
+      tanggal: '11 Februari – 5 Maret 2027',
+      uraian: isPurwakarta
+        ? 'Program Pembiasaan Karakter "Masantren di Sakola" Ramadhan 1448 H'
+        : 'Program Pembiasaan Karakter & Pesantren Kilat Ramadhan 1448 H',
+    },
+    { tanggal: '8 – 12 Maret 2027', uraian: 'Prakiraan Libur Hari Raya Idul Fitri 1448 H & Hari Suci Nyepi' },
+    { tanggal: '22 – 26 Maret 2027', uraian: 'Prakiraan Asesmen Sumatif Tengah Semester (STS) Genap' },
+    { tanggal: '21 April 2027', uraian: 'Peringatan Hari Kartini' },
+    { tanggal: '1 Mei 2027', uraian: 'Hari Buruh Internasional' },
+    { tanggal: '2 Mei 2027', uraian: 'Hari Pendidikan Nasional (Hardiknas)' },
+    { tanggal: '6 Mei 2027', uraian: 'Kenaikan Yesus Kristus' },
+    { tanggal: '10 – 15 Mei 2027', uraian: 'Penilaian Sumatif Akhir Jenjang (PSAJ) Khusus Kelas 6 SD' },
+    { tanggal: '17 Mei 2027', uraian: 'Hari Raya Idul Adha 1448 H (10 Dzulhijjah 1448 H)' },
+    { tanggal: '20 Mei 2027', uraian: 'Hari Kebangkitan Nasional / Hari Raya Waisak' },
+    { tanggal: '1 Juni 2027', uraian: 'Hari Lahir Pancasila' },
+    { tanggal: '7 – 18 Juni 2027', uraian: 'Penilaian Sumatif Akhir Tahun (ASAT) Kenaikan Kelas' },
+    { tanggal: '16 Juni 2027', uraian: 'Tahun Baru Islam 1 Muharram 1449 H' },
+    { tanggal: '21 – 23 Juni 2027', uraian: 'Pengolahan Nilai & Gelar Karya Pentas Seni Kokurikuler' },
+    { tanggal: '24 Juni 2027', uraian: 'Titimangsa Resmi Buku Rapor Semester 2' },
+    { tanggal: '25 Juni 2027', uraian: 'Pembagian Buku Laporan Hasil Belajar (Rapor) Kenaikan Kelas' },
+    { tanggal: '28 Juni – 9 Juli 2027', uraian: 'Libur Akhir Tahun Ajaran 2026/2027' },
   ];
+
+  // Gabungkan agenda kustom pengguna bila diisi di form
+  const customLines = String(spesifik.kegiatanKustomTambahan || '')
+    .split(/\r?\n|;/)
+    .map(l => l.trim())
+    .filter(Boolean);
+  const customNotes = [
+    ...(spesifik.agendaKeagamaan ? [{ label: 'Penyesuaian PHBI / Keagamaan', val: spesifik.agendaKeagamaan }] : []),
+    ...(spesifik.agendaPurwakarta ? [{ label: 'Agenda Khas Daerah / Karakter', val: spesifik.agendaPurwakarta }] : []),
+    ...customLines.map((line, i) => ({ label: `Agenda Kustom Sekolah #${i + 1}`, val: line })),
+  ];
+
+  const agendaGasal = rawAgendaGasal.map((item, idx) => ({ no: idx + 1, ...item }));
+  const agendaGenap = rawAgendaGenap.map((item, idx) => ({ no: idx + 1, ...item }));
 
   return `
     <div class="program-document-wrapper bg-white shadow-xl border border-slate-200/90 rounded-2xl overflow-hidden print:border-0 print:shadow-none">
@@ -407,7 +470,7 @@ function renderKaldikExcelCanvas(data, activeTab = 'all') {
             <span>Unduh Kalender (Excel .xlsx)</span>
           </button>
           <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 px-2.5 py-1.5 rounded-md border border-emerald-200 text-[11px]">
-            <i class="fa-solid fa-check-double text-emerald-600"></i> Dokumen Format Excel 3-Sheet
+            <i class="fa-solid fa-check-double text-emerald-600"></i> ${sistemHariLabel}
           </span>
         </div>
       </div>
@@ -418,10 +481,10 @@ function renderKaldikExcelCanvas(data, activeTab = 'all') {
         
         <!-- KOP SURAT RESMI SEKOLAH -->
         <div class="border-b-4 border-double border-slate-900 pb-4 mb-8 text-center">
-          <p class="text-xs sm:text-sm font-bold tracking-widest uppercase text-slate-700 leading-tight">PEMERINTAH DAERAH KABUPATEN PURWAKARTA</p>
-          <p class="text-xs sm:text-sm font-bold tracking-wider uppercase text-slate-700 leading-tight">DINAS PENDIDIKAN</p>
+          <p class="text-xs sm:text-sm font-bold tracking-widest uppercase text-slate-700 leading-tight">${pemdaHeader}</p>
+          <p class="text-xs sm:text-sm font-bold tracking-wider uppercase text-slate-700 leading-tight">${instansi}</p>
           <h2 class="text-lg sm:text-xl font-black uppercase tracking-wide text-slate-900 mt-1 leading-snug">${namaSekolah}</h2>
-          <p class="text-[11px] sm:text-xs text-slate-600 mt-0.5">${alamat} • NPSN: ${npsn}</p>
+          <p class="text-[11px] sm:text-xs text-slate-600 mt-0.5">${alamat}${alamat ? ' • ' : ''}NPSN: ${npsn}</p>
         </div>
 
         ${missingFields.length ? `<p role="status" class="no-print mb-4 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">Data belum lengkap: ${missingFields.join(', ')}. Lengkapi atau isi tanda — bila tidak berlaku, lalu tinjau sebelum digunakan sebagai dokumen resmi.</p>` : ''}
@@ -431,12 +494,22 @@ function renderKaldikExcelCanvas(data, activeTab = 'all') {
           <h1 class="text-xl sm:text-2xl font-black uppercase tracking-wide text-slate-900 mb-1">
             KALENDER PENDIDIKAN SATUAN PENDIDIKAN (KPSP)
           </h1>
-          <p class="text-sm font-bold text-slate-700">TAHUN AJARAN ${tahunAjaran}</p>
+          <p class="text-sm font-bold text-slate-700">TAHUN AJARAN ${tahunAjaran} • ${sistemHariLabel.toUpperCase()}</p>
           <div class="inline-flex items-center gap-2 mt-2 px-3.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-sans font-semibold">
             <i class="fa-solid fa-file-excel text-emerald-600"></i>
-            <span>Format Microsoft Excel (.xlsx) • Acuan Kaldik Madrasah Pendis (3 Sheet Lengkap)</span>
+            <span>Format Microsoft Excel (.xlsx) • Acuan Kaldik SD Kemendikdasmen & Dinas Pendidikan (3 Sheet Lengkap)</span>
           </div>
         </div>
+
+        ${customNotes.length > 0 ? `
+          <div class="mb-6 p-4 rounded-xl bg-sky-50/70 border border-sky-200 font-sans text-xs">
+            <p class="font-bold text-sky-900 mb-2"><i class="fa-solid fa-sliders mr-1.5"></i>Penyesuaian Sistem & Agenda Kustom Sekolah:</p>
+            <ul class="space-y-1 text-slate-700 list-disc pl-5">
+              <li><strong>Sistem Hari Sekolah:</strong> ${sistemHariLabel}</li>
+              ${customNotes.map(n => `<li><strong>${escapeKaldikIdentity(n.label)}:</strong> ${escapeKaldikIdentity(n.val)}</li>`).join('')}
+            </ul>
+          </div>
+        ` : ''}
 
         <!-- ELEGANT EXCEL 3-SHEET OVERVIEW SHOWCASE -->
         <div class="no-print mb-8 font-sans">
@@ -571,22 +644,22 @@ function renderKaldikExcelCanvas(data, activeTab = 'all') {
                 <tbody class="divide-y divide-slate-300 text-center">
                   <tr>
                     <td class="p-2.5 border-r border-slate-300 font-bold text-slate-900">Semester Gasal (Ganjil)</td>
-                    <td class="p-2.5 border-r border-slate-300 font-mono">26 Pekan</td>
-                    <td class="p-2.5 border-r border-slate-300 font-mono">8 Pekan</td>
+                    <td class="p-2.5 border-r border-slate-300 font-mono">30 Pekan</td>
+                    <td class="p-2.5 border-r border-slate-300 font-mono">12 Pekan</td>
                     <td class="p-2.5 border-r border-slate-300 font-mono font-bold text-emerald-700 bg-emerald-50">18 Pekan</td>
                     <td class="p-2.5 text-slate-600 text-xs">Memenuhi Standar Kurikulum</td>
                   </tr>
                   <tr>
                     <td class="p-2.5 border-r border-slate-300 font-bold text-slate-900">Semester Genap</td>
-                    <td class="p-2.5 border-r border-slate-300 font-mono">26 Pekan</td>
-                    <td class="p-2.5 border-r border-slate-300 font-mono">8 Pekan</td>
+                    <td class="p-2.5 border-r border-slate-300 font-mono">30 Pekan</td>
+                    <td class="p-2.5 border-r border-slate-300 font-mono">12 Pekan</td>
                     <td class="p-2.5 border-r border-slate-300 font-mono font-bold text-emerald-700 bg-emerald-50">18 Pekan</td>
-                    <td class="p-2.5 text-slate-600 text-xs">Memenuhi Standar Kurikulum</td>
+                    <td class="p-2.5 text-slate-600 text-xs">Memenuhi Standar Kurikulum (Kelas 6: 16 Pekan)</td>
                   </tr>
                   <tr class="bg-slate-100 font-bold">
                     <td class="p-2.5 border-r border-slate-400 text-slate-900">Jumlah Total 1 Tahun</td>
-                    <td class="p-2.5 border-r border-slate-400 font-mono">52 Pekan</td>
-                    <td class="p-2.5 border-r border-slate-400 font-mono">16 Pekan</td>
+                    <td class="p-2.5 border-r border-slate-400 font-mono">60 Pekan</td>
+                    <td class="p-2.5 border-r border-slate-400 font-mono">24 Pekan</td>
                     <td class="p-2.5 border-r border-slate-400 font-mono text-emerald-800 bg-emerald-100">36 Pekan Efektif</td>
                     <td class="p-2.5 text-emerald-800">100% Sesuai Standar BSKAP</td>
                   </tr>
@@ -674,7 +747,7 @@ function renderCoverSection(meta, kota, tahun) {
         <!-- Satuan Pendidikan & Instansi -->
         <div class="space-y-1 text-slate-900">
           <p contenteditable="true" data-path="metadata.nama_sekolah" class="text-xl font-bold uppercase ${EDITABLE_CLS} inline-block">
-            ${escapeHtml(meta.nama_sekolah || 'SD NEGERI KABUPATEN PURWAKARTA')}
+            ${escapeHtml(meta.nama_sekolah || 'SATUAN PENDIDIKAN SEKOLAH DASAR')}
           </p>
           <p class="text-base font-semibold uppercase">
             ${escapeHtml(dinasText)}
@@ -1515,7 +1588,7 @@ function renderDaftarPustaka(data = {}) {
 // 10. LAMPIRAN-LAMPIRAN (TATA NASKAH DINAS RESMI & SPESIFIK TIAP TEMPLATE)
 function renderLampiran(data, meta, tahun) {
   const templateId = meta.template_id || data.metadata?.template_id || 'kokurikuler-p5';
-  const kota = meta.kota || 'Purwakarta';
+  const kota = String(meta.kota || meta.kabupaten || '').trim();
   const tglSk = meta.tanggal_pengesahan || `Juli ${tahun}`;
   const ksName = meta.kepala_sekolah || '...........................................';
   const ksNip = meta.nip_kepala_sekolah ? `NIP. ${meta.nip_kepala_sekolah}` : 'NIP. .....................................';
@@ -1621,7 +1694,11 @@ function renderLampiran(data, meta, tahun) {
 /**
  * Render dynamic HTML for Lampiran 2 & 3 tailored to each of the 8 templates
  */
-function renderTemplateSpecificLampiranHtml(templateId, meta) {
+export function renderTemplateSpecificLampiranHtml(templateId, meta) {
+  const kotaVal = String(meta?.kota || meta?.kabupaten || '').trim();
+  const isPurwakarta = meta?.region_profile === 'custom'
+    ? false
+    : (meta?.region_profile === 'purwakarta' || /purwakarta/i.test(kotaVal));
   if (templateId === 'kokurikuler-p5') {
     return `
       <!-- Lampiran 2: Rubrik Asesmen 8 Dimensi Profil Lulusan -->
@@ -1719,7 +1796,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
             <thead class="bg-slate-100 font-bold text-slate-800 border-b border-slate-300">
               <tr>
                 <th class="p-2 border-r border-slate-300 w-8 text-center">No</th>
-                <th class="p-2 border-r border-slate-300">Pernyataan Refleksi Siswa</th>
+                <th class="p-2 border-r border-slate-300">Pernyataan Refleksi Murid</th>
                 <th class="p-2 border-r border-slate-300 w-24 text-center">Sangat Setuju</th>
                 <th class="p-2 border-r border-slate-300 w-20 text-center">Setuju</th>
                 <th class="p-2 border-r border-slate-300 w-20 text-center">Ragu-ragu</th>
@@ -1784,14 +1861,16 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
     ];
 
     return `
-      <!-- Lampiran 2: Jurnal 7 KAIH & 7 Poé Atikan -->
+      <!-- Lampiran 2: Jurnal 7 KAIH -->
       <div class="mb-10 bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
         <div class="flex items-center justify-between mb-3">
-          <h4 class="font-bold text-base text-slate-900">LAMPIRAN 2: JURNAL MINGGUAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH) & 7 POÉ ATIKAN</h4>
+          <h4 class="font-bold text-base text-slate-900">${isPurwakarta ? 'LAMPIRAN 2: JURNAL MINGGUAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH) &amp; 7 POÉ ATIKAN' : 'LAMPIRAN 2: JURNAL MINGGUAN 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH)'}</h4>
           <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">Buku Kendali Harian</span>
         </div>
         <p class="text-xs text-slate-600 mb-3 text-justify">
-          Format instrumen berikut memadukan 7 Kebiasaan Anak Indonesia Hebat dengan kearifan lokal 7 Poé Atikan Purwakarta Istimewa sebagai sarana kendali habituasi harian murid:
+          ${isPurwakarta
+            ? 'Format instrumen berikut memadukan 7 Kebiasaan Anak Indonesia Hebat dengan kearifan lokal 7 Poé Atikan Purwakarta Istimewa sebagai sarana kendali habituasi harian murid:'
+            : 'Format instrumen berikut digunakan sebagai sarana kendali habituasi harian 7 Kebiasaan Anak Indonesia Hebat bagi murid di sekolah dan di rumah:'}
         </p>
 
         <div class="overflow-x-auto bg-white rounded border border-slate-300">
@@ -1799,13 +1878,13 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
             <thead class="bg-slate-100 font-bold text-slate-800 border-b border-slate-300">
               <tr>
                 <th class="p-2 border-r border-slate-300 w-8 text-center">No</th>
-                <th class="p-2 border-r border-slate-300 w-1/3">Fokus Pembiasaan (7 KAIH & 7 Poé Atikan)</th>
-                <th class="p-1 border-r border-slate-300 w-12 text-center">Sen<br><span class="text-[10px] font-normal text-slate-500">Ajeg</span></th>
-                <th class="p-1 border-r border-slate-300 w-12 text-center">Sel<br><span class="text-[10px] font-normal text-slate-500">Mapag</span></th>
-                <th class="p-1 border-r border-slate-300 w-12 text-center">Rab<br><span class="text-[10px] font-normal text-slate-500">Maneuh</span></th>
-                <th class="p-1 border-r border-slate-300 w-12 text-center">Kam<br><span class="text-[10px] font-normal text-slate-500">Nyanding</span></th>
-                <th class="p-1 border-r border-slate-300 w-12 text-center">Jum<br><span class="text-[10px] font-normal text-slate-500">Nyucikeun</span></th>
-                <th class="p-2 text-center">Catatan & Paraf Guru</th>
+                <th class="p-2 border-r border-slate-300 w-1/3">${isPurwakarta ? 'Fokus Pembiasaan (7 KAIH &amp; 7 Poé Atikan)' : 'Fokus Pembiasaan (7 KAIH Nasional)'}</th>
+                <th class="p-1 border-r border-slate-300 w-12 text-center">Sen${isPurwakarta ? '<br><span class="text-[10px] font-normal text-slate-500">Ajeg</span>' : ''}</th>
+                <th class="p-1 border-r border-slate-300 w-12 text-center">Sel${isPurwakarta ? '<br><span class="text-[10px] font-normal text-slate-500">Mapag</span>' : ''}</th>
+                <th class="p-1 border-r border-slate-300 w-12 text-center">Rab${isPurwakarta ? '<br><span class="text-[10px] font-normal text-slate-500">Maneuh</span>' : ''}</th>
+                <th class="p-1 border-r border-slate-300 w-12 text-center">Kam${isPurwakarta ? '<br><span class="text-[10px] font-normal text-slate-500">Nyanding</span>' : ''}</th>
+                <th class="p-1 border-r border-slate-300 w-12 text-center">Jum${isPurwakarta ? '<br><span class="text-[10px] font-normal text-slate-500">Nyucikeun</span>' : ''}</th>
+                <th class="p-2 text-center">Catatan &amp; Paraf Guru</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
@@ -1831,7 +1910,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
 
       <!-- Lampiran 3: Lembar Observasi Supervisi -->
       <div class="bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
-        <h4 class="font-bold text-base text-slate-900 mb-2">LAMPIRAN 3: LEMBAR OBSERVASI DAN MONITORING SUPERVISI PEMBIASAAN SISWA</h4>
+        <h4 class="font-bold text-base text-slate-900 mb-2">LAMPIRAN 3: LEMBAR OBSERVASI DAN MONITORING SUPERVISI PEMBIASAAN MURID</h4>
         <p class="text-xs text-slate-600 mb-3 text-justify">
           Digunakan dalam supervisi berkala oleh Wali Kelas, Kepala Sekolah, dan Pengawas Pembina untuk mengevaluasi habituasi positif:
         </p>
@@ -1899,7 +1978,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center font-mono">1</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Siklus 1: Rencanakan (Plan)</td>
                 <td class="p-2 border-r border-slate-300">Diferensiasi Pembelajaran & Asesmen Awal</td>
-                <td class="p-2 border-r border-slate-300 text-slate-600">Siswa memiliki rentang kesiapan beragam; guru menyiapkan scaffolding materi bertingkat.</td>
+                <td class="p-2 border-r border-slate-300 text-slate-600">Murid memiliki rentang kesiapan beragam; guru menyiapkan scaffolding materi bertingkat.</td>
                 <td class="p-2 text-center text-slate-700 font-medium">Tim Guru Fase</td>
               </tr>
               <tr>
@@ -2009,7 +2088,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
 
       <!-- Lampiran 3: Rubrik Asesmen Literasi -->
       <div class="bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
-        <h4 class="font-bold text-base text-slate-900 mb-2">LAMPIRAN 3: RUBRIK ASESMEN KEMAMPUAN RESENSI & PRESENTASI BACAAN SISWA</h4>
+        <h4 class="font-bold text-base text-slate-900 mb-2">LAMPIRAN 3: RUBRIK ASESMEN KEMAMPUAN RESENSI & PRESENTASI BACAAN MURID</h4>
         <p class="text-xs text-slate-600 mb-3 text-justify">
           Format penilaian saat kegiatan berbagi intisari buku cerita di hadapan rekan sekelas / festival literasi:
         </p>
@@ -2113,7 +2192,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 text-center text-emerald-600 font-semibold">Memenuhi</td>
               </tr>
               <tr>
-                <td class="p-2 border-r border-slate-300 font-semibold">2. Sanitasi Jamban / Toilet Siswa</td>
+                <td class="p-2 border-r border-slate-300 font-semibold">2. Sanitasi Jamban / Toilet Murid</td>
                 <td class="p-2 border-r border-slate-300 text-slate-600">Kering, bersih, tidak berbau, tersedia air bersih cukup, terpisah laki-laki dan perempuan.</td>
                 <td class="p-2 border-r border-slate-300 text-center text-slate-400 italic">Bersih & higienis</td>
                 <td class="p-2 text-center text-emerald-600 font-semibold">Memenuhi</td>
@@ -2137,11 +2216,11 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
     `;
   } else if (templateId === 'adiwiyata') {
     return `
-      <!-- Lampiran 2: Monitoring PBLHS & TdBA -->
+      <!-- Lampiran 2: Monitoring PBLHS -->
       <div class="mb-10 bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
         <div class="flex items-center justify-between mb-3">
-          <h4 class="font-bold text-base text-slate-900">LAMPIRAN 2: LEMBAR MONITORING AKSI PBLHS & TATANEN DI BALE ATIKAN (TdBA)</h4>
-          <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">Aksi Lingkungan & TdBA</span>
+          <h4 class="font-bold text-base text-slate-900">${isPurwakarta ? 'LAMPIRAN 2: LEMBAR MONITORING AKSI PBLHS &amp; TATANEN DI BALE ATIKAN (TdBA)' : 'LAMPIRAN 2: LEMBAR MONITORING AKSI PEDULI DAN BERBUDAYA LINGKUNGAN HIDUP (PBLHS)'}</h4>
+          <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">${isPurwakarta ? 'Aksi Lingkungan &amp; TdBA' : 'Aksi Lingkungan PBLHS'}</span>
         </div>
         <p class="text-xs text-slate-600 mb-3 text-justify">
           Instrumen pemantauan aksi peduli lingkungan hidup, budidaya kebun organik, dan konservasi alam berbasis kearifan lokal:
@@ -2161,7 +2240,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
             <tbody class="divide-y divide-slate-200">
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">1</td>
-                <td class="p-2 border-r border-slate-300 font-semibold">Kebun Sekolah & TdBA Organik</td>
+                <td class="p-2 border-r border-slate-300 font-semibold">${isPurwakarta ? 'Kebun Sekolah &amp; TdBA Organik' : 'Kebun Edukasi &amp; Penghijauan Sekolah'}</td>
                 <td class="p-2 border-r border-slate-300 text-slate-600">Penanaman sayur organik, toga, pemupukan kompos mandiri, dan edukasi ketahanan pangan.</td>
                 <td class="p-2 border-r border-slate-300 text-center text-slate-400 italic">[Isi kondisi lapangan]</td>
                 <td class="p-2 text-center text-slate-400 italic">[Isi rencana tindak lanjut]</td>
@@ -2213,8 +2292,8 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
               <tr>
                 <td class="p-2 border-r border-slate-300 font-semibold">1. Daun & Ranting Kering</td>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">± 15 Kg</td>
-                <td class="p-2 border-r border-slate-300 text-slate-600">Diolah menjadi pupuk kompos organik kebun TdBA</td>
-                <td class="p-2 text-center text-slate-700 font-medium">Pokja Kompos & TdBA</td>
+                <td class="p-2 border-r border-slate-300 text-slate-600">${isPurwakarta ? 'Diolah menjadi pupuk kompos organik kebun TdBA' : 'Diolah menjadi pupuk kompos organik kebun sekolah'}</td>
+                <td class="p-2 text-center text-slate-700 font-medium">${isPurwakarta ? 'Pokja Kompos &amp; TdBA' : 'Pokja Kompos &amp; Kebun Sekolah'}</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 font-semibold">2. Kertas & Kardus Bekas</td>
@@ -2238,7 +2317,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
       <!-- Lampiran 2: Buku Mutaba'ah Yaumiyah -->
       <div class="mb-10 bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
         <div class="flex items-center justify-between mb-3">
-          <h4 class="font-bold text-base text-slate-900">LAMPIRAN 2: BUKU KENDALI IBADAH HARIAN SISWA (MUTABA'AH YAUMIYAH)</h4>
+          <h4 class="font-bold text-base text-slate-900">LAMPIRAN 2: BUKU KENDALI IBADAH HARIAN MURID (MUTABA'AH YAUMIYAH)</h4>
           <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">Mutaba'ah Yaumiyah</span>
         </div>
         <p class="text-xs text-slate-600 mb-3 text-justify">
@@ -2328,12 +2407,12 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
               Kalender Pendidikan Format Spreadsheet Excel (.xlsx)
             </h3>
             <p class="text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
-              Dokumen kalender pendidikan satuan pendidikan resmi berformat Microsoft Excel (.xlsx) siap pakai dengan desain rapi, palet warna elegan, dan panel beku (freeze panes). Terbagi menjadi 3 sheet: Matriks 12 Bulan (Juli–Juni) dengan penanda kode warna agenda, Rekapitulasi RPE 36 Pekan Efektif (Permendikdasmen No. 13/2025), serta Matriks Terpadu PHBI dan Karakter Purwakarta (7 Poé Atikan / TdBA).
+              Dokumen kalender pendidikan satuan pendidikan resmi berformat Microsoft Excel (.xlsx) siap pakai dengan desain rapi, palet warna elegan, dan panel beku (freeze panes). Terbagi menjadi 3 sheet: Tanggal Penting, Matriks Kalender Pendidikan 12 Bulan (Juli–Juni), serta Kaldik Portrait lengkap dengan perhitungan Hari Kalender (HK) dan Hari Efektif (HE)${isPurwakarta ? ' yang diselaraskan dengan agenda karakter Purwakarta (7 Poé Atikan / TdBA)' : ''}.
             </p>
             <div class="flex flex-wrap items-center gap-2 pt-1">
-              <span class="text-[11px] bg-white/10 text-emerald-200 px-2.5 py-1 rounded-lg border border-white/10"><i class="fa-solid fa-table-cells mr-1.5 text-emerald-400"></i>Sheet 1: Matriks 12 Bulan</span>
-              <span class="text-[11px] bg-white/10 text-emerald-200 px-2.5 py-1 rounded-lg border border-white/10"><i class="fa-solid fa-calculator mr-1.5 text-emerald-400"></i>Sheet 2: RPE 36 Pekan</span>
-              <span class="text-[11px] bg-white/10 text-emerald-200 px-2.5 py-1 rounded-lg border border-white/10"><i class="fa-solid fa-mosque mr-1.5 text-emerald-400"></i>Sheet 3: Jadwal PHBI &amp; TdBA</span>
+              <span class="text-[11px] bg-white/10 text-emerald-200 px-2.5 py-1 rounded-lg border border-white/10"><i class="fa-solid fa-table-cells mr-1.5 text-emerald-400"></i>Sheet 1: Tanggal Penting</span>
+              <span class="text-[11px] bg-white/10 text-emerald-200 px-2.5 py-1 rounded-lg border border-white/10"><i class="fa-solid fa-calculator mr-1.5 text-emerald-400"></i>Sheet 2: Kalender Pendidikan</span>
+              <span class="text-[11px] bg-white/10 text-emerald-200 px-2.5 py-1 rounded-lg border border-white/10"><i class="fa-solid fa-calendar-days mr-1.5 text-emerald-400"></i>Sheet 3: Kaldik Portrait</span>
             </div>
           </div>
 
@@ -2353,7 +2432,9 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
           <div>
             <h4 class="font-bold text-base text-slate-900">LAMPIRAN 2: MATRIKS RINCIAN PEKAN EFEKTIF (RPE) 12 BULAN TAHUN AJARAN ${meta.tahun_ajaran || '2026/2027'}</h4>
             <p class="text-xs text-slate-500 font-sans mt-0.5">
-              Acuan Yuridis: Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026 &amp; Permendikdasmen RI No. 13 Tahun 2025
+              ${isPurwakarta
+                ? 'Acuan Yuridis: Surat Edaran Kadisdik Purwakarta No. 400.3.5/2367-Dikdas/2026 &amp; Permendikdasmen RI No. 13 Tahun 2025'
+                : 'Acuan Yuridis: Pedoman Kalender Pendidikan Dinas Pendidikan Setempat &amp; Permendikdasmen RI No. 13 Tahun 2025'}
             </p>
           </div>
           <span class="text-xs bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded font-semibold font-sans">
@@ -2361,7 +2442,9 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
           </span>
         </div>
         <p class="text-xs text-slate-600 mb-4 text-justify">
-          Berdasarkan ketentuan Disdik Purwakarta, perhitungan pekan efektif mensyaratkan minimal 3 hari belajar efektif dalam satu pekan kalender. Matriks berikut merinci perhitungan pekan efektif per semester untuk Tahun Ajaran 2026/2027:
+          ${isPurwakarta
+            ? 'Berdasarkan ketentuan Disdik Purwakarta, perhitungan pekan efektif mensyaratkan minimal 3 hari belajar efektif dalam satu pekan kalender. Matriks berikut merinci perhitungan pekan efektif per semester untuk Tahun Ajaran 2026/2027:'
+            : 'Berdasarkan pedoman kalender pendidikan Dinas Pendidikan setempat, perhitungan pekan efektif mensyaratkan minimal 3 hari belajar efektif dalam satu pekan kalender. Matriks berikut merinci perhitungan pekan efektif per semester untuk Tahun Ajaran 2026/2027:'}
         </p>
 
         <!-- Tabel RPE Semester 1 (Ganjil) -->
@@ -2388,15 +2471,15 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">2</td>
                 <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">3</td>
-                <td class="p-2 text-slate-600 text-[11px]">Libur Akhir TP 2025/2026 (1-10 Jul), MPLS Ramah Anak (13-17 Jul), Peringatan Hari Jadi Purwakarta ke-195 (20 Jul)</td>
+                <td class="p-2 text-slate-600 text-[11px]">${isPurwakarta ? 'Libur Akhir TP 2025/2026 (1–10 Jul), MPLS Ramah Anak (13–17 Jul), Peringatan Hari Jadi Purwakarta ke-195 (20 Jul)' : 'Libur Akhir TP 2025/2026 (1–10 Jul), MPLS Ramah Anak (13–17 Jul), Penguatan Budaya Positif Awal Tahun'}</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">2</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Agustus 2026</td>
-                <td class="p-2 border-r border-slate-300 text-center">4</td>
+                <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
-                <td class="p-2 border-r border-slate-300 text-center text-slate-400 bg-rose-50/30">0</td>
-                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif penuh; Hari Pramuka ke-65 (14 Agu), HUT RI ke-81 (17 Agu), Peringatan Maulid Nabi Muhammad SAW (25 Agu)</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
+                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif; Hari Pramuka ke-65 (14 Agu), HUT RI ke-81 (17 Agu), Maulid Nabi Muhammad SAW (25 Agu), 1 pekan cadangan</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">3</td>
@@ -2404,23 +2487,23 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
                 <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
-                <td class="p-2 text-slate-600 text-[11px]">Hari Udara Bersih TdBA (7 Sep), Hari Bambu TdBA (18 Sep), Asesmen Sumatif Tengah Semester / STS Ganjil (21-25 Sep)</td>
+                <td class="p-2 text-slate-600 text-[11px]">${isPurwakarta ? 'Hari Udara Bersih TdBA (7 Sep), Hari Bambu TdBA (18 Sep), Asesmen Sumatif Tengah Semester / STS Ganjil (21–25 Sep)' : 'Aksi Lingkungan Sekolah, Asesmen Sumatif Tengah Semester / STS Ganjil (21–25 Sep)'}</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">4</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Oktober 2026</td>
-                <td class="p-2 border-r border-slate-300 text-center">4</td>
+                <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
-                <td class="p-2 border-r border-slate-300 text-center text-slate-400 bg-rose-50/30">0</td>
-                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif; Hari Kesaktian Pancasila (1 Okt), Peringatan Hari Sumpah Pemuda (28 Okt)</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
+                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif; Hari Kesaktian Pancasila (1 Okt), Peringatan Hari Sumpah Pemuda (28 Okt), 1 pekan cadangan</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">5</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">November 2026</td>
-                <td class="p-2 border-r border-slate-300 text-center">4</td>
+                <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
-                <td class="p-2 border-r border-slate-300 text-center text-slate-400 bg-rose-50/30">0</td>
-                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif; Hari Pahlawan Nasional (10 Nov), Hari Guru Nasional (HGN) &amp; HUT PGRI ke-81 (25 Nov)</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
+                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif; Hari Pahlawan Nasional (10 Nov), Hari Guru Nasional &amp; HUT PGRI ke-81 (25 Nov), Mulai SAS Ganjil (30 Nov)</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">6</td>
@@ -2428,15 +2511,15 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-slate-400 bg-emerald-50/30">0</td>
                 <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">5</td>
-                <td class="p-2 text-slate-600 text-[11px]">Asesmen Sumatif Akhir Semester / SAS Ganjil (1-10 Des), Pembagian Rapor (18 Des), Libur Smt 1 (21-31 Des), Natal (25 Des)</td>
+                <td class="p-2 text-slate-600 text-[11px]">Asesmen Sumatif Akhir Semester / SAS Ganjil (30 Nov–11 Des), Pengolahan Nilai (14–18 Des), Titimangsa (21 Des), Pembagian Rapor (22–23 Des), Natal (24–25 Des), Libur Smt 1 (28 Des–8 Jan)</td>
               </tr>
             </tbody>
             <tfoot class="bg-indigo-50 font-bold border-t-2 border-indigo-200">
               <tr>
                 <td colspan="2" class="p-2 text-right border-r border-slate-300 uppercase tracking-wider text-indigo-900">JUMLAH SEMESTER 1 (GANJIL):</td>
-                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-indigo-900">27</td>
+                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-indigo-900">30</td>
                 <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-emerald-800 bg-emerald-100/70 text-sm">18 PEKAN</td>
-                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-rose-800 bg-rose-100/70 text-sm">9 PEKAN</td>
+                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-rose-800 bg-rose-100/70 text-sm">12 PEKAN</td>
                 <td class="p-2 text-slate-700 text-[11px] font-semibold">Target minimal 18 pekan efektif semester ganjil terpenuhi (100%)</td>
               </tr>
             </tfoot>
@@ -2465,17 +2548,17 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center font-mono">1</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Januari 2027</td>
                 <td class="p-2 border-r border-slate-300 text-center">5</td>
-                <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
-                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
-                <td class="p-2 text-slate-600 text-[11px]">Tahun Baru 2027 (1 Jan), Libur Smt 1 (1-8 Jan), Hari Pertama KBM Smt 2 (11 Jan)</td>
+                <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">3</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">2</td>
+                <td class="p-2 text-slate-600 text-[11px]">Tahun Baru 2027 (1 Jan), Lanjutan Libur Smt 1 (1–8 Jan), Hari Pertama KBM Smt 2 (11 Jan), 1 pekan cadangan</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">2</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Februari 2027</td>
-                <td class="p-2 border-r border-slate-300 text-center">4</td>
+                <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">3</td>
-                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
-                <td class="p-2 text-slate-600 text-[11px]">Peringatan Isra Mi'raj / Rajaban (5 Feb), Libur Awal Ramadhan 1448 H (8-10 Feb), Masantren di Sakola Ramadhan (11-28 Feb)</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">2</td>
+                <td class="p-2 text-slate-600 text-[11px]">${isPurwakarta ? 'Peringatan Isra Mi\'raj / Rajaban (5 Feb), Libur Awal Ramadhan 1448 H (8–10 Feb), Masantren di Sakola Ramadhan (11–28 Feb), 1 pekan cadangan' : 'Peringatan Isra Mi\'raj (5 Feb), Libur Awal Ramadhan 1448 H (8–10 Feb), Pesantren Kilat Ramadhan (11–28 Feb), 1 pekan cadangan'}</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">3</td>
@@ -2483,46 +2566,46 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">3</td>
                 <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">2</td>
-                <td class="p-2 text-slate-600 text-[11px]">Lanjutan Masantren Ramadhan (1-5 Mar), Libur Idul Fitri 1448 H (8-19 Mar), STS Genap (22-26 Mar)</td>
+                <td class="p-2 text-slate-600 text-[11px]">${isPurwakarta ? 'Lanjutan Masantren Ramadhan (1–5 Mar), Libur Idul Fitri 1448 H &amp; Nyepi (8–12 Mar), STS Genap (22–26 Mar)' : 'Lanjutan Pesantren Kilat Ramadhan (1–5 Mar), Libur Idul Fitri 1448 H &amp; Nyepi (8–12 Mar), STS Genap (22–26 Mar)'}</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">4</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">April 2027</td>
-                <td class="p-2 border-r border-slate-300 text-center">4</td>
+                <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
-                <td class="p-2 border-r border-slate-300 text-center text-slate-400 bg-rose-50/30">0</td>
-                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif penuh; Peringatan Hari Kartini (21 Apr), Peringatan Hari Bumi Sedunia (TdBA) (22 Apr)</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
+                <td class="p-2 text-slate-600 text-[11px]">${isPurwakarta ? 'KBM Efektif; Peringatan Hari Kartini (21 Apr), Peringatan Hari Bumi Sedunia TdBA (22 Apr), 1 pekan cadangan' : 'KBM Efektif; Peringatan Hari Kartini (21 Apr), Peringatan Hari Bumi Sedunia (22 Apr), 1 pekan cadangan'}</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">5</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Mei 2027</td>
                 <td class="p-2 border-r border-slate-300 text-center">5</td>
-                <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">4</td>
-                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">1</td>
-                <td class="p-2 text-slate-600 text-[11px]">Hardiknas (2 Mei), PSAJ Kelas 6 (10-14 Mei), Hari Raya Idul Adha 1448 H (16 Mei), Harkitnas (20 Mei)</td>
+                <td class="p-2 border-r border-slate-300 text-center font-bold text-emerald-700 bg-emerald-50/30">5</td>
+                <td class="p-2 border-r border-slate-300 text-center text-slate-400 bg-rose-50/30">0</td>
+                <td class="p-2 text-slate-600 text-[11px]">KBM Efektif (Kelas 1–5); Hardiknas (2 Mei), PSAJ Khusus Kelas 6 (10–15 Mei), Hari Raya Idul Adha 1448 H (17 Mei), Harkitnas/Waisak (20 Mei)</td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">6</td>
                 <td class="p-2 border-r border-slate-300 font-semibold">Juni 2027</td>
-                <td class="p-2 border-r border-slate-300 text-center">4</td>
+                <td class="p-2 border-r border-slate-300 text-center">5</td>
                 <td class="p-2 border-r border-slate-300 text-center font-bold text-slate-400 bg-emerald-50/30">0</td>
-                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">4</td>
-                <td class="p-2 text-slate-600 text-[11px]">Hari Lahir Pancasila (1 Jun), ASAT Genap (7-15 Jun), 1 Muharram 1449 H (16 Jun), Pembagian Rapor (25 Jun), Libur Akhir TP (28-30 Jun)</td>
+                <td class="p-2 border-r border-slate-300 text-center text-rose-600 bg-rose-50/30">5</td>
+                <td class="p-2 text-slate-600 text-[11px]">Hari Lahir Pancasila (1 Jun), ASAT Genap (7–18 Jun), 1 Muharram 1449 H (16 Jun), Pengolahan Nilai (21–23 Jun), Titimangsa (24 Jun), Pembagian Rapor (25 Jun), Libur Akhir TP (28 Jun–9 Jul)</td>
               </tr>
             </tbody>
             <tfoot class="bg-indigo-50 font-bold border-t-2 border-indigo-200">
               <tr>
                 <td colspan="2" class="p-2 text-right border-r border-slate-300 uppercase tracking-wider text-indigo-900">JUMLAH SEMESTER 2 (GENAP):</td>
-                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-indigo-900">27</td>
+                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-indigo-900">30</td>
                 <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-emerald-800 bg-emerald-100/70 text-sm">18 PEKAN</td>
-                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-rose-800 bg-rose-100/70 text-sm">9 PEKAN</td>
+                <td class="p-2 border-r border-slate-300 text-center font-mono font-black text-rose-800 bg-rose-100/70 text-sm">12 PEKAN</td>
                 <td class="p-2 text-slate-700 text-[11px] font-semibold">Target 18 pekan terpenuhi (Kelas 6: 16 pekan efektif karena PSAJ &amp; kelulusan)</td>
               </tr>
               <tr class="bg-indigo-900 text-white font-black">
                 <td colspan="2" class="p-2 text-right border-r border-indigo-700 uppercase tracking-wider">TOTAL 1 TAHUN AJARAN:</td>
-                <td class="p-2 border-r border-indigo-700 text-center font-mono">54</td>
+                <td class="p-2 border-r border-indigo-700 text-center font-mono">60</td>
                 <td class="p-2 border-r border-indigo-700 text-center font-mono text-emerald-300 text-sm">36 PEKAN EFEKTIF</td>
-                <td class="p-2 border-r border-indigo-700 text-center font-mono text-rose-300 text-sm">18 PEKAN</td>
+                <td class="p-2 border-r border-indigo-700 text-center font-mono text-rose-300 text-sm">24 PEKAN</td>
                 <td class="p-2 text-indigo-100 text-[11px] font-bold">100% Memenuhi Standar Nasional Kemendikdasmen (Min. 36 Pekan Efektif)</td>
               </tr>
             </tfoot>
@@ -2540,13 +2623,13 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
         </div>
       </div>
 
-      <!-- Lampiran 3: Jadwal PHBI & Kegiatan Karakter Purwakarta -->
+      <!-- Lampiran 3: Jadwal PHBI & Kegiatan Karakter Sekolah -->
       <div class="bg-slate-50 p-6 rounded-xl border border-slate-200 print:bg-white print:border-0 print:p-0">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h4 class="font-bold text-base text-slate-900">LAMPIRAN 3: JADWAL PERINGATAN HARI BESAR ISLAM (PHBI) &amp; KARAKTER PURWAKARTA ISTIMEWA</h4>
+            <h4 class="font-bold text-base text-slate-900">${isPurwakarta ? 'LAMPIRAN 3: JADWAL PERINGATAN HARI BESAR ISLAM (PHBI) &amp; KARAKTER PURWAKARTA ISTIMEWA' : 'LAMPIRAN 3: JADWAL PERINGATAN HARI BESAR ISLAM (PHBI) &amp; KARAKTER SEKOLAH'}</h4>
             <p class="text-xs text-slate-500 font-sans mt-0.5">
-              Integrasi Kalender Hijriah 1448 H, Muatan Karakter 7 Poé Atikan, dan Gerakan Tatanen di Bale Atikan (TdBA)
+              ${isPurwakarta ? 'Integrasi Kalender Hijriah 1448 H, Muatan Karakter 7 Poé Atikan, dan Gerakan Tatanen di Bale Atikan (TdBA)' : 'Integrasi Kalender Hijriah 1448 H, Pembiasaan Karakter Nasional, dan Budaya Positif Satuan Pendidikan'}
             </p>
           </div>
           <span class="text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded font-semibold font-sans">
@@ -2554,7 +2637,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
           </span>
         </div>
         <p class="text-xs text-slate-600 mb-3 text-justify">
-          Matriks jadwal peringatan hari besar keagamaan dan kegiatan pembiasaan karakter khas Kabupaten Purwakarta sepanjang Tahun Ajaran 2026/2027:
+          ${isPurwakarta ? 'Matriks jadwal peringatan hari besar keagamaan dan kegiatan pembiasaan karakter khas Kabupaten Purwakarta sepanjang Tahun Ajaran 2026/2027:' : 'Matriks jadwal peringatan hari besar keagamaan dan kegiatan pembiasaan karakter satuan pendidikan sepanjang Tahun Ajaran 2026/2027:'}
         </p>
 
         <div class="overflow-x-auto bg-white rounded-lg border border-slate-300 shadow-2xs">
@@ -2569,6 +2652,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
+              ${isPurwakarta ? `
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">1</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
@@ -2577,8 +2661,18 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">Purwakarta</span></td>
                 <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Pawai budaya Sunda, mengenakan busana adat khas Purwakarta (Kamis Nyanding Wawangi), dan penguatan nilai 7 Poé Atikan Purwakarta Istimewa.</td>
-                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Siswa &amp; Guru<br><span class="font-medium text-slate-800">Koord. Kesiswaan</span></td>
-              </tr>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid &amp; Guru<br><span class="font-medium text-slate-800">Koord. Kesiswaan</span></td>
+              </tr>` : `
+              <tr>
+                <td class="p-2 border-r border-slate-300 text-center font-mono">1</td>
+                <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
+                  MPLS Ramah Anak &amp; Penguatan Budaya Positif<br>
+                  <span class="text-[11px] font-normal text-indigo-700">13 - 17 Juli 2026</span>
+                </td>
+                <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">Sekolah</span></td>
+                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Pengenalan ekosistem sekolah aman, pembiasaan 7 KAIH, dan pengenalan kearifan lokal budaya daerah setempat.</td>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid &amp; Guru<br><span class="font-medium text-slate-800">Panitia MPLS</span></td>
+              </tr>`}
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">2</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
@@ -2586,9 +2680,10 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                   <span class="text-[11px] font-normal text-emerald-700">25 Agustus 2026 (12 Rabiul Awal 1448 H)</span>
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">PHBI Islam</span></td>
-                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Tabligh akbar siswa, pembacaan sholawat barzanji, lomba adzan, pildacil bertema keteladanan akhlak Rasulullah SAW, serta infaq peduli sesama.</td>
+                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Tabligh akbar murid, pembacaan sholawat barzanji, lomba adzan, pildacil bertema keteladanan akhlak Rasulullah SAW, serta infaq peduli sesama.</td>
                 <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid Muslim<br><span class="font-medium text-slate-800">Guru PAI &amp; DKM</span></td>
               </tr>
+              ${isPurwakarta ? `
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">3</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
@@ -2597,22 +2692,32 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">TdBA Purwakarta</span></td>
                 <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Aksi menanam pohon peneduh, pemanfaatan tanaman bambu ramah lingkungan, dan pembuatan anyaman kerajinan tangan khas Sunda di kebun TdBA sekolah.</td>
-                <td class="p-2 text-center text-slate-600 text-[11px]">Siswa Fase B &amp; C<br><span class="font-medium text-slate-800">Tim TdBA Sekolah</span></td>
-              </tr>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Murid Fase B &amp; C<br><span class="font-medium text-slate-800">Tim TdBA Sekolah</span></td>
+              </tr>` : `
+              <tr>
+                <td class="p-2 border-r border-slate-300 text-center font-mono">3</td>
+                <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
+                  Hari Sumpah Pemuda &amp; Bulan Bahasa Sekolah<br>
+                  <span class="text-[11px] font-normal text-sky-700">28 Oktober 2026</span>
+                </td>
+                <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">Nasional/Literasi</span></td>
+                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Lomba baca puisi, mendongeng, pojok baca kreatif, dan pameran karya literasi murid.</td>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid<br><span class="font-medium text-slate-800">Tim Literasi Sekolah</span></td>
+              </tr>`}
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">4</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
-                  Peringatan Isra Mi'raj Nabi / Rajaban<br>
+                  ${isPurwakarta ? "Peringatan Isra Mi'raj Nabi / Rajaban" : "Peringatan Isra Mi'raj Nabi Muhammad SAW"}<br>
                   <span class="text-[11px] font-normal text-emerald-700">5 Februari 2027 (27 Rajab 1448 H)</span>
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">PHBI Islam</span></td>
                 <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Kajian sirah keagungan perintah sholat 5 waktu, praktek sholat khusyuk berjamaah di sekolah, santunan anak yatim piatu dhuafa sekolah.</td>
-                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Siswa &amp; Guru<br><span class="font-medium text-slate-800">Guru PAI</span></td>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid &amp; Guru<br><span class="font-medium text-slate-800">Guru PAI</span></td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">5</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
-                  Masantren di Sakola Ramadhan 1448 H<br>
+                  ${isPurwakarta ? 'Masantren di Sakola Ramadhan 1448 H' : 'Pesantren Kilat Ramadhan 1448 H'}<br>
                   <span class="text-[11px] font-normal text-emerald-700">11 Feb - 5 Maret 2027</span>
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">Keagamaan Khusus</span></td>
@@ -2623,27 +2728,27 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <td class="p-2 border-r border-slate-300 text-center font-mono">6</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
                   Idul Fitri &amp; Halal Bihalal Satuan Pendidikan<br>
-                  <span class="text-[11px] font-normal text-indigo-700">16 - 19 Maret 2027</span>
+                  <span class="text-[11px] font-normal text-indigo-700">8 – 12 Maret 2027</span>
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-800">Silaturahmi</span></td>
-                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Apel Halal Bihalal, budaya saling memaafkan antarwarga sekolah, rekonsiliasi keakraban siswa, dan penguatan harmoni kebersamaan.</td>
-                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Siswa, Guru &amp; Ortu<br><span class="font-medium text-slate-800">Kepala Sekolah &amp; Komite</span></td>
+                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Libur Hari Raya Idul Fitri 1448 H &amp; Nyepi dilanjutkan apel Halal Bihalal, budaya saling memaafkan antarwarga sekolah, dan penguatan harmoni kebersamaan.</td>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid, Guru &amp; Ortu<br><span class="font-medium text-slate-800">Kepala Sekolah &amp; Komite</span></td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">7</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
-                  Hari Kartini &amp; Hari Bumi (Aksi TdBA)<br>
+                  ${isPurwakarta ? 'Hari Kartini &amp; Hari Bumi (Aksi TdBA)' : 'Hari Kartini &amp; Hari Bumi Sedunia'}<br>
                   <span class="text-[11px] font-normal text-rose-700">21 - 22 April 2027</span>
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-100 text-rose-800">Nasional &amp; Lingkungan</span></td>
                 <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Lomba busana nusantara &amp; literasi biografi tokoh perempuan, aksi nyata pemilahan sampah organik/anorganik dan konservasi air di sekolah.</td>
-                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Siswa<br><span class="font-medium text-slate-800">Wali Kelas &amp; Pokja TdBA</span></td>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid<br><span class="font-medium text-slate-800">${isPurwakarta ? 'Wali Kelas &amp; Pokja TdBA' : 'Wali Kelas &amp; Pokja Lingkungan'}</span></td>
               </tr>
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">8</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
                   Peringatan Hari Raya Idul Adha 1448 H<br>
-                  <span class="text-[11px] font-normal text-emerald-700">16 Mei 2027 (10 Dzulhijjah 1448 H)</span>
+                  <span class="text-[11px] font-normal text-emerald-700">17 Mei 2027 (10 Dzulhijjah 1448 H)</span>
                 </td>
                 <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">PHBI Islam</span></td>
                 <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Penyembelihan hewan qurban edukatif, pemaknaan keikhlasan dan kepedulian sosial Nabi Ibrahim &amp; Ismail AS, pembagian daging qurban bagi warga sekitar sekolah yang membutuhkan.</td>
@@ -2662,12 +2767,12 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
               <tr>
                 <td class="p-2 border-r border-slate-300 text-center font-mono">10</td>
                 <td class="p-2 border-r border-slate-300 font-semibold text-slate-900">
-                  Gelar Karya Panen Belajar &amp; Pentas Seni Sunda<br>
+                  ${isPurwakarta ? 'Gelar Karya Panen Belajar &amp; Pentas Seni Sunda' : 'Gelar Karya Panen Belajar &amp; Pentas Seni Sekolah'}<br>
                   <span class="text-[11px] font-normal text-purple-700">Juni 2027 (Pekan Pembagian Rapor)</span>
                 </td>
-                <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-100 text-purple-800">Gelar Budaya &amp; P5</span></td>
-                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">Pameran produk inovasi murid hasil kokurikuler P5 / 7 Poé Atikan, pementasan seni tari Jaipong, degung Sunda, kaulinan barudak lembur, serta apresiasi murid berprestasi.</td>
-                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Siswa, Ortu, Komite<br><span class="font-medium text-slate-800">Tim P5 &amp; Kesenian</span></td>
+                <td class="p-2 border-r border-slate-300 text-center"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-100 text-purple-800">Gelar Budaya &amp; Kokurikuler</span></td>
+                <td class="p-2 border-r border-slate-300 text-slate-600 text-[11px]">${isPurwakarta ? 'Pameran produk inovasi murid hasil kokurikuler 8 Dimensi Profil Lulusan / 7 Poé Atikan, pementasan seni tari Jaipong, degung Sunda, kaulinan barudak lembur, serta apresiasi murid berprestasi.' : 'Pameran produk inovasi murid hasil kokurikuler 8 Dimensi Profil Lulusan, pementasan seni tari, musik, dan budaya kearifan lokal daerah setempat, serta apresiasi murid berprestasi.'}</td>
+                <td class="p-2 text-center text-slate-600 text-[11px]">Seluruh Murid, Ortu, Komite<br><span class="font-medium text-slate-800">Tim Kokurikuler &amp; Kesenian</span></td>
               </tr>
             </tbody>
           </table>
@@ -2703,7 +2808,7 @@ function renderTemplateSpecificLampiranHtml(templateId, meta) {
                 <tr>
                   <td class="p-2 border-r border-slate-300 text-center font-mono">${idx}</td>
                   <td class="p-2 border-r border-slate-300 font-medium text-slate-800">Kegiatan Aksi Program ${idx}</td>
-                  <td class="p-2 border-r border-slate-300 text-center text-slate-600">Siswa & Guru</td>
+                  <td class="p-2 border-r border-slate-300 text-center text-slate-600">Murid & Guru</td>
                   <td class="p-2 border-r border-slate-300 text-center text-slate-400 italic">Ya / Tidak</td>
                   <td class="p-2 text-slate-400 italic">[Foto / Notula / Daftar Hadir]</td>
                 </tr>

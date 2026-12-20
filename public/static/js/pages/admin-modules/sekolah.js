@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { api, apiFetch } from '../../api.js';
-import { debounce, escapeHtml, skeletonTable, sanitizeSafeUrl, sanitizeCsvCell } from '../../utils.js';
+import { debounce, escapeHtml, skeletonTable, sanitizeSafeUrl, sanitizeCsvCell, confirm } from '../../utils.js';
 import {
   sekolahSelectionState,
   openAdminModal,
@@ -104,40 +104,40 @@ function renderSekolahTable() {
   container.innerHTML = sekolahList.map((s, idx) => {
     const hasKop = Boolean(s.kop_surat_url && String(s.kop_surat_url).trim());
     return `
-    <tr tabindex="0" class="hover:bg-slate-100/70 odd:bg-white even:bg-slate-50/70 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors border-b border-slate-200/70 last:border-0 group ${spacing.row}">
+    <tr tabindex="0" class="odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-800/60 hover:bg-slate-100/80 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-400 transition-colors border-b border-slate-200/70 dark:border-slate-700/80 last:border-0 group ${spacing.row}">
       <td class="px-4 py-3 text-center"><input data-sekolah-id="${Number(s.id)}" type="checkbox" ${sekolahSelectionState.selectedIds.has(String(s.id)) ? 'checked' : ''} onchange="toggleSekolahRowSelection('${Number(s.id)}', this.checked)"></td>
-      <td class="${spacing.td} text-slate-600">${idx + 1}</td>
+      <td class="${spacing.td} text-slate-600 dark:text-slate-300">${idx + 1}</td>
       <td class="${spacing.td}">
         <div class="flex flex-col">
-          <span class="font-bold text-slate-900 text-sm sm:text-base group-hover:text-blue-600 transition-colors">${escapeHtml(s.nama)}</span>
+          <span class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">${escapeHtml(s.nama)}</span>
           <div class="flex flex-wrap items-center gap-1.5 mt-1">
-            ${s.npsn ? `<span class="text-[11px] font-mono text-slate-500">NPSN: ${escapeHtml(s.npsn)}</span>` : ''}
-            ${s.is_sekretariat ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-800"><i class="fas fa-star mr-1 text-[9px]"></i>Sekretariat</span>' : ''}
-            ${s.is_sekolah_penggerak ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-800">Penggerak</span>' : ''}
+            ${s.npsn ? `<span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">NPSN: ${escapeHtml(s.npsn)}</span>` : ''}
+            ${s.is_sekretariat ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-transparent dark:border-blue-800"><i class="fas fa-star mr-1 text-[9px]"></i>Sekretariat</span>' : ''}
+            ${s.is_sekolah_penggerak ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-transparent dark:border-indigo-800">Penggerak</span>' : ''}
           </div>
         </div>
       </td>
       <td class="${spacing.td}">
         <div class="flex flex-col gap-1 items-start">
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${s.tipe === 'negeri' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} capitalize">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${s.tipe === 'negeri' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-transparent dark:border-emerald-800' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-transparent dark:border-amber-800'} capitalize">
             ${escapeHtml(s.tipe || '-')}
           </span>
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${hasKop ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-500'}">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${hasKop ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-transparent dark:border-slate-700'}">
             <i class="fas ${hasKop ? 'fa-check-circle mr-1' : 'fa-minus-circle mr-1'}"></i>${hasKop ? 'Kop Surat OK' : 'Belum Kop'}
           </span>
         </div>
       </td>
-      <td class="${spacing.td} text-slate-900">
-        ${s.kepala_sekolah ? `<div class="font-medium">${escapeHtml(s.kepala_sekolah)}</div>` : '<span class="text-slate-500 italic">Belum diset</span>'}
-        ${s.nip_kepala_sekolah ? `<div class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(s.nip_kepala_sekolah)}</div>` : ''}
+      <td class="${spacing.td} text-slate-900 dark:text-slate-100">
+        ${s.kepala_sekolah ? `<div class="font-medium">${escapeHtml(s.kepala_sekolah)}</div>` : '<span class="text-slate-500 dark:text-slate-400 italic">Belum diset</span>'}
+        ${s.nip_kepala_sekolah ? `<div class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">${escapeHtml(s.nip_kepala_sekolah)}</div>` : ''}
       </td>
       <td class="${spacing.td} text-center">
-        <span class="font-mono text-sm bg-slate-50 px-2 py-1 rounded border border-slate-200/70">${escapeHtml(s.jumlah_guru ?? '-')}</span>
+        <span class="font-mono text-sm bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2 py-1 rounded border border-slate-200/70 dark:border-slate-700">${escapeHtml(s.jumlah_guru ?? '-')}</span>
       </td>
       <td class="${spacing.td} text-center">
         <div class="flex items-center justify-center gap-2 opacity-100 md:opacity-70 md:group-hover:opacity-100 transition-opacity">
-          <button onclick="editSekolahById('${Number(s.id)}')" class="p-2 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Edit"><i class="fas fa-edit"></i></button>
-          <button data-admin-only="true" onclick="deleteSekolahById('${Number(s.id)}')" class="p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Hapus"><i class="fas fa-trash-alt"></i></button>
+          <button type="button" onclick="editSekolahById('${Number(s.id)}')" class="p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/60 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer" title="Edit"><i class="fas fa-edit"></i></button>
+          <button type="button" data-admin-only="true" onclick="deleteSekolahById('${Number(s.id)}')" class="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-rose-950/60 text-red-600 dark:text-rose-400 transition-colors cursor-pointer" title="Hapus"><i class="fas fa-trash-alt"></i></button>
         </div>
       </td>
     </tr>
@@ -148,17 +148,21 @@ function renderSekolahTable() {
   window.applyAdminModeUI?.();
 }
 
+export function buildSekolahCsv(rows) {
+  const headers = ['id', 'nama', 'npsn', 'tipe', 'kepala_sekolah', 'nip_kepala_sekolah', 'jumlah_guru', 'alamat', 'is_sekretariat', 'is_sekolah_penggerak'];
+  return '\uFEFF' + [
+    headers.map((h) => sanitizeCsvCell(h)).join(','),
+    ...(rows || []).map((row) => headers.map((h) => sanitizeCsvCell(row[h] ?? '')).join(','))
+  ].join('\n');
+}
+
 window.exportSelectedSekolahCsv = function () {
   const selected = Array.from(currentSekolahMap.values()).filter((s) => sekolahSelectionState.selectedIds.has(String(s.id)));
   if (!selected.length) {
     moduleToast('Sekolah', 'Pilih minimal satu sekolah untuk diekspor', 'warning');
     return;
   }
-  const headers = ['id', 'nama', 'npsn', 'tipe', 'kepala_sekolah', 'nip_kepala_sekolah', 'jumlah_guru', 'alamat', 'is_sekretariat', 'is_sekolah_penggerak'];
-  const csv = [
-    headers.join(','),
-    ...selected.map((row) => headers.map((h) => sanitizeCsvCell(row[h] ?? '')).join(','))
-  ].join('\n');
+  const csv = buildSekolahCsv(selected);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

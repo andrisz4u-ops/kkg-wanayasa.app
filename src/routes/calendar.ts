@@ -1,8 +1,63 @@
 import { Hono } from 'hono';
 import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
+import { PERMISSIONS, getEffectiveRole, hasPermission } from '../lib/permissions';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import { createAuditLog } from '../lib/audit';
 import { createReservedCalendarEvent, repairCalendarReservation, syncUpcomingCalendarActivities, updateCalendarEvent } from '../lib/calendar-reservations';
+
+const VALID_EVENT_TYPES = new Set(['meeting', 'holiday', 'training', 'deadline', 'other']);
+const SAFE_HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const SAFE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SAFE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+function canManageOfficialCalendar(user: any): boolean {
+    if (!user) return false;
+    if (isAdminRole(user)) return true;
+    return hasPermission(getEffectiveRole(user), PERMISSIONS.KEGIATAN_MANAGE);
+}
+
+function validateCalendarFields(body: Partial<CalendarEvent>, isCreate: boolean): string | null {
+    if (isCreate && (!body.title || !String(body.title).trim())) return 'Judul event harus diisi';
+    if (body.title !== undefined && String(body.title).trim().length > 200) return 'Judul event maksimal 200 karakter';
+    if (body.event_type !== undefined && body.event_type !== null && body.event_type !== '' && !VALID_EVENT_TYPES.has(body.event_type)) {
+        return 'Tipe event tidak valid';
+    }
+    if (isCreate && (!body.start_date || !SAFE_DATE_RE.test(String(body.start_date)))) {
+        return 'Format tanggal mulai harus YYYY-MM-DD';
+    }
+    if (body.start_date !== undefined && body.start_date !== null && body.start_date !== '' && !SAFE_DATE_RE.test(String(body.start_date))) {
+        return 'Format tanggal mulai harus YYYY-MM-DD';
+    }
+    if (body.end_date !== undefined && body.end_date !== null && body.end_date !== '' && !SAFE_DATE_RE.test(String(body.end_date))) {
+        return 'Format tanggal selesai harus YYYY-MM-DD';
+    }
+    if (body.start_time !== undefined && body.start_time !== null && body.start_time !== '' && !SAFE_TIME_RE.test(String(body.start_time))) {
+        return 'Format waktu mulai harus HH:MM';
+    }
+    if (body.end_time !== undefined && body.end_time !== null && body.end_time !== '' && !SAFE_TIME_RE.test(String(body.end_time))) {
+        return 'Format waktu selesai harus HH:MM';
+    }
+    if (body.color !== undefined && body.color !== null && body.color !== '' && !SAFE_HEX_COLOR_RE.test(String(body.color))) {
+        return 'Format warna harus hex #RRGGBB';
+    }
+    return null;
+}
+
+function toPublicCalendarEvent(row: any) {
+    return {
+        id: row.id,
+        title: row.title,
+        description: row.description,
+        event_type: row.event_type,
+        start_date: row.start_date,
+        end_date: row.end_date,
+        start_time: row.start_time,
+        end_time: row.end_time,
+        location: row.location,
+        is_all_day: row.is_all_day,
+        color: SAFE_HEX_COLOR_RE.test(String(row.color || '')) ? row.color : '#3B82F6',
+    };
+}
 
 type Bindings = { DB: D1Database };
 type Variables = { user: any };
@@ -25,9 +80,11 @@ interface CalendarEvent {
 
 const calendar = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
-// Get all events with optional date filtering
+// Get all events with optional date filtering (public gets sanitized view without internal creator/kegiatan metadata)
 calendar.get('/events', async (c) => {
     try {
+        const sessionId = getCookie(c.req.header('Cookie'), 'session');
+        const user = await getCurrentUser(c.env.DB, sessionId);
         const startDate = c.req.query('start') || '';
         const endDate = c.req.query('end') || '';
         const type = c.req.query('type') || '';
@@ -43,12 +100,21 @@ calendar.get('/events', async (c) => {
         const params: any[] = [];
 
         if (month) {
-            // Filter by month (YYYY-MM format)
-            query += ` AND strftime('%Y-%m', ce.start_date) = ?`;
-            params.push(month);
+            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+                return Errors.validation(c, 'Format parameter month harus YYYY-MM');
+            }
+            const [yearStr, monthStr] = month.split('-');
+            const lastDay = new Date(Date.UTC(Number(yearStr), Number(monthStr), 0)).getUTCDate();
+            const monthStart = `${yearStr}-${monthStr}-01`;
+            const monthEnd = `${yearStr}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+            query += ` AND ce.start_date <= ? AND COALESCE(ce.end_date, ce.start_date) >= ?`;
+            params.push(monthEnd, monthStart);
+        } else if (startDate && endDate) {
+            query += ` AND ce.start_date <= ? AND COALESCE(ce.end_date, ce.start_date) >= ?`;
+            params.push(endDate, startDate);
         } else {
             if (startDate) {
-                query += ` AND ce.start_date >= ?`;
+                query += ` AND COALESCE(ce.end_date, ce.start_date) >= ?`;
                 params.push(startDate);
             }
             if (endDate) {
@@ -69,14 +135,15 @@ calendar.get('/events', async (c) => {
             ? await stmt.bind(...params).all()
             : await stmt.all();
 
-        return successResponse(c, results.results);
+        const rows = (results.results || []).map((row: any) => user ? row : toPublicCalendarEvent(row));
+        return successResponse(c, rows);
     } catch (e: any) {
         console.error('Get calendar events error:', e);
         return Errors.internal(c);
     }
 });
 
-// Get single event
+// Get single event (public gets sanitized view)
 calendar.get('/events/:id', async (c) => {
     try {
         const id = c.req.param('id');
@@ -84,6 +151,9 @@ calendar.get('/events/:id', async (c) => {
         if (!id || isNaN(Number(id))) {
             return Errors.validation(c, 'ID event tidak valid');
         }
+
+        const sessionId = getCookie(c.req.header('Cookie'), 'session');
+        const user = await getCurrentUser(c.env.DB, sessionId);
 
         const result = await c.env.DB.prepare(`
             SELECT ce.*, u.nama as creator_name, k.nama_kegiatan
@@ -97,20 +167,23 @@ calendar.get('/events/:id', async (c) => {
             return Errors.notFound(c, 'Event');
         }
 
-        return successResponse(c, result);
+        return successResponse(c, user ? result : toPublicCalendarEvent(result));
     } catch (e: any) {
         console.error('Get calendar event error:', e);
         return Errors.internal(c);
     }
 });
 
-// Create new event
+// Create new event (restricted to KKG managers/admin)
 calendar.post('/events', async (c) => {
     const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user: any = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
         return Errors.unauthorized(c);
+    }
+    if (!canManageOfficialCalendar(user)) {
+        return Errors.forbidden(c, 'Hanya pengurus/admin KKG yang dapat menambahkan agenda resmi kalender');
     }
 
     try {
@@ -119,6 +192,11 @@ calendar.post('/events', async (c) => {
         const validation = validateRequired(body, ['title', 'start_date']);
         if (!validation.valid) {
             return Errors.validation(c, 'Judul dan tanggal mulai harus diisi');
+        }
+
+        const fieldErr = validateCalendarFields(body, true);
+        if (fieldErr) {
+            return Errors.validation(c, fieldErr);
         }
 
         const {
@@ -132,12 +210,6 @@ calendar.post('/events', async (c) => {
             }
             const activity = await c.env.DB.prepare('SELECT id FROM kegiatan WHERE id = ?').bind(kegiatan_id).first();
             if (!activity) return Errors.validation(c, 'Kegiatan tidak ditemukan');
-        }
-
-        // Validate event type
-        const validTypes = ['meeting', 'holiday', 'training', 'deadline', 'other'];
-        if (event_type && !validTypes.includes(event_type)) {
-            return Errors.validation(c, 'Tipe event tidak valid');
         }
 
         const values = [
@@ -204,12 +276,16 @@ calendar.put('/events/:id', async (c) => {
             return Errors.notFound(c, 'Event');
         }
 
-        // Check ownership or admin
-        if (existing.created_by !== user.id && !isAdminRole(user)) {
+        // Check ownership or official calendar manager permission
+        if (existing.created_by !== user.id && !canManageOfficialCalendar(user)) {
             return Errors.forbidden(c, 'Anda tidak memiliki akses untuk mengubah event ini');
         }
 
         const body = await c.req.json() as CalendarEvent;
+        const fieldErr = validateCalendarFields(body, false);
+        if (fieldErr) {
+            return Errors.validation(c, fieldErr);
+        }
         const {
             title, description, event_type, start_date, end_date,
             start_time, end_time, location, is_all_day, color, kegiatan_id
@@ -227,7 +303,7 @@ calendar.put('/events/:id', async (c) => {
         }
 
         const updated = await updateCalendarEvent(c.env.DB, {
-            eventId: Number(id), userId: user.id, isAdmin: isAdminRole(user),
+            eventId: Number(id), userId: user.id, isAdmin: canManageOfficialCalendar(user),
             linkChanged, kegiatanId: nextKegiatanId == null ? null : Number(nextKegiatanId),
             oldKegiatanId: existing.kegiatan_id == null ? null : Number(existing.kegiatan_id),
             updateValues: [
@@ -279,8 +355,8 @@ calendar.delete('/events/:id', async (c) => {
             return Errors.notFound(c, 'Event');
         }
 
-        // Check ownership or admin
-        if (existing.created_by !== user.id && !isAdminRole(user)) {
+        // Check ownership or official calendar manager permission
+        if (existing.created_by !== user.id && !canManageOfficialCalendar(user)) {
             return Errors.forbidden(c, 'Anda tidak memiliki akses untuk menghapus event ini');
         }
 
@@ -324,8 +400,11 @@ calendar.post('/sync-kegiatan', async (c) => {
     const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user: any = await getCurrentUser(c.env.DB, sessionId);
 
-    if (!user || !isAdminRole(user)) {
-        return Errors.forbidden(c, 'Hanya admin yang dapat melakukan sinkronisasi');
+    if (!user) {
+        return Errors.unauthorized(c);
+    }
+    if (!canManageOfficialCalendar(user)) {
+        return Errors.forbidden(c, 'Hanya pengurus/admin KKG yang dapat melakukan sinkronisasi');
     }
 
     try {

@@ -39,9 +39,14 @@ export const PERMISSIONS = {
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];
 
+const ADMIN_PERMISSIONS: Permission[] = Object.values(PERMISSIONS).filter(
+  (p) => p !== PERMISSIONS.SERTIFIKAT_SIGN_PENGAWAS
+);
+
 const ROLE_PERMISSIONS: Record<string, Permission[]> = {
-  super_admin: Object.values(PERMISSIONS),
-  admin: Object.values(PERMISSIONS),
+  // Separation of Duties (SoD): SERTIFIKAT_SIGN_PENGAWAS is exclusively held by the 'pengawas' role
+  super_admin: ADMIN_PERMISSIONS,
+  admin: ADMIN_PERMISSIONS,
   operator: [
     PERMISSIONS.RPP_CREATE,
     PERMISSIONS.KISI_CREATE,
@@ -109,6 +114,10 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     PERMISSIONS.ABSENSI_CHECKIN
   ]
 };
+
+export function getEffectiveRole(user: { role?: string | null; role_label?: string | null; role_extended?: string | null } | null | undefined): string {
+  return String(user?.role_extended || user?.role_label || user?.role || 'user').trim().toLowerCase();
+}
 
 /**
  * Check if a given role has a specific permission

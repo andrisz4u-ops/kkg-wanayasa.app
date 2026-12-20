@@ -22,10 +22,80 @@ function getMapelBadgeHtml(mapelName) {
     'Matematika': { icon: '📐', class: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30' },
     'IPAS': { icon: '🌿', class: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
     'B. Indonesia': { icon: '📖', class: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
-    'Pancasila': { icon: '🦅', class: 'bg-rose-500/20 text-rose-300 border-rose-500/30' }
+    'Pancasila': { icon: '🦅', class: 'bg-rose-500/20 text-rose-300 border-rose-500/30' },
+    'Seni': { icon: '🎨', class: 'bg-purple-500/20 text-purple-300 border-purple-500/30' }
   };
   const cfg = MAPEL_CONFIG[mapelName] || { icon: '⭐', class: 'bg-teal-500/20 text-teal-300 border-teal-500/30' };
   return `<span class="text-xs font-bold px-2.5 py-1 rounded-xl border flex items-center gap-1.5 ${cfg.class}"><span>${cfg.icon}</span> <span>${mapelName || 'Umum'}</span></span>`;
+}
+
+// Lifecycle guard: AbortController & tracked timeouts prevent exponential listener/timer leaks
+let tugAbortController = null;
+const tugActiveTimeouts = new Set();
+const tugLastTapTime = { red: 0, blue: 0 };
+
+function scheduleTugTimeout(fn, delayMs) {
+  const id = setTimeout(() => {
+    tugActiveTimeouts.delete(id);
+    fn();
+  }, delayMs);
+  tugActiveTimeouts.add(id);
+  return id;
+}
+
+export function cleanupTugOfWar() {
+  if (tugAbortController) {
+    tugAbortController.abort();
+    tugAbortController = null;
+  }
+  for (const id of tugActiveTimeouts) {
+    clearTimeout(id);
+  }
+  tugActiveTimeouts.clear();
+  roundLocked = false;
+  isGameOver = true;
+}
+
+export const cleanup = cleanupTugOfWar;
+
+function escapeTugHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function bindTeamAnswerButtons(container, team, onSelect) {
+  const signal = tugAbortController?.signal;
+  container.querySelectorAll(`.tug-btn-${team}`).forEach(btn => {
+    let handledByPointer = false;
+    const trigger = (e) => {
+      const now = Date.now();
+      if (now - (tugLastTapTime[team] || 0) < 140) return;
+      tugLastTapTime[team] = now;
+      const choice = decodeURIComponent(btn.getAttribute('data-opt') || '');
+      onSelect(team, choice, btn);
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handledByPointer = true;
+      trigger(e);
+    }, signal ? { signal } : undefined);
+
+    btn.addEventListener('click', (e) => {
+      if (handledByPointer) {
+        handledByPointer = false;
+        return;
+      }
+      trigger(e);
+    }, signal ? { signal } : undefined);
+
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handledByPointer = false;
+        trigger(e);
+      }
+    }, signal ? { signal } : undefined);
+  });
 }
 
 // Untuk Mode Sync: 1 Soal Bersama
@@ -45,7 +115,7 @@ function getRandomQuestion() {
 
 export function renderTugOfWar() {
   return `
-    <div class="flex flex-col w-full h-full bg-slate-950 text-white select-none overflow-hidden relative">
+    <div class="flex flex-col w-full h-full bg-slate-950 text-white select-none overflow-y-auto md:overflow-hidden relative">
       
       <!-- TOP HEADER: ANIMASI TALI TAMBANG & KONTROL MODE -->
       <div class="bg-slate-900/95 px-4 sm:px-6 py-2.5 border-b border-slate-800 relative overflow-hidden z-20">
@@ -142,7 +212,7 @@ export function renderTugOfWar() {
       </div>
 
       <!-- MAIN SPLIT SCREEN: DUAL QUESTION BOARDS -->
-      <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800 relative overflow-hidden">
+      <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800 relative overflow-y-auto md:overflow-hidden">
         
         <!-- TIM MERAH (KIRI) -->
         <div class="bg-rose-950/20 flex flex-col justify-center p-3 sm:p-5 relative overflow-y-auto h-full min-h-0" id="tug-red-zone">
@@ -214,12 +284,13 @@ function renderBoards() {
   }
 }
 
-// MODE SYNC: Render soal yang sama untuk kedua tim
+// MODE SYNC: Render soal yang sama untuk kedua tim (opsi diacak independen per kubu)
 function renderTeamQuestionSync(team) {
   const container = document.getElementById(`tug-${team}-zone`);
   if (!container || !sharedQuestion) return;
 
   const isRed = team === 'red';
+  const teamOpts = [...sharedQuestion.opts].sort(() => Math.random() - 0.5);
 
   container.innerHTML = `
     <div class="w-full max-w-2xl xl:max-w-4xl mx-auto px-2 sm:px-6 space-y-3 sm:space-y-4 my-auto">
@@ -233,38 +304,33 @@ function renderTeamQuestionSync(team) {
       <!-- Kartu Soal Bersama -->
       <div class="bg-slate-900/90 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border-2 ${isRed ? 'border-rose-500/40' : 'border-blue-500/40'} shadow-2xl">
         <p class="text-lg sm:text-xl xl:text-2xl font-bold text-white leading-relaxed">
-          ${sharedQuestion.q}
+          ${escapeTugHtml(sharedQuestion.q)}
         </p>
       </div>
 
       <!-- 4 Tombol Pilihan Jawaban (Fluid Fit) -->
-      <div class="grid grid-cols-2 gap-2.5 sm:gap-4">
-        ${sharedQuestion.opts.map(opt => `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
+        ${teamOpts.map(opt => `
           <button 
             type="button" 
-            data-opt="${opt}"
-            class="tug-btn-${team} p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl font-black text-base sm:text-xl xl:text-2xl border-2 sm:border-3 transition-all active:scale-95 text-left cursor-pointer flex items-center justify-between shadow-lg active:shadow-inner ${
+            data-opt="${encodeURIComponent(opt)}"
+            data-keyboard-handled="true"
+            class="tug-btn-${team} p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl font-black text-base sm:text-xl xl:text-2xl border-2 sm:border-[3px] transition-all active:scale-95 text-left cursor-pointer flex items-center justify-between gap-2 shadow-lg active:shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               isRed 
                 ? 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/50 text-rose-100 hover:border-rose-400' 
                 : 'bg-blue-950/80 hover:bg-blue-900 border-blue-500/50 text-blue-100 hover:border-blue-400'
             }"
             style="touch-action: manipulation;"
           >
-            <span>${opt}</span>
-            <i class="fas fa-arrow-right text-xs opacity-40"></i>
+            <span class="break-words">${escapeTugHtml(opt)}</span>
+            <i class="fas fa-arrow-right text-xs opacity-40 shrink-0"></i>
           </button>
         `).join('')}
       </div>
     </div>
   `;
 
-  container.querySelectorAll(`.tug-btn-${team}`).forEach(btn => {
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      const choice = btn.getAttribute('data-opt');
-      handleSyncAnswer(team, choice, btn);
-    });
-  });
+  bindTeamAnswerButtons(container, team, handleSyncAnswer);
 }
 
 function handleSyncAnswer(team, choice, btn) {
@@ -292,7 +358,8 @@ function handleSyncAnswer(team, choice, btn) {
       return;
     }
 
-    setTimeout(() => {
+    scheduleTugTimeout(() => {
+      if (isGameOver) return;
       sharedQuestion = getRandomQuestion();
       roundLocked = false;
       renderBoards();
@@ -307,7 +374,7 @@ function handleSyncAnswer(team, choice, btn) {
     else ropePosition = Math.max(-WIN_THRESHOLD, ropePosition - 8);
     updateRopeUI();
 
-    setTimeout(() => {
+    scheduleTugTimeout(() => {
       btn.classList.remove('!bg-rose-500', '!text-white', 'animate-shake');
     }, 400);
   }
@@ -333,37 +400,32 @@ function renderTeamQuestionAsync(team) {
 
       <div class="bg-slate-900/90 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border-2 ${isRed ? 'border-rose-500/40' : 'border-blue-500/40'} shadow-2xl">
         <p class="text-lg sm:text-xl xl:text-2xl font-bold text-white leading-relaxed">
-          ${qObj.q}
+          ${escapeTugHtml(qObj.q)}
         </p>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5 sm:gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
         ${qObj.opts.map(opt => `
           <button 
             type="button" 
-            data-opt="${opt}"
-            class="tug-btn-${team} p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl font-black text-base sm:text-xl xl:text-2xl border-2 sm:border-3 transition-all active:scale-95 text-left cursor-pointer flex items-center justify-between shadow-lg active:shadow-inner ${
+            data-opt="${encodeURIComponent(opt)}"
+            data-keyboard-handled="true"
+            class="tug-btn-${team} p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl font-black text-base sm:text-xl xl:text-2xl border-2 sm:border-[3px] transition-all active:scale-95 text-left cursor-pointer flex items-center justify-between gap-2 shadow-lg active:shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               isRed 
                 ? 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/50 text-rose-100 hover:border-rose-400' 
                 : 'bg-blue-950/80 hover:bg-blue-900 border-blue-500/50 text-blue-100 hover:border-blue-400'
             }"
             style="touch-action: manipulation;"
           >
-            <span>${opt}</span>
-            <i class="fas fa-arrow-right text-xs opacity-40"></i>
+            <span class="break-words">${escapeTugHtml(opt)}</span>
+            <i class="fas fa-arrow-right text-xs opacity-40 shrink-0"></i>
           </button>
         `).join('')}
       </div>
     </div>
   `;
 
-  container.querySelectorAll(`.tug-btn-${team}`).forEach(btn => {
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      const choice = btn.getAttribute('data-opt');
-      handleAsyncAnswer(team, choice, btn);
-    });
-  });
+  bindTeamAnswerButtons(container, team, handleAsyncAnswer);
 }
 
 function handleAsyncAnswer(team, choice, btn) {
@@ -392,7 +454,8 @@ function handleAsyncAnswer(team, choice, btn) {
       return;
     }
 
-    setTimeout(() => {
+    scheduleTugTimeout(() => {
+      if (isGameOver) return;
       if (isRed) currentQRed = getRandomQuestion();
       else currentQBlue = getRandomQuestion();
       renderTeamQuestionAsync(team);
@@ -406,7 +469,7 @@ function handleAsyncAnswer(team, choice, btn) {
     else ropePosition = Math.max(-WIN_THRESHOLD, ropePosition - 6);
     updateRopeUI();
 
-    setTimeout(() => {
+    scheduleTugTimeout(() => {
       btn.classList.remove('!bg-rose-500', '!text-white', 'animate-shake');
     }, 400);
   }
@@ -430,11 +493,19 @@ function endGame(winnerTeam) {
   if (modal) modal.classList.remove('hidden');
 }
 
-export function initTugOfWar() {
+function resetTugRound() {
+  for (const id of tugActiveTimeouts) {
+    clearTimeout(id);
+  }
+  tugActiveTimeouts.clear();
+
   ropePosition = 0;
   isGameOver = false;
   isPaused = false;
   roundLocked = false;
+
+  document.getElementById('tug-pause-overlay')?.classList.add('hidden');
+  document.getElementById('tug-winner-modal')?.classList.add('hidden');
 
   sharedQuestion = getRandomQuestion();
   currentQRed = getRandomQuestion();
@@ -442,14 +513,24 @@ export function initTugOfWar() {
 
   updateRopeUI();
   renderBoards();
+}
+
+export function initTugOfWar() {
+  // Tear down any previous listeners/timers before attaching fresh ones (prevents exponential leak)
+  cleanupTugOfWar();
+  tugAbortController = new AbortController();
+  const { signal } = tugAbortController;
+
+  resetTugRound();
 
   const faseSelect = document.getElementById('tug-fase-select');
   if (faseSelect) {
     faseSelect.value = selectedFase;
     faseSelect.addEventListener('change', (e) => {
       selectedFase = e.target.value;
-      initTugOfWar();
-    });
+      sfx.playClick();
+      resetTugRound();
+    }, { signal });
   }
 
   const tingkatSelect = document.getElementById('tug-tingkat-select');
@@ -457,8 +538,9 @@ export function initTugOfWar() {
     tingkatSelect.value = selectedTingkat;
     tingkatSelect.addEventListener('change', (e) => {
       selectedTingkat = e.target.value;
-      initTugOfWar();
-    });
+      sfx.playClick();
+      resetTugRound();
+    }, { signal });
   }
 
   const paketSelect = document.getElementById('tug-paket-select');
@@ -466,8 +548,9 @@ export function initTugOfWar() {
     paketSelect.value = selectedPaket;
     paketSelect.addEventListener('change', (e) => {
       selectedPaket = e.target.value;
-      initTugOfWar();
-    });
+      sfx.playClick();
+      resetTugRound();
+    }, { signal });
   }
 
   const modeSelect = document.getElementById('tug-mode-select');
@@ -475,8 +558,9 @@ export function initTugOfWar() {
     modeSelect.value = gameMode;
     modeSelect.addEventListener('change', (e) => {
       gameMode = e.target.value;
-      initTugOfWar();
-    });
+      sfx.playClick();
+      resetTugRound();
+    }, { signal });
   }
 
   const targetSelect = document.getElementById('tug-target-select');
@@ -484,8 +568,9 @@ export function initTugOfWar() {
     targetSelect.value = String(WIN_THRESHOLD);
     targetSelect.addEventListener('change', (e) => {
       WIN_THRESHOLD = parseInt(e.target.value, 10) || 80;
+      sfx.playClick();
       updateRopeUI();
-    });
+    }, { signal });
   }
 
   const pauseBtn = document.getElementById('btn-tug-pause');
@@ -497,7 +582,7 @@ export function initTugOfWar() {
       isPaused = true;
       pauseOverlay.classList.remove('hidden');
       sfx.playClick();
-    });
+    }, { signal });
   }
 
   if (resumeBtn && pauseOverlay) {
@@ -505,16 +590,15 @@ export function initTugOfWar() {
       isPaused = false;
       pauseOverlay.classList.add('hidden');
       sfx.playClick();
-    });
+    }, { signal });
   }
 
   const againBtn = document.getElementById('btn-tug-play-again');
   if (againBtn) {
     againBtn.addEventListener('click', () => {
-      const modal = document.getElementById('tug-winner-modal');
-      if (modal) modal.classList.add('hidden');
-      initTugOfWar();
-    });
+      sfx.playClick();
+      resetTugRound();
+    }, { signal });
   }
 
   const copyBtn = document.getElementById('btn-tug-copy-summary');
@@ -522,11 +606,19 @@ export function initTugOfWar() {
     copyBtn.addEventListener('click', () => {
       const winner = ropePosition < 0 ? 'Tim Merah' : 'Tim Biru';
       const text = `🏆 Rekap Tarik Tambang Cerdas Cermat (${window.state?.settings?.nama_kkg || 'Portal KKG'})\nJuara: ${winner}\nJenjang: ${selectedFase.toUpperCase()}\nMode: ${gameMode === 'sync' ? 'Ronde Serempak' : 'Adu Cepat'}`;
-      navigator.clipboard.writeText(text);
-      copyBtn.innerHTML = '<i class="fas fa-check text-emerald-400 mr-1.5"></i> Tersalin!';
-      setTimeout(() => {
-        copyBtn.innerHTML = '<i class="fas fa-clipboard-check mr-1.5"></i> Salin Rekap';
-      }, 2000);
-    });
+      const onCopied = () => {
+        copyBtn.innerHTML = '<i class="fas fa-check text-emerald-400 mr-1.5"></i> Tersalin!';
+        scheduleTugTimeout(() => {
+          copyBtn.innerHTML = '<i class="fas fa-clipboard-check mr-1.5"></i> Salin Rekap';
+        }, 2000);
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(onCopied).catch(() => {
+          window.showToast?.('Gagal menyalin rekap ke clipboard.', 'error');
+        });
+      } else {
+        window.showToast?.('Browser tidak mendukung salin otomatis di koneksi non-HTTPS.', 'info');
+      }
+    }, { signal });
   }
 }

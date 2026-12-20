@@ -18,6 +18,7 @@ import { sanitizeText, generateKopSuratDocx, createSignatureTable, getKaldikTiti
 import type { AnalisisCpDocxInput } from './analisis-cp';
 import { getAlokasiWaktuResmi } from '../alokasi-waktu';
 import { calculateRpe, KALDIK_PURWAKARTA_2026_2027 } from '../kaldik-purwakarta';
+import { isPurwakartaRegion } from '../region-profile';
 
 export async function generateRpeDocxBuffer(data: AnalisisCpDocxInput, targetSemesterNum?: number): Promise<Uint8Array> {
   const { metadata } = data;
@@ -67,12 +68,23 @@ export async function generateRpeDocxBuffer(data: AnalisisCpDocxInput, targetSem
       ]
     });
 
+    const isPurwakarta = isPurwakartaRegion(
+      metadata.kabupaten,
+      metadata.region_profile || (!metadata.kabupaten ? 'purwakarta' : undefined)
+    );
+    const dinasLabel = metadata.instansi
+      ? `${metadata.instansi}${metadata.kabupaten ? ` ${metadata.kabupaten}` : ''}`
+      : (metadata.kabupaten ? `Dinas Pendidikan ${metadata.kabupaten}` : 'Dinas Pendidikan');
+    const acuanText = isPurwakarta
+      ? KALDIK_PURWAKARTA_2026_2027.dasarHukum
+      : `Pedoman Kalender Pendidikan ${dinasLabel} & Permendikdasmen No. 13 Tahun 2025`;
+
     const acuanParagraph = new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 160 },
       children: [
         new TextRun({
-          text: `Acuan: ${KALDIK_PURWAKARTA_2026_2027.dasarHukum}`,
+          text: `Acuan: ${acuanText}`,
           italics: true,
           size: 18,
           font: 'Times New Roman',
@@ -367,7 +379,9 @@ export async function generateRpeDocxBuffer(data: AnalisisCpDocxInput, targetSem
       spacing: { before: 120, after: 160 },
       children: [
         new TextRun({
-          text: `* Catatan: Sesuai pedoman Dinas Pendidikan Kabupaten Purwakarta, minggu efektif adalah minggu yang memiliki minimal 3 hari KBM aktif. Alokasi waktu mengacu pada Permendikdasmen No. 13 Tahun 2025 (${rpeData.jpPerMinggu} JP/minggu).`,
+          text: isPurwakarta
+            ? `* Catatan: Sesuai pedoman Dinas Pendidikan Kabupaten Purwakarta, minggu efektif adalah minggu yang memiliki minimal 3 hari KBM aktif. Alokasi waktu mengacu pada Permendikdasmen No. 13 Tahun 2025 (${rpeData.jpPerMinggu} JP/minggu).`
+            : `* Catatan: Sesuai pedoman ${dinasLabel}, minggu efektif adalah minggu yang memiliki minimal 3 hari KBM aktif. Alokasi waktu mengacu pada Permendikdasmen No. 13 Tahun 2025 (${rpeData.jpPerMinggu} JP/minggu).`,
           italics: true,
           size: 17,
           font: 'Times New Roman',
@@ -377,7 +391,10 @@ export async function generateRpeDocxBuffer(data: AnalisisCpDocxInput, targetSem
     });
 
     // Signature Block
-    const titimangsaDate = getKaldikTitimangsa(metadata.tahun_pembelajaran || rpeData.tahunAjaran, isSem1 ? 1 : 2);
+    const titimangsaDate = getKaldikTitimangsa(metadata.tahun_pembelajaran || rpeData.tahunAjaran, isSem1 ? 1 : 2, {
+      kabupaten: metadata.kabupaten,
+      regionProfile: metadata.region_profile,
+    });
     const sigTable = createSignatureTable({
       kepalaSekolah: metadata.kepala_sekolah,
       nipKepalaSekolah: metadata.nip_kepala_sekolah,

@@ -210,7 +210,7 @@ async function renderPublicHome() {
             <ul class="m-sections">
               <li style="--i:0"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Identitas &amp; 8 Dimensi Profil Lulusan (BSKAP 058/2025)</li>
               <li style="--i:1"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Alur Memahami · Mengaplikasi · Merefleksi</li>
-              <li style="--i:2"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Strategi diferensiasi &amp; LKPD siap cetak</li>
+              <li style="--i:2"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Strategi diferensiasi &amp; LKM siap cetak</li>
               <li style="--i:3"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Asesmen formatif–sumatif &amp; rubrik KKTP</li>
             </ul>
             <div class="m-foot"><span class="m-hint">Kop sekolah otomatis · siap sunting</span><span class="m-send ghost">Ekspor .docx</span></div>
@@ -264,7 +264,7 @@ async function renderPublicHome() {
               <tbody>
                 <tr><td>Ganjil</td><td>108 Hari</td><td><span class="kaldik-badge">MPLS · ANBK · SAS</span></td></tr>
                 <tr><td>Genap</td><td>104 Hari</td><td><span class="kaldik-badge warn">US SD · SAT · Rapor</span></td></tr>
-                <tr><td>Pembiasaan</td><td>Tiap Selasa</td><td><span class="kaldik-badge">Literasi Pagi 20–30m</span></td></tr>
+                <tr><td>Pembiasaan</td><td>Setiap Pekan</td><td><span class="kaldik-badge">Literasi Pagi 20–30m</span></td></tr>
               </tbody>
             </table>
             <div class="m-foot"><span class="m-hint">9 template program + RAB otomatis</span><span class="m-send ghost">Ekspor .xlsx &amp; .docx</span></div>
@@ -294,7 +294,7 @@ async function renderPublicHome() {
         </div>
         <div>
           <form class="verify-form" id="landingVerifyForm" novalidate>
-            <input type="text" class="verify-input" id="landingVerifyInput" placeholder="Masukkan nomor sertifikat atau token QR (mis. 421.2/001/KKG/2026)" autocomplete="off" aria-label="Nomor sertifikat atau token QR" />
+            <input type="text" class="verify-input" id="landingVerifyInput" placeholder="Masukkan nomor sertifikat atau token QR (mis. 421.2/001/KKG/${new Date().getFullYear()})" autocomplete="off" aria-label="Nomor sertifikat atau token QR" />
             <button type="submit" class="btn btn-primary" id="landingVerifyBtn">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
               Verifikasi
@@ -401,7 +401,7 @@ async function renderPublicHome() {
           <div class="f-copy">
             <span class="f-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Buat RPP <span class="ai-chip">Deep Learning · UbD</span></span>
             <h2>Modul Ajar Pembelajaran Mendalam &amp; 8 Dimensi Profil Lulusan.</h2>
-            <p class="lede" style="margin-bottom:0">Susun draf RPP berbasis Deep Learning (Berkesadaran, Bermakna, Menggembirakan) dan Understanding by Design, lengkap dengan pengalaman belajar Memahami–Mengaplikasi–Merefleksi serta LKPD.</p>
+            <p class="lede" style="margin-bottom:0">Susun draf RPP berbasis Deep Learning (Berkesadaran, Bermakna, Menggembirakan) dan Understanding by Design, lengkap dengan pengalaman belajar Memahami–Mengaplikasi–Merefleksi serta LKM.</p>
             <ul class="checks">
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Integrasi 8 Dimensi Profil Lulusan sesuai BSKAP 058/2025</span></li>
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Diferensiasi konten, proses &amp; produk sesuai kebutuhan kelas SD</span></li>
@@ -414,7 +414,7 @@ async function renderPublicHome() {
               <div class="rppdoc">
                 <div class="rd-head"><b>Modul Ajar — Fotosintesis (IPAS Kelas 4)</b><span>Berkesadaran · Bermakna · Menggembirakan · 2 × 35 menit</span></div>
                 <div class="rd-sec"><b>1. Memahami (15 menit) · Penalaran Kritis</b><div class="ln" style="width:100%"></div><div class="ln" style="width:82%"></div></div>
-                <div class="rd-sec"><b>2. Mengaplikasi (40 menit) · Kolaborasi &amp; LKPD</b><div class="ln" style="width:96%"></div><div class="ln" style="width:100%"></div><div class="ln" style="width:74%"></div></div>
+                <div class="rd-sec"><b>2. Mengaplikasi (40 menit) · Kolaborasi &amp; LKM</b><div class="ln" style="width:96%"></div><div class="ln" style="width:100%"></div><div class="ln" style="width:74%"></div></div>
                 <div class="rd-sec"><b>3. Merefleksi (15 menit) · Rubrik KKTP</b><div class="ln" style="width:88%"></div><div class="ln" style="width:64%"></div></div>
                 <div class="rd-act"><span class="rd-btn">Unduh Word (.docx)</span><span class="rd-btn ghost">Sunting Draf</span></div>
               </div>
@@ -538,7 +538,7 @@ async function renderPublicHome() {
             <ul class="checks">
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>7 Game SD interaktif: Kuis Cepat, Cocok Kata, Labirin Matematika &amp; lainnya</span></li>
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>TTS Studio AI otomatis menyusun grid, petunjuk mendatar/menurun &amp; kunci</span></li>
-              <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Ekspor lembar kerja TTS ke Word (.docx) untuk penugasan cetak siswa</span></li>
+              <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Ekspor lembar kerja TTS ke Word (.docx) untuk penugasan cetak murid</span></li>
             </ul>
           </div>
           <div class="f-visual">
@@ -1311,7 +1311,7 @@ function initPublicLandingRedesign() {
             </div>
             <div class="verify-res-foot">
               <span>Disahkan oleh <b>${escapeHtml(ketua)}</b> (Ketua KKG) &amp; <b>${escapeHtml(pengawas)}</b> (Pengawas)</span>
-              <a href="${detailUrl}" onclick="window.navigate && window.navigate('verifikasi', { token: '${escapeHtml(q).replace(/'/g, "\\'")}' }); return false;" style="font-weight:800;">Lihat Detail Lengkap →</a>
+              <a href="${detailUrl}" data-verify-token="${escapeHtml(q)}" onclick="window.navigate && window.navigate('verifikasi', { token: this.dataset.verifyToken }); return false;" style="font-weight:800;">Lihat Detail Lengkap →</a>
             </div>
           `;
         } else if (payload.status === 'revoked') {

@@ -1,10 +1,17 @@
 
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, sanitizeSafeUrl } from '../utils.js';
+import { renderLockedFeature } from '../components.js';
 import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
 
 export async function renderGuru() {
+  if (!state.user) {
+    return renderLockedFeature(
+      'Direktori Guru',
+      'Demi privasi data anggota KKG (UU PDP), Direktori Guru hanya dapat diakses oleh pendidik yang telah masuk akun.'
+    );
+  }
   let guruList = [];
   let loadFailed = false;
   try {
@@ -119,14 +126,15 @@ function renderGuruGroups(list) {
 function renderGuruCard(g) {
   // Generate initials for avatar fallback
   const initials = (g.nama || '?').split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+  const safeFoto = sanitizeSafeUrl(g.foto_url || '');
 
   return `
     <div class="bg-[var(--color-bg-elevated)] rounded-2xl p-5 border border-[var(--color-border-subtle)] hover:border-primary-300 transition-all duration-300 shadow-sm hover:shadow-lg group relative overflow-hidden">
       <div class="flex items-start gap-4 relative z-10">
         <div class="w-16 h-16 rounded-2xl overflow-hidden flex-shrink-0 shadow-md ring-2 ring-[var(--color-bg-tertiary)] group-hover:ring-primary-400 transition-all">
-          ${g.foto_url
-      ? `<img src="${escapeHtml(g.foto_url)}" alt="${escapeHtml(g.nama)}" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-500">`
-      : `<div class="w-full h-full bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xl">${initials}</div>`
+          ${safeFoto
+      ? `<img src="${escapeHtml(safeFoto)}" alt="${escapeHtml(g.nama)}" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-500">`
+      : `<div class="w-full h-full bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xl">${escapeHtml(initials)}</div>`
     }
         </div>
         

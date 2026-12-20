@@ -1050,12 +1050,15 @@ export async function generateAtpElemenDocxBuffer(data: AnalisisCpDocxInput): Pr
 
   // Signature Table
   const tahunAjaran = metadata.tahun_pembelajaran || '2026/2027';
-  const titimangsa = getKaldikTitimangsa(tahunAjaran, 1);
+  const titimangsa = getKaldikTitimangsa(tahunAjaran, 1, {
+    kabupaten: metadata.kabupaten,
+    regionProfile: metadata.region_profile,
+  });
   const signatureTable = createSignatureTable({
-    kepalaSekolah: metadata.kepala_sekolah || '-',
-    nipKepalaSekolah: metadata.nip_kepala_sekolah || '-',
-    guru: metadata.guru || '-',
-    nipGuru: metadata.nip_guru || '-',
+    kepalaSekolah: metadata.kepala_sekolah || undefined,
+    nipKepalaSekolah: metadata.nip_kepala_sekolah || undefined,
+    guru: metadata.guru || undefined,
+    nipGuru: metadata.nip_guru || undefined,
     titimangsa,
   });
 

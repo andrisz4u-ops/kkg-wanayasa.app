@@ -24,10 +24,19 @@ export function syncAdminContext(activePage) {
 
 export function renderAdminLayout(content, activePage = 'dashboard') {
   const user = state.user;
-  if (!user || !['super_admin', 'admin', 'operator'].includes(user.role)) {
-    return `<div class="fw-access-denied"><h1>Akses ditolak</h1><p>Halaman ini hanya dapat diakses oleh admin atau operator.</p><button onclick="navigate('home')" class="btn btn-primary">Kembali ke beranda</button></div>`;
+  const effectiveRole = String(user?.role_extended || user?.role || '').toLowerCase();
+  const baseRole = String(user?.role || '').toLowerCase();
+  const isDocPage = ['surat', 'proker', 'laporan'].includes(activePage);
+  const allowedDocRoles = new Set(['super_admin', 'admin', 'operator', 'ketua_kkg']);
+  const allowedAdminRoles = new Set(['super_admin', 'admin', 'operator']);
+  const hasAccess = user && (isDocPage
+    ? (allowedDocRoles.has(effectiveRole) || allowedDocRoles.has(baseRole))
+    : (allowedAdminRoles.has(effectiveRole) || allowedAdminRoles.has(baseRole)));
+
+  if (!hasAccess) {
+    return `<div class="fw-access-denied"><h1>Akses ditolak</h1><p>Halaman ini hanya dapat diakses oleh pengurus, operator, atau administrator.</p><button onclick="navigate('home')" class="btn btn-primary">Kembali ke beranda</button></div>`;
   }
-  if (['surat', 'proker', 'laporan'].includes(activePage)) return `<div class="control-workspace"><div class="control-content">${content}</div></div>`;
+  if (isDocPage) return `<div class="control-workspace"><div class="control-content">${content}</div></div>`;
   const mode = user.role === 'operator' || localStorage.getItem('admin_panel_mode') === 'operator' ? 'operator' : 'admin';
   if (mode === 'operator' && operatorRestricted.has(activePage)) activePage = 'dashboard';
   const links = panels.filter(([id]) => mode !== 'operator' || !operatorRestricted.has(id));

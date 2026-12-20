@@ -107,15 +107,19 @@ auth.post('/login', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
       return Errors.unauthorized(c, 'Email atau password salah');
     }
 
-    if (user.is_active === 0) return Errors.unauthorized(c, 'Email atau password salah');
+    // Verify password BEFORE tenant/approval checks to prevent pending-account enumeration
+    const isValid = await verifyPassword(password, user.password_hash);
+    if (!isValid || user.is_active === 0) {
+      logger.auth('login_failed', user.id, { reason: !isValid ? 'invalid_password' : 'inactive_account' });
+      return Errors.unauthorized(c, 'Email atau password salah');
+    }
 
     if (user.tenant_id && user.tenant_id !== DEFAULT_TENANT_ID) {
       logger.auth('login_failed', user.id, { reason: 'tenant_not_enabled' });
       return Errors.forbidden(c, 'Akses organisasi ini belum tersedia.');
     }
 
-    // Check if approved (except for admin/operator which are usually pre-approved or internal)
-    // Actually, it's safer to check for everyone if they are in the users table
+    // Check if approved (only after credentials are verified)
     if (user.is_approved === 0 || user.is_approved === null) {
       // Allow if role is admin (just in case they were added via SQL and is_approved wasn't set)
       if (!isAdminRole(user) && user.role !== 'operator') {
@@ -128,13 +132,6 @@ auth.post('/login', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
           }
         }, 403);
       }
-    }
-
-    // Verify password
-    const isValid = await verifyPassword(password, user.password_hash);
-    if (!isValid) {
-      logger.auth('login_failed', user.id, { reason: 'invalid_password' });
-      return Errors.unauthorized(c, 'Email atau password salah');
     }
 
     let verifiedHash = user.password_hash;
@@ -445,7 +442,7 @@ auth.get('/me', async (c) => {
 // ============================================
 // Change Password
 // ============================================
-auth.post('/change-password', async (c) => {
+auth.post('/change-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
   try {
     const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user: any = await getCurrentUser(c.env.DB, sessionId);
@@ -559,7 +556,7 @@ auth.post('/forgot-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =
     const configuredBase = String(settings.app_url || c.env?.APP_URL || '').trim().replace(/\/+$/, '');
     const fallbackOrigin = new URL(c.req.url).origin;
     const baseUrl = /^https?:\/\//i.test(configuredBase) ? configuredBase : fallbackOrigin;
-    const resetUrl = `${baseUrl}/#/reset-password?token=${token}`;
+    const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
     // Send email if configured
     if (settings.email_api_key && settings.email_from) {
@@ -661,7 +658,7 @@ auth.post('/reset-password', rateLimitMiddleware(RATE_LIMITS.auth), async (c) =>
 // ============================================
 // Verify Reset Token
 // ============================================
-auth.get('/verify-reset-token/:token', async (c) => {
+auth.get('/verify-reset-token/:token', rateLimitMiddleware(RATE_LIMITS.auth), async (c) => {
   try {
     const token = c.req.param('token');
 

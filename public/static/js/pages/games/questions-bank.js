@@ -13,47 +13,47 @@ export const TIERED_QUESTION_BANK = {
     'mudah': [
       // Paket 1: Benda & Hewan di Sekitar Kita
       [
-        { q: "Hewan yang bersuara 'meong' dan berkaki empat adalah...", a: "Kucing", opts: ["Kucing", "Ayam", "Kambing", "Bebek"], mapel: "IPAS" },
+        { q: "Hewan yang bersuara 'meong' dan berkaki empat adalah...", a: "Kucing", opts: ["Kucing", "Ayam", "Kambing", "Bebek"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 3 + 2?", a: "5", opts: ["4", "5", "6", "7"], mapel: "Matematika" },
-        { q: "Mata kita berguna untuk...", a: "Melihat", opts: ["Melihat", "Mendengar", "Mencium", "Meraba"], mapel: "IPAS" },
+        { q: "Mata kita berguna untuk...", a: "Melihat", opts: ["Melihat", "Mendengar", "Mencium", "Meraba"], mapel: "PJOK" },
         { q: "Benda yang kita pakai untuk menulis di buku adalah...", a: "Pensil", opts: ["Pensil", "Penggaris", "Penghapus", "Tas"], mapel: "B. Indonesia" },
         { q: "Warna bendera negara Indonesia adalah...", a: "Merah dan Putih", opts: ["Merah dan Putih", "Merah dan Biru", "Kuning dan Hijau", "Putih dan Hitam"], mapel: "Pancasila" },
         { q: "Berapakah hasil dari 6 - 2?", a: "4", opts: ["3", "4", "5", "6"], mapel: "Matematika" }
       ],
       // Paket 2: Angka Dasar & Buah-buahan
       [
-        { q: "Buah yang kulitnya berwarna kuning dan disukai monyet adalah...", a: "Pisang", opts: ["Pisang", "Apel", "Semangka", "Jeruk"], mapel: "IPAS" },
+        { q: "Buah yang kulitnya berwarna kuning dan bergizi adalah...", a: "Pisang", opts: ["Pisang", "Apel", "Semangka", "Jeruk"], mapel: "PJOK" },
         { q: "Berapakah hasil dari 4 + 4?", a: "8", opts: ["6", "7", "8", "9"], mapel: "Matematika" },
-        { q: "Telinga berguna untuk...", a: "Mendengar", opts: ["Mendengar", "Melihat", "Mengecap", "Berlari"], mapel: "IPAS" },
+        { q: "Telinga berguna untuk...", a: "Mendengar", opts: ["Mendengar", "Melihat", "Mengecap", "Berlari"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 10 - 5?", a: "5", opts: ["4", "5", "6", "7"], mapel: "Matematika" },
-        { q: "Sebelum makan kita harus...", a: "Cuci Tangan", opts: ["Cuci Tangan", "Langsung Tidur", "Menangis", "Bermain Bola"], mapel: "Pancasila" },
-        { q: "Hewan yang hidup di air dan berenang adalah...", a: "Ikan", opts: ["Ikan", "Burung", "Kucing", "Kelinci"], mapel: "IPAS" }
+        { q: "Sebelum makan kita harus...", a: "Cuci Tangan", opts: ["Cuci Tangan", "Langsung Tidur", "Menangis", "Bermain Bola"], mapel: "PJOK" },
+        { q: "Hewan yang hidup di air dan berenang adalah...", a: "Ikan", opts: ["Ikan", "Burung", "Kucing", "Kelinci"], mapel: "B. Indonesia" }
       ],
       // Paket 3: Keluarga & Rumah Kita
       [
         { q: "Ibu dari ayah atau ibu kita sebut...", a: "Nenek", opts: ["Nenek", "Kakek", "Tante", "Paman"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 5 + 3?", a: "8", opts: ["7", "8", "9", "10"], mapel: "Matematika" },
-        { q: "Ruangan di rumah tempat memasak makanan adalah...", a: "Dapur", opts: ["Dapur", "Kamar Mandi", "Kamar Tidur", "Garasi"], mapel: "IPAS" },
+        { q: "Ruangan di rumah tempat memasak makanan adalah...", a: "Dapur", opts: ["Dapur", "Kamar Mandi", "Kamar Tidur", "Garasi"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 7 - 3?", a: "4", opts: ["3", "4", "5", "6"], mapel: "Matematika" },
         { q: "Simbol sila ke-1 Pancasila adalah...", a: "Bintang", opts: ["Bintang", "Rantai", "Pohon Beringin", "Kepala Banteng"], mapel: "Pancasila" },
-        { q: "Hewan yang memiliki belalai panjang adalah...", a: "Gajah", opts: ["Gajah", "Jerapah", "Kuda", "Sapi"], mapel: "IPAS" }
+        { q: "Hewan yang memiliki belalai panjang adalah...", a: "Gajah", opts: ["Gajah", "Jerapah", "Kuda", "Sapi"], mapel: "B. Indonesia" }
       ],
       // Paket 4: Warna, Bentuk & Waktu Sederhana
       [
         { q: "Bentuk uang koin logam biasanya adalah...", a: "Lingkaran", opts: ["Lingkaran", "Segitiga", "Kotak", "Bintang"], mapel: "Matematika" },
-        { q: "Matahari terbit di waktu...", a: "Pagi Hari", opts: ["Pagi Hari", "Siang Hari", "Malam Hari", "Sore Hari"], mapel: "IPAS" },
+        { q: "Matahari terbit di waktu...", a: "Pagi Hari", opts: ["Pagi Hari", "Siang Hari", "Malam Hari", "Sore Hari"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 2 + 7?", a: "9", opts: ["8", "9", "10", "11"], mapel: "Matematika" },
-        { q: "Daun pohon yang sehat umumnya berwarna...", a: "Hijau", opts: ["Hijau", "Merah", "Biru", "Hitam"], mapel: "IPAS" },
+        { q: "Daun pohon yang sehat umumnya berwarna...", a: "Hijau", opts: ["Hijau", "Merah", "Biru", "Hitam"], mapel: "Seni" },
         { q: "Berapakah hasil dari 9 - 4?", a: "5", opts: ["4", "5", "6", "7"], mapel: "Matematika" },
         { q: "Sikap saat bertemu guru di sekolah adalah...", a: "Memberi Salam", opts: ["Memberi Salam", "Lari Menghindar", "Berteriak", "Diam Saja"], mapel: "Pancasila" }
       ],
       // Paket 5: Panca Indra & Kebersihan Tubuh
       [
-        { q: "Bagian tubuh yang berguna untuk mencium bau wangi adalah...", a: "Hidung", opts: ["Hidung", "Telinga", "Lidah", "Mata"], mapel: "IPAS" },
-        { q: "Menggosok gigi sebaiknya menggunakan...", a: "Sikat Gigi & Pasta Gigi", opts: ["Sikat Gigi & Pasta Gigi", "Sabun Mandi", "Sampo", "Minyak Goreng"], mapel: "IPAS" },
+        { q: "Bagian tubuh yang berguna untuk mencium bau wangi adalah...", a: "Hidung", opts: ["Hidung", "Telinga", "Lidah", "Mata"], mapel: "B. Indonesia" },
+        { q: "Menggosok gigi sebaiknya menggunakan...", a: "Sikat Gigi & Pasta Gigi", opts: ["Sikat Gigi & Pasta Gigi", "Sabun Mandi", "Sampo", "Minyak Goreng"], mapel: "PJOK" },
         { q: "Berapakah hasil dari 6 + 3?", a: "9", opts: ["7", "8", "9", "10"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 8 - 5?", a: "3", opts: ["2", "3", "4", "5"], mapel: "Matematika" },
-        { q: "Lidah kita berguna untuk...", a: "Mengecap Rasa", opts: ["Mengecap Rasa", "Melihat", "Mendengar", "Meraba"], mapel: "IPAS" },
+        { q: "Lidah kita berguna untuk...", a: "Mengecap Rasa", opts: ["Mengecap Rasa", "Melihat", "Mendengar", "Meraba"], mapel: "B. Indonesia" },
         { q: "Sampah harus dibuang ke...", a: "Tempat Sampah", opts: ["Tempat Sampah", "Sungai", "Halaman Kelas", "Bawah Meja"], mapel: "Pancasila" }
       ]
     ],
@@ -61,18 +61,18 @@ export const TIERED_QUESTION_BANK = {
       // Paket 1: Aturan Sekolah & Lingkungan
       [
         { q: "Berapakah hasil dari 12 + 6?", a: "18", opts: ["16", "17", "18", "19"], mapel: "Matematika" },
-        { q: "Matahari terbit di sebelah...", a: "Timur", opts: ["Timur", "Barat", "Utara", "Selatan"], mapel: "IPAS" },
+        { q: "Matahari terbit di sebelah...", a: "Timur", opts: ["Timur", "Barat", "Utara", "Selatan"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 15 - 7?", a: "8", opts: ["6", "7", "8", "9"], mapel: "Matematika" },
-        { q: "Hewan yang menghasilkan telur dan berkokok adalah...", a: "Ayam", opts: ["Ayam", "Bebek", "Kambing", "Kelinci"], mapel: "IPAS" },
+        { q: "Hewan yang menghasilkan telur dan berkokok adalah...", a: "Ayam", opts: ["Ayam", "Bebek", "Kambing", "Kelinci"], mapel: "B. Indonesia" },
         { q: "Lambang sila ke-2 Pancasila adalah...", a: "Rantai Emas", opts: ["Rantai Emas", "Bintang", "Pohon Beringin", "Kepala Banteng"], mapel: "Pancasila" },
         { q: "Jika ada teman yang terjatuh, sikap kita adalah...", a: "Menolongnya", opts: ["Menolongnya", "Menertawakannya", "Membiarkannya", "Mengejeknya"], mapel: "Pancasila" }
       ],
-      // Paket 2: Tumbuhan & Sumber Air
+      // Paket 2: Kosakata Alam & Keluarga
       [
-        { q: "Bagian tumbuhan yang berada di dalam tanah adalah...", a: "Akar", opts: ["Akar", "Daun", "Bunga", "Buah"], mapel: "IPAS" },
+        { q: "Bagian tumbuhan yang berada di dalam tanah adalah...", a: "Akar", opts: ["Akar", "Daun", "Bunga", "Buah"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 14 + 8?", a: "22", opts: ["20", "21", "22", "23"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 20 - 8?", a: "12", opts: ["10", "11", "12", "13"], mapel: "Matematika" },
-        { q: "Air hujan berasal dari...", a: "Awan di Langit", opts: ["Awan di Langit", "Tanah", "Bawah Pohon", "Batu"], mapel: "IPAS" },
+        { q: "Air hujan turun dari...", a: "Awan di Langit", opts: ["Awan di Langit", "Tanah", "Bawah Pohon", "Batu"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 2 × 5?", a: "10", opts: ["8", "10", "12", "15"], mapel: "Matematika" },
         { q: "Bhinneka Tunggal Ika ada pada cengkeraman kaki...", a: "Burung Garuda", opts: ["Burung Garuda", "Harimau", "Gajah", "Banteng"], mapel: "Pancasila" }
       ],
@@ -81,23 +81,23 @@ export const TIERED_QUESTION_BANK = {
         { q: "Satu minggu terdiri dari berapa hari?", a: "7 Hari", opts: ["5 Hari", "6 Hari", "7 Hari", "8 Hari"], mapel: "Matematika" },
         { q: "Hari setelah hari Selasa adalah hari...", a: "Rabu", opts: ["Rabu", "Kamis", "Senin", "Jumat"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 9 + 8?", a: "17", opts: ["15", "16", "17", "18"], mapel: "Matematika" },
-        { q: "Benda yang berbunyi saat waktu bangun tidur adalah...", a: "Jam Weker", opts: ["Jam Weker", "Kompor", "Kipas Angin", "Kulkas"], mapel: "IPAS" },
+        { q: "Benda yang berbunyi saat waktu bangun tidur adalah...", a: "Jam Weker", opts: ["Jam Weker", "Kompor", "Kipas Angin", "Kulkas"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 18 - 9?", a: "9", opts: ["8", "9", "10", "11"], mapel: "Matematika" },
         { q: "Sila ke-3 Pancasila berbunyi...", a: "Persatuan Indonesia", opts: ["Persatuan Indonesia", "Ketuhanan Yang Maha Esa", "Kemanusiaan yang Adil", "Keadilan Sosial"], mapel: "Pancasila" }
       ],
       // Paket 4: Mengenal Pekerjaan & Profesi
       [
-        { q: "Orang yang bertugas mengemudikan pesawat terbang adalah...", a: "Pilot", opts: ["Pilot", "Masinis", "Nahkoda", "Sopir"], mapel: "IPAS" },
-        { q: "Orang yang bertugas memeriksa orang sakit adalah...", a: "Dokter", opts: ["Dokter", "Polisi", "Petani", "Guru"], mapel: "IPAS" },
+        { q: "Orang yang bertugas mengemudikan pesawat terbang adalah...", a: "Pilot", opts: ["Pilot", "Masinis", "Nahkoda", "Sopir"], mapel: "B. Indonesia" },
+        { q: "Orang yang bertugas memeriksa orang sakit adalah...", a: "Dokter", opts: ["Dokter", "Polisi", "Petani", "Guru"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 13 + 9?", a: "22", opts: ["21", "22", "23", "24"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 25 - 6?", a: "19", opts: ["17", "18", "19", "20"], mapel: "Matematika" },
         { q: "Simbol sila ke-3 Pancasila adalah...", a: "Pohon Beringin", opts: ["Pohon Beringin", "Bintang", "Rantai", "Padi dan Kapas"], mapel: "Pancasila" },
         { q: "Berapakah hasil dari 3 × 3?", a: "9", opts: ["6", "8", "9", "12"], mapel: "Matematika" }
       ],
-      // Paket 5: Hewan dan Lingkungan Hidup
+      // Paket 5: Hewan, Gerak & Kebangsaan
       [
-        { q: "Hewan yang menghasilkan madu manis adalah...", a: "Lebah", opts: ["Lebah", "Kupu-kupu", "Semut", "Lalat"], mapel: "IPAS" },
-        { q: "Katak bergerak dengan cara...", a: "Melompat", opts: ["Melompat", "Terbang", "Merayap", "Berenang saja"], mapel: "IPAS" },
+        { q: "Hewan yang menghasilkan madu manis adalah...", a: "Lebah", opts: ["Lebah", "Kupu-kupu", "Semut", "Lalat"], mapel: "B. Indonesia" },
+        { q: "Gerakan menirukan katak berpindah tempat dilakukan dengan cara...", a: "Melompat", opts: ["Melompat", "Terbang", "Merayap", "Diam di tempat"], mapel: "PJOK" },
         { q: "Berapakah hasil dari 16 + 7?", a: "23", opts: ["21", "22", "23", "24"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 30 - 12?", a: "18", opts: ["16", "17", "18", "19"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 4 × 2?", a: "8", opts: ["6", "7", "8", "10"], mapel: "Matematika" },
@@ -105,47 +105,47 @@ export const TIERED_QUESTION_BANK = {
       ]
     ],
     'hebat': [
-      // Paket 1: Soal Cerita & Logika Matematika
+      // Paket 1: Soal Cerita, Literasi & Pancasila
       [
         { q: "Budi punya 12 permen, lalu diberi 8 permen oleh Ibu. Berapa permen Budi sekarang?", a: "20", opts: ["18", "19", "20", "22"], mapel: "Matematika" },
         { q: "Siti memiliki 25 pensil, dipinjam teman 7 pensil. Berapa sisa pensil Siti?", a: "18", opts: ["16", "17", "18", "19"], mapel: "Matematika" },
-        { q: "Perubahan uap air menjadi titik-titik air disebut...", a: "Mengembun", opts: ["Mengembun", "Mencair", "Membeku", "Menguap"], mapel: "IPAS" },
+        { q: "Tanda baca yang digunakan di akhir kalimat tanya adalah...", a: "Tanda Tanya (?)", opts: ["Tanda Tanya (?)", "Tanda Titik (.)", "Tanda Koma (,)", "Tanda Seru (!)"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 5 × 4?", a: "20", opts: ["15", "18", "20", "24"], mapel: "Matematika" },
         { q: "Simbol sila ke-4 Pancasila adalah...", a: "Kepala Banteng", opts: ["Kepala Banteng", "Pohon Beringin", "Padi dan Kapas", "Bintang"], mapel: "Pancasila" },
-        { q: "Hewan yang memakan rumput dan menghasilkan susu segar adalah...", a: "Sapi", opts: ["Sapi", "Harimau", "Kucing", "Serigala"], mapel: "IPAS" }
+        { q: "Hewan ternak yang menghasilkan susu bergizi adalah...", a: "Sapi", opts: ["Sapi", "Harimau", "Kucing", "Serigala"], mapel: "B. Indonesia" }
       ],
-      // Paket 2: Waktu, Uang & Nilai Pecahan Sederhana
+      // Paket 2: Waktu, Uang & Kesehatan Tubuh
       [
         { q: "Jika sekarang jam 07.00, maka 3 jam kemudian adalah jam...", a: "10.00", opts: ["09.00", "10.00", "11.00", "12.00"], mapel: "Matematika" },
         { q: "Dua lembar uang dua ribuan bernilai sama dengan...", a: "Rp 4.000", opts: ["Rp 3.000", "Rp 4.000", "Rp 5.000", "Rp 2.000"], mapel: "Matematika" },
-        { q: "Benda yang dapat ditarik oleh magnet adalah...", a: "Paku Besi", opts: ["Paku Besi", "Kertas", "Penghapus Karet", "Penggaris Plastik"], mapel: "IPAS" },
+        { q: "Lawan kata dari 'bersih' adalah...", a: "Kotor", opts: ["Kotor", "Rapi", "Wangi", "Indah"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 4 × 5?", a: "20", opts: ["16", "20", "24", "25"], mapel: "Matematika" },
         { q: "Sila ke-5 Pancasila disimbolkan dengan...", a: "Padi dan Kapas", opts: ["Padi dan Kapas", "Bintang", "Rantai Emas", "Kepala Banteng"], mapel: "Pancasila" },
-        { q: "Tumbuhan bernapas mengambil oksigen dan melepaskan...", a: "Karbondioksida", opts: ["Karbondioksida", "Air", "Cahaya", "Tanah"], mapel: "IPAS" }
+        { q: "Agar tubuh sehat dan kuat, setiap hari kita perlu makan makanan...", a: "Bergizi Seimbang", opts: ["Bergizi Seimbang", "Berwarna Mencolok", "Terlalu Manis", "Sangat Pedas"], mapel: "PJOK" }
       ],
-      // Paket 3: Sains Alam & Lingkungan Nusantara
+      // Paket 3: Kebangsaan, Seni & Bahasa
       [
-        { q: "Planet tempat manusia dan makhluk hidup tinggal bernama...", a: "Bumi", opts: ["Bumi", "Mars", "Jupiter", "Bulan"], mapel: "IPAS" },
-        { q: "Ibukota negara Indonesia yang berada di pulau Jawa adalah...", a: "Jakarta", opts: ["Jakarta", "Surabaya", "Bandung", "Medan"], mapel: "IPAS" },
+        { q: "Saat meminta bantuan kepada teman, kata santun yang kita ucapkan adalah...", a: "Tolong", opts: ["Tolong", "Cepat", "Diam", "Pergi"], mapel: "B. Indonesia" },
+        { q: "Ibu kota negara Indonesia di Pulau Jawa adalah...", a: "Jakarta", opts: ["Jakarta", "Surabaya", "Bandung", "Medan"], mapel: "Pancasila" },
         { q: "Berapakah hasil dari 3 × 6?", a: "18", opts: ["15", "16", "18", "21"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 50 - 15?", a: "35", opts: ["30", "35", "40", "45"], mapel: "Matematika" },
         { q: "Lagu kebangsaan negara Indonesia adalah...", a: "Indonesia Raya", opts: ["Indonesia Raya", "Garuda Pancasila", "Hari Merdeka", "Bagimu Negeri"], mapel: "Pancasila" },
-        { q: "Es batu yang diletakkan di tempat panas akan...", a: "Mencair", opts: ["Mencair", "Membeku", "Menguap", "Menyublim"], mapel: "IPAS" }
+        { q: "Warna primer (dasar) dalam seni rupa terdiri dari merah, kuning, dan...", a: "Biru", opts: ["Biru", "Hijau", "Ungu", "Cokelat"], mapel: "Seni" }
       ],
-      // Paket 4: Pengukuran, Jam & Satuan
+      // Paket 4: Pengukuran, Jam & Kesehatan
       [
         { q: "Satu jam terdiri dari berapa menit?", a: "60 Menit", opts: ["30 Menit", "50 Menit", "60 Menit", "100 Menit"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 28 + 14?", a: "42", opts: ["40", "41", "42", "44"], mapel: "Matematika" },
         { q: "Alat untuk mengukur panjang meja adalah...", a: "Meteran / Penggaris", opts: ["Meteran / Penggaris", "Timbangan", "Termometer", "Jam Tangan"], mapel: "Matematika" },
-        { q: "Hewan yang bernapas dengan insang dan bertelur adalah...", a: "Ikan Mas", opts: ["Ikan Mas", "Lumba-lumba", "Paus", "Katak Dewasa"], mapel: "IPAS" },
+        { q: "Berjalan, berlari, dan melompat termasuk contoh gerak dasar...", a: "Lokomotor", opts: ["Lokomotor", "Diam", "Tidur", "Duduk"], mapel: "PJOK" },
         { q: "Berapakah hasil dari 5 × 6?", a: "30", opts: ["25", "28", "30", "35"], mapel: "Matematika" },
         { q: "Keputusan bersama dalam musyawarah harus kita...", a: "Hormati dan Laksanakan", opts: ["Hormati dan Laksanakan", "Tolak", "Abaikan", "Ubah Sendiri"], mapel: "Pancasila" }
       ],
-      // Paket 5: Bencana Alam & Kepedulian Sosial
+      // Paket 5: Peduli Lingkungan & Budaya Santun
       [
-        { q: "Peristiwa alam berupa goncangan tanah bumi dinamakan...", a: "Gempa Bumi", opts: ["Gempa Bumi", "Banjir", "Angin Topan", "Tanah Longsor"], mapel: "IPAS" },
+        { q: "Saat kita melakukan kesalahan kepada teman, kita harus segera mengucapkan...", a: "Maaf", opts: ["Maaf", "Halo", "Sampai Jumpa", "Ayo"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 45 - 18?", a: "27", opts: ["25", "27", "28", "30"], mapel: "Matematika" },
-        { q: "Menanam pohon kembali di hutan yang gundul dinamakan...", a: "Reboisasi", opts: ["Reboisasi", "Erosi", "Abrasi", "Irigasi"], mapel: "IPAS" },
+        { q: "Merawat tanaman di halaman sekolah membuat lingkungan menjadi...", a: "Asri dan Bersih", opts: ["Asri dan Bersih", "Kotor", "Gersang", "Berdebu"], mapel: "Pancasila" },
         { q: "Berapakah hasil dari 4 × 7?", a: "28", opts: ["24", "26", "28", "32"], mapel: "Matematika" },
         { q: "Bintang pada lambang negara melambangkan sila ke...", a: "1 (Pertama)", opts: ["1 (Pertama)", "2 (Kedua)", "3 (Ketiga)", "4 (Keempat)"], mapel: "Pancasila" },
         { q: "Saling menghargai perbedaan agama di kelas sesuai dengan nilai...", a: "Toleransi", opts: ["Toleransi", "Egois", "Sombong", "Iri"], mapel: "Pancasila" }
@@ -230,7 +230,7 @@ export const TIERED_QUESTION_BANK = {
         { q: "Bakteri dan cacing pada tanah bertindak sebagai...", a: "Pengurai (Dekomposer)", opts: ["Pengurai (Dekomposer)", "Produsen", "Konsumen Puncak", "Parasit"], mapel: "IPAS" },
         { q: "Berapakah keliling persegi panjang berukuran panjang 15 cm dan lebar 10 cm?", a: "50 cm", opts: ["45 cm", "50 cm", "60 cm", "150 cm"], mapel: "Matematika" },
         { q: "Sikap bermusyawarah untuk mufakat mencerminkan pengamalan sila ke...", a: "4", opts: ["2", "3", "4", "5"], mapel: "Pancasila" },
-        { q: "Benda yang tidak tembus cahaya akan menghasilkan...", a: "Bayangan", opts: ["Bayangan", "Cahaya Baru", "Pelangi", "Listrik"], mapel: "IPAS" }
+        { q: "Gagasan utama yang dibahas dalam sebuah paragraf disebut...", a: "Ide Pokok", opts: ["Ide Pokok", "Kata Sifat", "Tanda Baca", "Latar Belakang"], mapel: "B. Indonesia" }
       ],
       // Paket 4: Keragaman Budaya & Seni Tradisional
       [
@@ -257,18 +257,18 @@ export const TIERED_QUESTION_BANK = {
         { q: "Hewan berikut yang mengalami metamorfosis TIDAK sempurna adalah...", a: "Belalang & Kecoak", opts: ["Belalang & Kecoak", "Kupu-kupu & Lalat", "Nyamuk & Katak", "Kumbang & Lebah"], mapel: "IPAS" },
         { q: "Sebuah kolam renang panjangnya 20 m dan lebarnya 8 m. Berapakah luas kolam renang tersebut?", a: "160 m²", opts: ["140 m²", "150 m²", "160 m²", "180 m²"], mapel: "Matematika" },
         { q: "Pecahan 3/4 diubah ke bentuk persen (%) menjadi...", a: "75%", opts: ["50%", "60%", "75%", "80%"], mapel: "Matematika" },
-        { q: "Peristiwa kapilaritas pada tumbuhan terjadi melalui pembuluh...", a: "Xilem", opts: ["Xilem", "Floem", "Kambium", "Stomata"], mapel: "IPAS" },
+        { q: "Kalimat yang memerlukan objek seperti 'Ibu memasak sayur' disebut kalimat...", a: "Transitif", opts: ["Transitif", "Intransitif", "Seruan", "Tanya"], mapel: "B. Indonesia" },
         { q: "Tokoh yang menjahit bendera pusaka Sang Saka Merah Putih adalah...", a: "Ibu Fatmawati", opts: ["Ibu Fatmawati", "R.A. Kartini", "Cut Nyak Dien", "Dewi Sartika"], mapel: "Pancasila" },
-        { q: "Berapakah FPB dari bilangan 12 dan 18?", a: "6", opts: ["2", "3", "6", "12"], mapel: "Matematika" }
+        { q: "Pecahan yang senilai dengan 2/3 adalah...", a: "4/6", opts: ["3/4", "4/6", "5/6", "2/5"], mapel: "Matematika" }
       ],
-      // Paket 2: Pecahan, Sudut & Geometri
+      // Paket 2: Pecahan, Bahasa & Satuan Baku
       [
         { q: "Sudut yang besarnya tepat 90 derajat dinamakan sudut...", a: "Siku-siku", opts: ["Siku-siku", "Lancip", "Tumpul", "Lurus"], mapel: "Matematika" },
-        { q: "Berapakah hasil dari 2,5 + 3,75?", a: "6,25", opts: ["5,25", "6,15", "6,25", "6,50"], mapel: "Matematika" },
+        { q: "Kata dasar 'tulis' jika diberi imbuhan me- berubah menjadi...", a: "Menulis", opts: ["Mentulis", "Menulis", "Metulis", "Mengtulis"], mapel: "B. Indonesia" },
         { q: "Gaya yang bekerja saat anak melompat di atas trampolin adalah gaya...", a: "Gaya Pegas", opts: ["Gaya Pegas", "Gaya Gesek", "Gaya Magnet", "Gaya Gravitasi"], mapel: "IPAS" },
-        { q: "Cahaya putih matahari dapat diuraikan menjadi warna pelangi melalui peristiwa...", a: "Pembiasan / Dispersi Cahaya", opts: ["Pembiasan / Dispersi Cahaya", "Pemantulan Sempurna", "Penyerapan Cahaya", "Perambatan Lurus"], mapel: "IPAS" },
+        { q: "Informasi yang berisi penjelasan rinci untuk mendukung ide pokok paragraf disebut...", a: "Ide Pendukung", opts: ["Ide Pendukung", "Judul Buku", "Daftar Isi", "Kata Pengantar"], mapel: "B. Indonesia" },
         { q: "Kerajaan Hindu tertua di Indonesia adalah Kerajaan...", a: "Kutai", opts: ["Kutai", "Tarumanegara", "Sriwijaya", "Majapahit"], mapel: "IPAS" },
-        { q: "Berapakah KPK dari bilangan 6 dan 8?", a: "24", opts: ["16", "24", "32", "48"], mapel: "Matematika" }
+        { q: "Panjang seutas tali 3 meter sama dengan berapa sentimeter?", a: "300 cm", opts: ["30 cm", "300 cm", "3.000 cm", "30.000 cm"], mapel: "Matematika" }
       ],
       // Paket 3: Sejarah Kerajaan & Candi Nusantara
       [
@@ -279,23 +279,23 @@ export const TIERED_QUESTION_BANK = {
         { q: "Tenggang rasa dan tidak semena-mena kepada orang lain mencerminkan sila ke...", a: "2", opts: ["1", "2", "3", "5"], mapel: "Pancasila" },
         { q: "Berapakah hasil dari 75 × 12?", a: "900", opts: ["800", "850", "900", "950"], mapel: "Matematika" }
       ],
-      // Paket 4: Energi Bunyi, Getaran & Pemantulan
+      // Paket 4: Energi, Literasi & Pelestarian
       [
-        { q: "Bunyi dapat merambat paling cepat melalui benda...", a: "Padat", opts: ["Padat", "Cair", "Gas", "Ruang Hampa Udara"], mapel: "IPAS" },
-        { q: "Bunyi pantul yang terdengar bersamaan dengan bunyi asli dinamakan...", a: "Gaung / Kerdam", opts: ["Gaung / Kerdam", "Gema", "Nada", "Desah"], mapel: "IPAS" },
-        { q: "Berapakah keliling lingkaran dengan diameter 14 cm? (π = 22/7)", a: "44 cm", opts: ["22 cm", "44 cm", "88 cm", "154 cm"], mapel: "Matematika" },
+        { q: "Perubahan energi yang terjadi pada setrika listrik adalah dari energi listrik menjadi energi...", a: "Panas", opts: ["Panas", "Gerak", "Bunyi", "Kimia"], mapel: "IPAS" },
+        { q: "Kata yang ejaannya sesuai dengan Kamus Besar Bahasa Indonesia (KBBI) disebut...", a: "Kata Baku", opts: ["Kata Baku", "Kata Sapaan", "Kata Kiasan", "Kata Ulang"], mapel: "B. Indonesia" },
+        { q: "Sebuah taman berbentuk persegi memiliki panjang sisi 12 m. Keliling taman tersebut adalah...", a: "48 m", opts: ["24 m", "36 m", "48 m", "144 m"], mapel: "Matematika" },
         { q: "Berapakah hasil dari 3/5 + 1/5?", a: "4/5", opts: ["3/10", "4/10", "4/5", "1"], mapel: "Matematika" },
         { q: "Pelestarian hewan langka seperti Komodo di habitat aslinya dinamakan pelestarian...", a: "In-situ", opts: ["In-situ", "Ex-situ", "Cagar Buatan", "Suaka Tiruan"], mapel: "IPAS" },
         { q: "Musyawarah desa bertujuan untuk mencapai...", a: "Mufakat / Kesepakatan Bersama", opts: ["Mufakat / Kesepakatan Bersama", "Kemenangan Pihak Tertentu", "Perdebatan Panjang", "Hadiah Uang"], mapel: "Pancasila" }
       ],
-      // Paket 5: Kelestarian Alam & Siklus Batuan
+      // Paket 5: Kelestarian Alam, Bahasa & Kebangsaan
       [
-        { q: "Lapisan udara yang menyelimuti bumi dinamakan...", a: "Atmosfer", opts: ["Atmosfer", "Litosfer", "Hidrosfer", "Biosfer"], mapel: "IPAS" },
+        { q: "Tanda baca yang tepat untuk mengakhiri kalimat perintah seperti 'Tutuplah pintu itu' adalah...", a: "Tanda Seru (!)", opts: ["Tanda Seru (!)", "Tanda Tanya (?)", "Tanda Koma (,)", "Tanda Titik Dua (:)"], mapel: "B. Indonesia" },
         { q: "Sumber daya alam yang TIDAK dapat diperbarui adalah...", a: "Minyak Bumi & Batu Bara", opts: ["Minyak Bumi & Batu Bara", "Air & Angin", "Tumbuhan & Hewan", "Sinar Matahari"], mapel: "IPAS" },
-        { q: "Berapakah volume balok dengan panjang 10 cm, lebar 5 cm, dan tinggi 4 cm?", a: "200 cm³", opts: ["150 cm³", "180 cm³", "200 cm³", "240 cm³"], mapel: "Matematika" },
+        { q: "Pesan moral yang ingin disampaikan penulis dalam sebuah cerita dongeng disebut...", a: "Amanat", opts: ["Amanat", "Alur", "Latar", "Tokoh"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 125 ÷ 5?", a: "25", opts: ["15", "20", "25", "30"], mapel: "Matematika" },
         { q: "Presiden pertama Republik Indonesia adalah...", a: "Ir. Soekarno", opts: ["Ir. Soekarno", "Drs. Moh. Hatta", "Jenderal Soedirman", "Ki Hajar Dewantara"], mapel: "Pancasila" },
-        { q: "Bumi berputar pada porosnya dinamakan...", a: "Rotasi Bumi", opts: ["Rotasi Bumi", "Revolusi Bumi", "Gerhana Bumi", "Presesi"], mapel: "IPAS" }
+        { q: "Pekerjaan utama penduduk yang tinggal di daerah pesisir pantai umumnya adalah...", a: "Nelayan", opts: ["Nelayan", "Petani Teh", "Penambang Batu Bara", "Perajin Kayu Hutan"], mapel: "IPAS" }
       ]
     ]
   },
@@ -374,7 +374,7 @@ export const TIERED_QUESTION_BANK = {
       [
         { q: "Rangkaian listrik yang disusun secara sejajar bercabang dinamakan...", a: "Rangkaian Paralel", opts: ["Rangkaian Paralel", "Rangkaian Seri", "Rangkaian Campuran", "Rangkaian Terbuka"], mapel: "IPAS" },
         { q: "Keuntungan rangkaian paralel yang dipasang di rumah adalah...", a: "Jika satu lampu padam, lampu lain tetap menyala", opts: ["Jika satu lampu padam, lampu lain tetap menyala", "Kabel yang digunakan jauh lebih sedikit", "Baterai cepat habis", "Arus listrik tidak stabil"], mapel: "IPAS" },
-        { q: "Berapakah luas lingkaran dengan jari-jari 7 cm? (π = 22/7)", a: "154 cm²", opts: ["44 cm²", "88 cm²", "154 cm²", "308 cm²"], mapel: "Matematika" },
+        { q: "Berapakah luas segitiga dengan alas 16 cm dan tinggi 10 cm?", a: "80 cm²", opts: ["26 cm²", "52 cm²", "80 cm²", "160 cm²"], mapel: "Matematika" },
         { q: "Rata-rata (mean) dari data nilai: 7, 8, 8, 9, 8 adalah...", a: "8", opts: ["7,5", "8", "8,2", "8,5"], mapel: "Matematika" },
         { q: "Tokoh pencetus semboyan pendidikan 'Tut Wuri Handayani' adalah...", a: "Ki Hajar Dewantara", opts: ["Ki Hajar Dewantara", "R.A. Kartini", "K.H. Ahmad Dahlan", "Moh. Yamin"], mapel: "Pancasila" },
         { q: "Magnet buatan yang dibuat dengan melilitkan kawat berarus listrik dinamakan...", a: "Elektromagnet", opts: ["Elektromagnet", "Feromagnetik", "Paramagnetik", "Diamagnetik"], mapel: "IPAS" }
@@ -383,7 +383,7 @@ export const TIERED_QUESTION_BANK = {
       [
         { q: "Deklarasi pendirian organisasi ASEAN ditandatangani di kota...", a: "Bangkok, Thailand", opts: ["Bangkok, Thailand", "Jakarta, Indonesia", "Kuala Lumpur, Malaysia", "Manila, Filipina"], mapel: "IPAS" },
         { q: "Mata uang resmi negara Malaysia adalah...", a: "Ringgit", opts: ["Ringgit", "Baht", "Dolar", "Peso"], mapel: "IPAS" },
-        { q: "Berapakah volume prisma segitiga dengan luas alas 24 cm² dan tinggi 10 cm?", a: "240 cm³", opts: ["120 cm³", "240 cm³", "360 cm³", "480 cm³"], mapel: "Matematika" },
+        { q: "Ungkapan 'banting tulang' yang bermakna bekerja sangat keras termasuk kata bermakna...", a: "Konotatif (Kiasan)", opts: ["Konotatif (Kiasan)", "Denotatif (Sebenarnya)", "Antonim", "Akronim"], mapel: "B. Indonesia" },
         { q: "Berapakah hasil dari 3,5 jam dikonversi ke menit?", a: "210 Menit", opts: ["180 Menit", "190 Menit", "210 Menit", "240 Menit"], mapel: "Matematika" },
         { q: "Kekuasaan kehakiman tertinggi di Indonesia dijalankan oleh...", a: "Mahkamah Agung (MA)", opts: ["Mahkamah Agung (MA)", "DPR", "Presiden", "BPK"], mapel: "Pancasila" },
         { q: "Hewan yang berkembang biak dengan cara bertelur dan melahirkan dinamakan...", a: "Ovovivipar", opts: ["Ovovivipar", "Ovipar", "Vivipar", "Fragmentasi"], mapel: "IPAS" }
@@ -393,7 +393,7 @@ export const TIERED_QUESTION_BANK = {
         { q: "Peristiwa terhalangnya sinar matahari ke bulan oleh bayangan bumi dinamakan...", a: "Gerhana Bulan", opts: ["Gerhana Bulan", "Gerhana Matahari", "Rotasi Bumi", "Revolusi Bulan"], mapel: "IPAS" },
         { q: "Waktu yang dibutuhkan bumi untuk satu kali mengitari matahari adalah...", a: "365 1/4 Hari (1 Tahun)", opts: ["24 Jam", "30 Hari", "365 1/4 Hari (1 Tahun)", "100 Hari"], mapel: "IPAS" },
         { q: "Berapakah modus dari data nilai ulangan: 6, 7, 8, 8, 8, 9, 10?", a: "8", opts: ["7", "8", "9", "10"], mapel: "Matematika" },
-        { q: "Sebuah tabung memiliki jari-jari 7 cm dan tinggi 10 cm. Volumenya adalah...", a: "1.540 cm³", opts: ["770 cm³", "1.540 cm³", "2.200 cm³", "3.080 cm³"], mapel: "Matematika" },
+        { q: "Paragraf yang kalimat utamanya berada di awal paragraf disebut paragraf...", a: "Deduktif", opts: ["Deduktif", "Induktif", "Narasi", "Deskriptif"], mapel: "B. Indonesia" },
         { q: "Tari Pendet yang menyambut tamu berasal dari daerah...", a: "Bali", opts: ["Bali", "Lombok", "Jawa Timur", "Sulawesi Selatan"], mapel: "Seni" },
         { q: "Lagu 'Indonesia Raya' diciptakan oleh komponis nasional...", a: "W.R. Soepratman", opts: ["W.R. Soepratman", "Ismail Marzuki", "Kusbini", "C. Simanjuntak"], mapel: "Pancasila" }
       ]
@@ -403,7 +403,7 @@ export const TIERED_QUESTION_BANK = {
       [
         { q: "Ciri perkembangan fisik primer pada remaja laki-laki yang menandai pubertas adalah...", a: "Mimpi basah (dihasilkannya sel sperma)", opts: ["Mimpi basah (dihasilkannya sel sperma)", "Tumbuhnya jakun", "Suara membesar", "Tumbuh kumis"], mapel: "IPAS" },
         { q: "Perkembangbiakan tumbuhan secara vegetatif buatan dengan mengupas kulit batang dinamakan...", a: "Mencangkok", opts: ["Mencangkok", "Menyetek", "Merunduk", "Menempel (Okulasi)"], mapel: "IPAS" },
-        { q: "Nilai rata-rata 4 siswa adalah 80. Jika ditambah nilai 1 siswa baru menjadi 82, berapakah nilai siswa baru tersebut?", a: "90", opts: ["86", "88", "90", "92"], mapel: "Matematika" },
+        { q: "Nilai rata-rata 4 murid adalah 80. Jika ditambah nilai 1 murid baru menjadi 82, berapakah nilai murid baru tersebut?", a: "90", opts: ["86", "88", "90", "92"], mapel: "Matematika" },
         { q: "Berapakah perbandingan senilai jika 5 kg beras harganya Rp 60.000, maka harga 8 kg beras adalah...", a: "Rp 96.000", opts: ["Rp 84.000", "Rp 90.000", "Rp 96.000", "Rp 100.000"], mapel: "Matematika" },
         { q: "Tokoh yang menyampaikan rumusan dasar negara pada tanggal 1 Juni 1945 adalah...", a: "Ir. Soekarno", opts: ["Ir. Soekarno", "Prof. Dr. Soepomo", "Mr. Mohammad Yamin", "K.H. Wahid Hasyim"], mapel: "Pancasila" },
         { q: "Planet yang memiliki cincin paling indah dan tampak jelas adalah...", a: "Saturnus", opts: ["Saturnus", "Jupiter", "Uranus", "Neptunus"], mapel: "IPAS" }
@@ -430,7 +430,7 @@ export const TIERED_QUESTION_BANK = {
       [
         { q: "Perjanjian diplomasi antara Indonesia dan Belanda di atas kapal perang milik Amerika Serikat adalah Perjanjian...", a: "Renville", opts: ["Renville", "Linggarjati", "Roem-Royen", "Konferensi Meja Bundar"], mapel: "IPAS" },
         { q: "Panglima Besar TNI yang memimpin perang gerilya dalam keadaan sakit paru-paru adalah...", a: "Jenderal Soedirman", opts: ["Jenderal Soedirman", "Jenderal Ahmad Yani", "Bung Tomo", "Gatot Soebroto"], mapel: "Pancasila" },
-        { q: "Sebuah tabung memiliki diameter 14 cm dan tinggi 20 cm. Berapa volumenya? (π = 22/7)", a: "3.080 cm³", opts: ["1.540 cm³", "3.080 cm³", "6.160 cm³", "9.240 cm³"], mapel: "Matematika" },
+        { q: "Pernyataan yang benar-benar terjadi dan dapat dibuktikan kebenarannya dengan data disebut...", a: "Fakta", opts: ["Fakta", "Opini", "Majas", "Fiksi"], mapel: "B. Indonesia" },
         { q: "Hasil dari 3 1/3 ÷ 1 1/4 adalah...", a: "2 2/3", opts: ["2 1/4", "2 2/3", "3", "3 1/2"], mapel: "Matematika" },
         { q: "Organ pencernaan yang memproduksi empedu untuk mengemulsikan lemak adalah...", a: "Hati", opts: ["Hati", "Pankreas", "Lambung", "Ginjal"], mapel: "IPAS" },
         { q: "Lembaga negara yang berwenang menguji undang-undang terhadap UUD 1945 adalah...", a: "Mahkamah Konstitusi (MK)", opts: ["Mahkamah Konstitusi (MK)", "Mahkamah Agung", "Komisi Yudisial", "DPR"], mapel: "Pancasila" }
@@ -439,10 +439,10 @@ export const TIERED_QUESTION_BANK = {
       [
         { q: "Pemanfaatan mikroorganisme seperti ragi pada pembuatan tapai atau tempe dinamakan...", a: "Fermentasi", opts: ["Fermentasi", "Sterilisasi", "Pasteurisasi", "Kristalisasi"], mapel: "IPAS" },
         { q: "Lapisan ozon di atmosfer berfungsi untuk melindungi bumi dari bahaya...", a: "Radiasi sinar ultraviolet (UV) berlebih", opts: ["Radiasi sinar ultraviolet (UV) berlebih", "Hantaman asteroid", "Angin badai matahari", "Dinginnya luar angkasa"], mapel: "IPAS" },
-        { q: "Sebuah limas persegi memiliki sisi alas 6 cm dan tinggi limas 10 cm. Volumenya adalah...", a: "120 cm³", opts: ["60 cm³", "120 cm³", "180 cm³", "360 cm³"], mapel: "Matematika" },
+        { q: "Teks yang bertujuan memaparkan informasi dan pengetahuan secara jelas serta faktual disebut teks...", a: "Eksposisi", opts: ["Eksposisi", "Dongeng", "Puisi", "Pantun"], mapel: "B. Indonesia" },
         { q: "Jika harga 3 buku tulis adalah Rp 12.000, berapa harga 7 buku tulis yang sama?", a: "Rp 28.000", opts: ["Rp 24.000", "Rp 26.000", "Rp 28.000", "Rp 32.000"], mapel: "Matematika" },
         { q: "Prinsip 3R dalam pengelolaan sampah terdiri dari...", a: "Reduce, Reuse, Recycle", opts: ["Reduce, Reuse, Recycle", "Repair, Replace, Return", "Remove, Rebuild, React", "Renew, Refill, Reform"], mapel: "IPAS" },
-        { q: "Cita-cita luhur bangsa Indonesia termaktub secara jelas pada Pembukaan UUD 1945 alinea ke...", a: "4", opts: ["1", "2", "3", "4"], mapel: "Pancasila" }
+        { q: "Cita-cita bangsa Indonesia (merdeka, bersatu, berdaulat, adil, dan makmur) termuat dalam Pembukaan UUD 1945 alinea ke...", a: "2", opts: ["1", "2", "3", "4"], mapel: "Pancasila" }
       ]
     ]
   }

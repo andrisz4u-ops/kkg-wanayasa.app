@@ -2,7 +2,7 @@
 import { ensureDocxLibs } from '../lib/cdn-loader.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { formatDate, escapeHtml, showToast, populateAiModelSelect } from '../utils.js';
+import { formatDate, escapeHtml, sanitizeSafeUrl, showToast, populateAiModelSelect } from '../utils.js';
 import { navigate } from '../router.js';
 import { renderAdminLayout } from '../layouts/admin.js';
 
@@ -543,7 +543,7 @@ window.populateSppdSchoolSelects = function () {
       `Kantor Dinas Pendidikan Kabupaten ${state.settings?.kabupaten || ''}`,
       `Aula Kegiatan ${state.settings?.nama_kkg || 'KKG'}`,
       `Kantor Korwil Bidik Kecamatan ${state.settings?.kecamatan || ''}`,
-      'Bale Pasanggrahan Padjadjaran',
+      ...(state.settings?.region_profile === 'purwakarta' ? ['Bale Pasanggrahan Padjadjaran'] : []),
       'Tempat kegiatan lainnya'
     ];
 
@@ -572,7 +572,7 @@ window.onSekolahAsalChange = function (namaSekolah) {
     if (nipInput) nipInput.value = s.nip_kepala_sekolah || '-';
     if (alamatInput) alamatInput.value = s.alamat || `Kecamatan ${state.settings?.kecamatan || ''}, Kabupaten ${state.settings?.kabupaten || ''}`;
 
-    const kopUrl = s.kop_surat_url || (state.user?.sekolah === namaSekolah ? state.user?.kop_surat_url : '') || '';
+    const kopUrl = sanitizeSafeUrl(s.kop_surat_url || (state.user?.sekolah === namaSekolah ? state.user?.kop_surat_url : '') || '');
     if (kopInput) kopInput.value = kopUrl;
 
     if (kopStatus) {
@@ -583,7 +583,7 @@ window.onSekolahAsalChange = function (namaSekolah) {
               <i class="fas fa-check-circle text-emerald-600 text-sm"></i>
               <span class="font-medium">KOP Surat Resmi Sekolah Terhubung</span>
             </div>
-            <a href="${escapeHtml(kopUrl)}" target="_blank" class="text-[11px] text-emerald-700 dark:text-emerald-400 underline font-semibold hover:text-emerald-900 flex items-center gap-1">
+            <a href="${escapeHtml(kopUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-emerald-700 dark:text-emerald-400 underline font-semibold hover:text-emerald-900 flex items-center gap-1">
               <i class="fas fa-image"></i> Pratinjau KOP
             </a>
           </div>
@@ -595,7 +595,7 @@ window.onSekolahAsalChange = function (namaSekolah) {
               <i class="fas fa-info-circle text-blue-500"></i>
               <span>KOP surat menggunakan format standar kedinasan otomatis.</span>
             </div>
-            <a href="/admin#tab-sekolah" class="text-[11px] text-blue-600 dark:text-blue-400 underline font-medium hover:text-blue-700">
+            <a href="/admin?panel=sekolah" class="text-[11px] text-blue-600 dark:text-blue-400 underline font-medium hover:text-blue-700">
               Atur KOP Gambar
             </a>
           </div>
@@ -863,16 +863,17 @@ function renderKopSekolahHtml(meta) {
   const cleanKabupaten = escapeHtml((state.settings?.kabupaten || '').toUpperCase());
   const cleanKecamatan = escapeHtml(state.settings?.kecamatan || '');
   const cleanAlamat = escapeHtml(meta.alamat_sekolah_asal || `Kecamatan ${state.settings?.kecamatan || ''}, Kabupaten ${state.settings?.kabupaten || ''}`);
-  const logoUrl = escapeHtml(state.settings?.logo_url || '/static/icons/icon-192x192.png');
+  const logoUrl = sanitizeSafeUrl(state.settings?.logo_url || '/static/icons/icon-192x192.png') || '/static/icons/icon-192x192.png';
 
-  if (meta.kop_surat_url) {
+  const safeKopUrl = sanitizeSafeUrl(meta.kop_surat_url || '');
+  if (safeKopUrl) {
     return `
       <!-- KOP RESMI SEKOLAH -->
       <div class="mb-5 text-center">
-        <img src="${escapeHtml(meta.kop_surat_url)}" alt="KOP Surat ${cleanSekolahNama}" class="w-full max-h-36 object-contain mx-auto" onerror="this.parentElement.style.display='none'; if (this.parentElement.nextElementSibling) this.parentElement.nextElementSibling.style.display='flex';" />
+        <img src="${escapeHtml(safeKopUrl)}" alt="KOP Surat ${cleanSekolahNama}" class="w-full max-h-36 object-contain mx-auto" onerror="this.parentElement.style.display='none'; if (this.parentElement.nextElementSibling) this.parentElement.nextElementSibling.style.display='flex';" />
       </div>
-      <div class="hidden items-center gap-4 pb-3 mb-5" style="border-bottom: 3px double #000;">
-        <img src="${logoUrl}" alt="Logo Pemda" class="w-16 h-20 object-contain">
+      <div class="hidden items-center gap-4 pb-3 mb-5" style="display:none; border-bottom: 3px double #000;">
+        <img src="${escapeHtml(logoUrl)}" alt="Logo Pemda" class="w-16 h-20 object-contain">
         <div class="text-center flex-1 pr-14">
           <div class="text-xs md:text-sm font-bold tracking-wider">PEMERINTAH KABUPATEN ${cleanKabupaten}</div>
           <div class="text-sm md:text-base font-bold">DINAS PENDIDIKAN</div>
@@ -886,7 +887,7 @@ function renderKopSekolahHtml(meta) {
   return `
     <!-- KOP DINAS STANDAR -->
     <div class="flex items-center gap-4 pb-3 mb-5" style="border-bottom: 3px double #000;">
-      <img src="${logoUrl}" alt="Logo Pemda" class="w-16 h-20 object-contain">
+      <img src="${escapeHtml(logoUrl)}" alt="Logo Pemda" class="w-16 h-20 object-contain">
       <div class="text-center flex-1 pr-14">
         <div class="text-xs md:text-sm font-bold tracking-wider">PEMERINTAH KABUPATEN ${cleanKabupaten}</div>
         <div class="text-sm md:text-base font-bold">DINAS PENDIDIKAN</div>
@@ -1000,6 +1001,9 @@ function getSpdPageHtml(meta) {
 
   return `
     <div class="sppd-doc-page max-w-[760px] mx-auto bg-white p-6 md:p-8 text-black font-serif leading-relaxed text-sm">
+      <!-- KOP SEKOLAH -->
+      ${renderKopSekolahHtml(meta)}
+
       <!-- HEADER KANAN ATAS -->
       <div class="flex justify-end text-xs mb-3">
         <div class="w-56 text-left">
@@ -1089,11 +1093,13 @@ function getSpdPageHtml(meta) {
               <div>Pembebanan Anggaran:</div>
               <div>a. Instansi</div>
               <div>b. Akun / Mata Anggaran</div>
+              ${meta.biaya_transport ? '<div>c. Estimasi Biaya Transport</div>' : ''}
             </td>
             <td class="border border-black p-2 align-top">
               <div><br></div>
               <div>a. ${escapeHtml(meta.sekolah_asal_nama)}</div>
               <div>b. ${escapeHtml(meta.mata_anggaran || 'Dana BOS')}</div>
+              ${meta.biaya_transport ? `<div>c. ${escapeHtml(meta.biaya_transport)}</div>` : ''}
             </td>
           </tr>
           <tr>
@@ -1340,7 +1346,10 @@ window.generateSurat = async function (e) {
       created_at: res.data.created_at
     };
 
-    document.getElementById('surat-content').textContent = res.data.isi_surat;
+    document.getElementById('sppd-preview-tabs-container')?.classList.add('hidden');
+    document.getElementById('sppd-rendered-preview')?.classList.add('hidden');
+    document.getElementById('edit-surat-btn')?.classList.remove('hidden');
+    renderUndanganPreview(currentSuratData);
     document.getElementById('surat-result').classList.remove('hidden');
     document.getElementById('surat-result').scrollIntoView({ behavior: 'smooth' });
     showToast('Surat berhasil di-generate!', 'success');
@@ -1352,23 +1361,117 @@ window.generateSurat = async function (e) {
   btn.disabled = false;
 }
 
+function buildUndanganOfficialHtml(suratData) {
+  const s = state.settings || {};
+  const namaKkg = (s.nama_kkg || s.nama_organisasi || 'KELOMPOK KERJA GURU (KKG)').toUpperCase();
+  const rawKab = String(s.kabupaten || '').trim();
+  const kabHeader = rawKab
+    ? (/^(kota|kabupaten|kab\.)\s+/i.test(rawKab) ? `PEMERINTAH ${rawKab.toUpperCase()}` : `PEMERINTAH KABUPATEN ${rawKab.toUpperCase()}`)
+    : 'PEMERINTAH DAERAH';
+  const kecText = String(s.kecamatan || '').trim();
+  const alamatText = s.alamat_sekretariat || (kecText ? `Kecamatan ${kecText}${rawKab ? `, ${rawKab}` : ''}` : '');
+  const logoUrl = sanitizeSafeUrl(s.logo_url || '/static/img/logo-kkg.png') || '/static/img/logo-kkg.png';
+  const rawBody = String(suratData?.isi_surat || '').trim();
+  const hasEmbeddedKop = /PEMERINTAH\s+(KABUPATEN|KOTA|DAERAH)/i.test(rawBody.slice(0, 260)) && /DINAS\s+PENDIDIKAN/i.test(rawBody.slice(0, 320));
+  if (hasEmbeddedKop) {
+    return `<pre style="white-space:pre-wrap;word-wrap:break-word;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:1.5;margin:0;">${escapeHtml(rawBody)}</pre>`;
+  }
+
+  const jenis = String(suratData?.jenis_kegiatan || 'Kegiatan KKG').trim();
+  const nomor = String(suratData?.nomor_surat || '-').trim();
+  const lampiran = String(suratData?.lampiran || '-').trim() || '-';
+  const isTugas = /tugas|spt|penugasan/i.test(jenis) || /\/ST\//i.test(nomor);
+  const perihal = isTugas
+    ? (/^surat\s+tugas/i.test(jenis) ? jenis : `Surat Tugas ${jenis}`)
+    : (/^undangan\b/i.test(jenis) ? jenis : `Undangan ${jenis}`);
+  const cleanBody = rawBody.replace(/\[LAMPIRAN_STRUKTUR\]/g, '').trim();
+  const tanggalCetak = new Date(suratData?.created_at || Date.now()).toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'long', year: 'numeric'
+  });
+  const titimangsa = kecText ? `${kecText}, ${tanggalCetak}` : tanggalCetak;
+  const namaKetua = s.nama_ketua || suratData?.penanggung_jawab || 'Ketua KKG';
+  const nipKetua = s.nip_ketua || '................................';
+
+  return `
+    <div style="font-family:'Times New Roman',Times,serif;color:#000;line-height:1.5;font-size:12pt;">
+      <div style="display:flex;align-items:center;gap:14px;padding-bottom:10px;margin-bottom:14px;border-bottom:3px double #000;">
+        <img src="${escapeHtml(logoUrl)}" alt="Logo KKG" style="width:64px;height:64px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
+        <div style="flex:1;text-align:center;">
+          <div style="font-size:11pt;font-weight:bold;">${escapeHtml(kabHeader)}</div>
+          <div style="font-size:12pt;font-weight:bold;">DINAS PENDIDIKAN</div>
+          <div style="font-size:12pt;font-weight:bold;">${escapeHtml(namaKkg)}</div>
+          ${kecText ? `<div style="font-size:11pt;font-weight:bold;">KECAMATAN ${escapeHtml(kecText.toUpperCase())}</div>` : ''}
+          ${alamatText ? `<div style="font-size:10pt;font-style:italic;">${escapeHtml(alamatText)}</div>` : ''}
+        </div>
+      </div>
+
+      ${isTugas ? `
+        <div style="text-align:center;margin-bottom:16px;">
+          <div style="font-size:13pt;font-weight:bold;text-decoration:underline;">SURAT TUGAS</div>
+          <div style="font-size:11pt;">Nomor: ${escapeHtml(nomor)}</div>
+        </div>
+      ` : `
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:11.5pt;">
+          <tr><td style="width:90px;vertical-align:top;">Nomor</td><td style="width:14px;vertical-align:top;">:</td><td>${escapeHtml(nomor)}</td></tr>
+          <tr><td style="vertical-align:top;">Lampiran</td><td style="vertical-align:top;">:</td><td>${escapeHtml(lampiran)}</td></tr>
+          <tr><td style="vertical-align:top;">Perihal</td><td style="vertical-align:top;">:</td><td><strong>${escapeHtml(perihal)}</strong></td></tr>
+        </table>
+      `}
+
+      <div style="white-space:pre-wrap;text-align:justify;margin-bottom:20px;">${escapeHtml(cleanBody)}</div>
+
+      <table style="width:100%;border-collapse:collapse;margin-top:20px;">
+        <tr>
+          <td style="width:55%;"></td>
+          <td style="width:45%;text-align:center;">
+            <div>${escapeHtml(titimangsa)}</div>
+            <div style="margin-bottom:58px;">Ketua ${escapeHtml(s.nama_kkg || 'KKG')}</div>
+            <div style="font-weight:bold;text-decoration:underline;">${escapeHtml(namaKetua)}</div>
+            <div style="font-size:11pt;">NIP. ${escapeHtml(nipKetua)}</div>
+          </td>
+        </tr>
+      </table>
+
+      <div style="margin-top:18px;font-size:10.5pt;">
+        <div style="text-decoration:underline;">Tembusan:</div>
+        <div>1. Pengawas Pembina ${escapeHtml(s.nama_kkg || 'Gugus')}</div>
+        <div>2. Arsip</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderUndanganPreview(suratData) {
+  const suratContentEl = document.getElementById('surat-content');
+  if (!suratContentEl) return;
+  suratContentEl.classList.remove('hidden');
+  suratContentEl.classList.remove('whitespace-pre-wrap');
+  suratContentEl.innerHTML = buildUndanganOfficialHtml(suratData);
+}
+
 window.downloadSuratPDF = function () {
   if (currentSuratData?.tipe_surat === 'sppd') {
     const meta = currentSuratData.metadata || currentSuratData;
     const win = window.open('', '_blank');
+    if (!win) return showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak PDF.', 'warning');
+    const styleHref = new URL('/static/style.css', window.location.origin).href;
     win.document.write(`
       <!DOCTYPE html>
-      <html>
+      <html lang="id">
       <head>
+        <meta charset="utf-8">
         <title>Paket SPT & SPPD - ${escapeHtml(meta.sekolah_asal_nama || 'KKG')}</title>
+        <link rel="stylesheet" href="${escapeHtml(styleHref)}">
         <style>
           @page { size: A4; margin: 15mm 15mm 15mm 20mm; }
           body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.35; color: #000; margin: 0; padding: 0; background: #fff; }
+          .hidden { display: none !important; }
           .page-print { page-break-after: always; break-after: page; min-height: 98vh; box-sizing: border-box; padding-bottom: 20px; }
           .page-print:last-child { page-break-after: avoid; break-after: avoid; }
           table { width: 100%; border-collapse: collapse; }
           @media print {
-            body { padding: 0; margin: 0; }
+            body { padding: 0; margin: 0; background: #fff !important; }
+            .hidden { display: none !important; }
             .page-print { page-break-after: always; break-after: page; }
             .page-print:last-child { page-break-after: avoid; break-after: avoid; }
           }
@@ -1380,7 +1483,7 @@ window.downloadSuratPDF = function () {
         <div class="page-print">${getVisumPageHtml(meta)}</div>
         <div class="page-print">${getLhpPageHtml(meta)}</div>
         <script>
-          setTimeout(function() { window.print(); }, 500);
+          window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 400); });
         </script>
       </body>
       </html>
@@ -1389,16 +1492,18 @@ window.downloadSuratPDF = function () {
     return;
   }
 
-  const content = document.getElementById('surat-content').textContent;
-  if (!content) return;
+  const rawContent = currentSuratData?.isi_surat || document.getElementById('surat-content')?.textContent || '';
+  if (!rawContent.trim()) return;
 
   const win = window.open('', '_blank');
+  if (!win) return showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak PDF.', 'warning');
   win.document.write(`
     <!DOCTYPE html>
-      <html><head>
-        <title>Surat Undangan - ${escapeHtml(state.settings?.nama_kkg || 'Portal KKG')}</title>
+      <html lang="id"><head>
+        <meta charset="utf-8">
+        <title>Surat - ${escapeHtml(state.settings?.nama_kkg || 'Portal KKG')}</title>
         <style>
-          @page {size: A4; margin: 2.5cm 2cm 2cm 2.5cm; }
+          @page { size: A4; margin: 2.5cm 2cm 2cm 2.5cm; }
           body {
             font-family: 'Times New Roman', Times, serif;
             font-size: 12pt;
@@ -1407,23 +1512,17 @@ window.downloadSuratPDF = function () {
             margin: auto;
             padding: 20px;
             color: #000;
-          }
-          pre {
-            white-space: pre-wrap;
-            word-wrap: break-word;
-            font-family: 'Times New Roman', Times, serif;
-            font-size: 12pt;
-            margin: 0;
+            background: #fff;
           }
           @media print {
-            body {padding: 0; } 
+            body { padding: 0; max-width: none; }
           }
         </style>
       </head>
       <body>
-        <pre>${escapeHtml(content)}</pre>
+        ${buildUndanganOfficialHtml(currentSuratData || { isi_surat: rawContent })}
         <script>
-          setTimeout(function() {window.print(); }, 500);
+          window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 350); });
         </script>
       </body></html>
   `);
@@ -1459,7 +1558,11 @@ window.downloadSuratDocx = async function () {
     // Get blob and download
     const blob = await response.blob();
     const isSppd = currentSuratData?.tipe_surat === 'sppd';
-    const prefix = isSppd ? 'Paket_SPT_SPPD' : 'Surat_Undangan';
+    const isTugas = !isSppd && (
+      /tugas|spt|penugasan/i.test(currentSuratData?.jenis_kegiatan || '') ||
+      /\/ST\//i.test(currentSuratData?.nomor_surat || '')
+    );
+    const prefix = isSppd ? 'Paket_SPT_SPPD' : (isTugas ? 'Surat_Tugas' : 'Surat_Undangan');
     const cleanName = isSppd
       ? (currentSuratData.metadata?.sekolah_asal_nama || 'Sekolah').replace(/[^a-zA-Z0-9]/g, '_')
       : (currentSuratData.jenis_kegiatan || 'KKG').replace(/[^a-zA-Z0-9]/g, '_');
@@ -1633,7 +1736,9 @@ window.downloadSuratDocxClientSide = async function () {
       }]
     });
 
-    const filename = `Surat_Undangan_${currentSuratData?.jenis_kegiatan || 'KKG'}_${new Date().toISOString().slice(0, 10)}.docx`.replace(/\s+/g, '_');
+    const isTugas = /tugas|spt|penugasan/i.test(currentSuratData?.jenis_kegiatan || '') || /\/ST\//i.test(currentSuratData?.nomor_surat || '');
+    const prefix = isTugas ? 'Surat_Tugas' : 'Surat_Undangan';
+    const filename = `${prefix}_${currentSuratData?.jenis_kegiatan || 'KKG'}_${new Date().toISOString().slice(0, 10)}.docx`.replace(/\s+/g, '_');
 
     docx.Packer.toBlob(doc).then(blob => {
       saveAs(blob, filename);
@@ -1646,7 +1751,7 @@ window.downloadSuratDocxClientSide = async function () {
 }
 
 window.editSuratContent = function () {
-  const content = document.getElementById('surat-content').textContent;
+  const content = currentSuratData?.isi_surat ?? document.getElementById('surat-content').textContent;
   document.getElementById('surat-edit-textarea').value = content;
   document.getElementById('surat-content').classList.add('hidden');
   document.getElementById('surat-edit-mode').classList.remove('hidden');
@@ -1662,10 +1767,10 @@ window.saveSuratEdit = async function () {
 
   try {
     // Update stored data locally first
-    document.getElementById('surat-content').textContent = newContent;
     if (currentSuratData) {
       currentSuratData.isi_surat = newContent;
     }
+    renderUndanganPreview(currentSuratData || { isi_surat: newContent });
 
     // If it's a saved surat (has ID), update in database
     if (currentSuratData && currentSuratData.id) {
@@ -1753,11 +1858,7 @@ window.viewSurat = async function (id) {
       document.getElementById('sppd-preview-tabs-container')?.classList.add('hidden');
       document.getElementById('sppd-rendered-preview')?.classList.add('hidden');
       document.getElementById('edit-surat-btn')?.classList.remove('hidden');
-      const suratContentEl = document.getElementById('surat-content');
-      if (suratContentEl) {
-        suratContentEl.classList.remove('hidden');
-        suratContentEl.textContent = res.data.isi_surat;
-      }
+      renderUndanganPreview(res.data);
       document.getElementById('surat-result')?.classList.remove('hidden');
       document.getElementById('surat-result')?.scrollIntoView({ behavior: 'smooth' });
     }
@@ -2003,7 +2104,8 @@ function generateTempNomorSurat(jenis) {
   };
   const code = jenisCode[jenis] || 'SRT';
   const num = String(Math.floor(Math.random() * 100) + 1).padStart(3, '0');
-  return `${num}/KKG-G3/${code}/${month}/${year}`;
+  const kodeKkg = state.settings?.kode_surat_kkg || (state.settings?.gugus ? `KKG-G${state.settings.gugus}` : 'KKG');
+  return `${num}/${kodeKkg}/${code}/${month}/${year}`;
 }
 
 // Wrap content with Kop Surat and Signature
@@ -2068,7 +2170,8 @@ window.generateFromTemplateNew = async function () {
     // Replace content
     let content = selectedTemplate.konten.replace(/\{\{(nama_kkg|kecamatan|kabupaten|alamat_sekretariat)\}\}/g, (_token, key) => state.settings?.[key] || '');
     for (const [key, value] of Object.entries(data)) {
-      content = content.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), value);
+      const escapedKey = String(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      content = content.replace(new RegExp(`\\{\\{${escapedKey}\\}\\}`, 'g'), () => String(value));
     }
 
     // Generate nomor
@@ -2088,8 +2191,11 @@ window.generateFromTemplateNew = async function () {
       created_at: new Date().toISOString()
     };
 
-    // Show
-    document.getElementById('surat-content').textContent = fullContent;
+    // Show (hide any prior SPPD preview)
+    document.getElementById('sppd-preview-tabs-container')?.classList.add('hidden');
+    document.getElementById('sppd-rendered-preview')?.classList.add('hidden');
+    document.getElementById('edit-surat-btn')?.classList.remove('hidden');
+    renderUndanganPreview(currentSuratData);
     document.getElementById('surat-result').classList.remove('hidden');
     document.getElementById('surat-result').scrollIntoView({ behavior: 'smooth' });
 

@@ -79,7 +79,6 @@ export const THEME_PRESETS: Record<string, {
 
 export function getThemeCss(themeKey: string = 'teal'): string {
   const t = THEME_PRESETS[themeKey] || THEME_PRESETS.teal;
-  if (t.id === 'teal') return '';
   return `
     :root {
       --color-primary: ${t.primary} !important;
@@ -89,6 +88,7 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       --color-brand-primary: ${t.primary} !important;
       --color-brand-secondary: ${t.dark} !important;
       --color-brand-accent: ${t.primary} !important;
+      --kkg-primary: ${t.primary} !important;
       --theme-glow: ${t.glow} !important;
       --mono-link: ${t.primary} !important;
       --studio-action: ${t.primary} !important;
@@ -98,13 +98,13 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       --os-forest: ${t.deepDark} !important;
       --os-focus: ${t.primary} !important;
     }
-    .workspace-shell.wk-paper-studio.wk-paper-home {
+    html:not(.dark) .workspace-shell.wk-paper-studio.wk-paper-home {
       --mono-link: ${t.primary} !important;
       --studio-action: ${t.primary} !important;
       --studio-action-hover: ${t.dark} !important;
       --studio-action-soft: ${t.cardLight} !important;
     }
-    .feature-workspace {
+    html:not(.dark) .feature-workspace {
       --fw-accent: ${t.primary} !important;
       --fw-dark: ${t.deepDark} !important;
       --fw-soft: ${t.cardLight} !important;
@@ -113,6 +113,12 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       --page-accent-2: ${t.accent} !important;
       --page-soft: ${t.cardLight} !important;
       --page-ink: ${t.deepDark} !important;
+    }
+    .dark .feature-workspace {
+      --fw-accent: ${t.primary} !important;
+      --os-focus: ${t.cardLight} !important;
+      --page-accent: ${t.primary} !important;
+      --page-accent-2: ${t.dark} !important;
     }
     .rk-landing {
       --brand: ${t.primary} !important;
@@ -123,7 +129,7 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       --band-bg: ${t.deepDark} !important;
       --band-card: ${t.accent} !important;
     }
-    body {
+    html:not(.dark) body {
       background-image:
         radial-gradient(ellipse 600px 400px at 85% 10%, ${t.glow}, transparent),
         radial-gradient(ellipse 500px 500px at 10% 80%, ${t.glow}, transparent) !important;
@@ -145,13 +151,13 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* Text colors */
-    .text-teal-500, .text-teal-600, .text-teal-700, .text-primary-500, .text-primary-600 {
+    html:not(.dark) .text-teal-500, html:not(.dark) .text-teal-600, html:not(.dark) .text-teal-700, .text-primary-500, .text-primary-600 {
       color: ${t.primary} !important;
     }
-    .text-teal-950, .text-teal-900 {
+    html:not(.dark) .text-teal-950, html:not(.dark) .text-teal-900 {
       color: ${t.accent} !important;
     }
-    .hover\\:text-teal-600:hover, .hover\\:text-teal-500:hover, .group:hover .group-hover\\:text-teal-600 {
+    html:not(.dark) .hover\\:text-teal-600:hover, html:not(.dark) .hover\\:text-teal-500:hover, html:not(.dark) .group:hover .group-hover\\:text-teal-600 {
       color: ${t.dark} !important;
     }
 
@@ -163,14 +169,14 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       border-color: ${t.primary} !important;
     }
 
-    /* Light tints & badges */
-    .bg-teal-50, .bg-teal-50\\/50, .bg-teal-500\\/5, .bg-teal-500\\/10 {
+    /* Light tints & badges (guarded for light mode so dark mode never leaks) */
+    html:not(.dark) .bg-teal-50, html:not(.dark) .bg-teal-50\\/50, html:not(.dark) .bg-teal-500\\/5, html:not(.dark) .bg-teal-500\\/10 {
       background-color: ${t.light} !important;
     }
-    .bg-teal-100, .hover\\:bg-teal-100:hover {
+    html:not(.dark) .bg-teal-100, html:not(.dark) .hover\\:bg-teal-100:hover {
       background-color: ${t.cardLight} !important;
     }
-    .border-teal-500\\/10, .border-teal-500\\/20, .border-teal-100, .border-teal-200 {
+    html:not(.dark) .border-teal-500\\/10, html:not(.dark) .border-teal-500\\/20, html:not(.dark) .border-teal-100, html:not(.dark) .border-teal-200 {
       border-color: ${t.cardLight} !important;
     }
 
@@ -193,7 +199,55 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       --tw-shadow-color: ${t.glow} !important;
     }
 
+    /* Control Workspace (Admin Mode) — remap legacy indigo utility classes to active theme */
+    .control-workspace .bg-indigo-600,
+    .control-workspace .bg-indigo-700,
+    .control-workspace .group:hover .group-hover\\:bg-indigo-600 {
+      background-color: ${t.primary} !important;
+      border-color: ${t.primary} !important;
+    }
+    .control-workspace .hover\\:bg-indigo-700:hover,
+    .control-workspace .hover\\:bg-indigo-600:hover {
+      background-color: ${t.dark} !important;
+      border-color: ${t.dark} !important;
+    }
+    html:not(.dark) .control-workspace .text-indigo-600,
+    html:not(.dark) .control-workspace .text-indigo-700,
+    html:not(.dark) .control-workspace .text-indigo-800 {
+      color: ${t.primary} !important;
+    }
+    html:not(.dark) .control-workspace .bg-indigo-50,
+    html:not(.dark) .control-workspace .bg-indigo-50\\/60,
+    html:not(.dark) .control-workspace .bg-indigo-50\\/70,
+    html:not(.dark) .control-workspace .hover\\:bg-indigo-50\\/70:hover,
+    html:not(.dark) .control-workspace .from-indigo-50 {
+      background-color: ${t.light} !important;
+      --tw-gradient-from: ${t.light} var(--tw-gradient-from-position) !important;
+    }
+    html:not(.dark) .control-workspace .bg-indigo-100,
+    html:not(.dark) .control-workspace .bg-indigo-100\\/70 {
+      background-color: ${t.cardLight} !important;
+    }
+    html:not(.dark) .control-workspace .border-indigo-100,
+    html:not(.dark) .control-workspace .border-indigo-200,
+    html:not(.dark) .control-workspace .border-indigo-200\\/80,
+    html:not(.dark) .control-workspace .hover\\:border-indigo-200:hover,
+    html:not(.dark) .control-workspace .hover\\:border-indigo-400:hover {
+      border-color: ${t.cardLight} !important;
+    }
+    .control-workspace .border-indigo-600,
+    .control-workspace .focus\\:border-indigo-500:focus {
+      border-color: ${t.primary} !important;
+    }
+
     /* Persistent Sidebar & Navigation */
+    .workspace-shell.wk-organic-studio {
+      --os-forest: ${t.deepDark} !important;
+      --os-leaf: ${t.primary} !important;
+      --os-mint: ${t.cardLight} !important;
+      --os-nav-ink: #ffffff !important;
+      --os-nav-muted: rgba(255, 255, 255, 0.74) !important;
+    }
     .workspace-shell.wk-organic-studio .wk-persistent-sidebar,
     .workspace-shell.wk-organic-studio .wk-drawer {
       background: linear-gradient(158deg, ${t.accent} 0%, ${t.dark} 52%, ${t.deepDark} 100%) !important;
@@ -205,14 +259,57 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       background: linear-gradient(118deg, ${t.accent}, ${t.dark}) !important;
       border-color: ${t.primary} !important;
       color: #ffffff !important;
+      box-shadow: 0 14px 28px ${t.glow} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome::before {
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 0 0 46px rgba(255, 255, 255, 0.04), 0 0 0 92px rgba(255, 255, 255, 0.025) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-kicker,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome h1 span,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda h2 > i,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda .wk-text-link {
+      color: ${t.cardLight} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome-description,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-welcome-context,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-today,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-today strong,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda .wk-empty > span,
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda .wk-agenda-list p {
+      color: rgba(255, 255, 255, 0.85) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-primary {
+      background: ${t.cardLight} !important;
+      color: ${t.deepDark} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-primary:hover {
+      background: #ffffff !important;
+      color: ${t.deepDark} !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-secondary {
+      color: #ffffff !important;
+      background: rgba(255, 255, 255, 0.1) !important;
+      border-color: rgba(255, 255, 255, 0.34) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-hero-secondary:hover {
+      background: rgba(255, 255, 255, 0.18) !important;
+    }
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-studio-agenda {
+      background: rgba(255, 255, 255, 0.1) !important;
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      color: #ffffff !important;
     }
     .wk-organic-studio .wk-persistent-link.wk-persistent-active,
-    .wk-organic-studio .wk-drawer .wk-nav-item.wk-nav-active {
-      color: ${t.dark} !important;
+    .wk-organic-studio .wk-persistent-link[data-feature].wk-persistent-active,
+    .wk-organic-studio .wk-drawer .wk-nav-item.wk-nav-active,
+    .wk-organic-studio .wk-drawer .wk-nav-item[data-feature].wk-nav-active {
+      color: ${t.deepDark} !important;
       background: ${t.cardLight} !important;
       border-color: ${t.cardLight} !important;
     }
-    .wk-organic-studio :is(.wk-persistent-active, .wk-nav-active) > i {
+    .wk-organic-studio :is(.wk-persistent-active, .wk-nav-active) > i,
+    .wk-organic-studio :is(.wk-persistent-active, .wk-nav-active)[data-feature] > i {
       color: ${t.primary} !important;
       background: #ffffff !important;
     }
@@ -220,14 +317,14 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     .wk-top-active::after {
       background: ${t.primary} !important;
     }
-    .wk-organic-studio .wk-top-link.wk-top-active,
-    .wk-top-link.wk-top-active {
+    html:not(.dark) .wk-organic-studio .wk-top-link.wk-top-active,
+    html:not(.dark) .wk-top-link.wk-top-active {
       color: ${t.primary} !important;
     }
 
     /* Canvas & Studio Page Backgrounds */
-    .workspace-shell.wk-paper-studio,
-    .workspace-shell.wk-paper-studio.wk-paper-home {
+    html:not(.dark) .workspace-shell.wk-paper-studio,
+    html:not(.dark) .workspace-shell.wk-paper-studio.wk-paper-home {
       --mono-canvas: ${t.light} !important;
       --mono-soft: ${t.light} !important;
       --mono-line: ${t.cardLight} !important;
@@ -239,21 +336,21 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* Admin / Workspace Management Card on Home */
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-management,
-    .wk-management {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-management,
+    html:not(.dark) .wk-management {
       background: ${t.light} !important;
       border: 1px solid ${t.cardLight} !important;
     }
-    .wk-management .wk-eyebrow {
+    html:not(.dark) .wk-management .wk-eyebrow {
       background: ${t.cardLight} !important;
       color: ${t.accent} !important;
     }
-    .wk-management .wk-management-links a,
-    .wk-management a {
+    html:not(.dark) .wk-management .wk-management-links a,
+    html:not(.dark) .wk-management a {
       color: ${t.primary} !important;
     }
-    .wk-management .wk-management-links a:hover,
-    .wk-management a:hover {
+    html:not(.dark) .wk-management .wk-management-links a:hover,
+    html:not(.dark) .wk-management a:hover {
       color: ${t.dark} !important;
     }
     .wk-approval-summary i,
@@ -262,28 +359,28 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* Community Access & Links on Home */
-    .wk-paper-studio.wk-paper-home .wk-studio-community-links button:hover {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-community-links button:hover {
       background: ${t.cardLight} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-documents-empty {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-documents-empty {
       background: ${t.light} !important;
       border-color: ${t.cardLight} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-empty-file {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-empty-file {
       color: ${t.primary} !important;
     }
-    .wk-announcement-list li button:hover strong {
+    html:not(.dark) .wk-announcement-list li button:hover strong {
       color: ${t.primary} !important;
     }
-    .wk-discussion-icon {
+    html:not(.dark) .wk-discussion-icon {
       color: ${t.primary} !important;
     }
-    .wk-discussion-list li button:hover strong {
+    html:not(.dark) .wk-discussion-list li button:hover strong {
       color: ${t.primary} !important;
     }
 
     /* Admin Dashboard Metric Grids */
-    #panel-dashboard > .grid:has(#metric-new-users) > div {
+    html:not(.dark) #panel-dashboard > .grid:has(#metric-new-users) > div {
       background: ${t.light} !important;
       border-color: ${t.cardLight} !important;
     }
@@ -292,13 +389,13 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* AI Monitor & Slide Studio */
-    .ai-generation-notice {
+    html:not(.dark) .ai-generation-notice {
       background: ${t.cardLight} !important;
       border-color: ${t.primary}33 !important;
       border-top-color: ${t.primary} !important;
       color: ${t.deepDark} !important;
     }
-    .slide-classroom-studio {
+    html:not(.dark) .slide-classroom-studio {
       --slide-accent: ${t.primary} !important;
       --slide-soft: ${t.cardLight} !important;
       --slide-line: ${t.cardLight} !important;
@@ -311,35 +408,46 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
     .wk-paper-studio.wk-paper-home .wk-studio-launch-primary:hover {
       background: linear-gradient(130deg, ${t.dark}, ${t.deepDark}) !important;
+      box-shadow: 0 10px 22px ${t.glow} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
+    .wk-paper-studio.wk-paper-home .wk-dashboard .wk-studio-launch-primary .wk-studio-launch-icon {
+      background: rgba(255, 255, 255, 0.18) !important;
+      color: #ffffff !important;
+    }
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-launch-cp {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}33 !important;
       color: ${t.deepDark} !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-studio-launch-cp .wk-studio-launch-icon {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-dashboard .wk-studio-launch-cp .wk-studio-launch-icon,
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-launch-cp .wk-studio-launch-icon {
+      background: #ffffff !important;
       color: ${t.primary} !important;
+      border: 1px solid ${t.primary}28 !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-studio-launch-cp small {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-studio-launch-cp small {
       color: ${t.accent}dd !important;
     }
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool-icon,
-    .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool:hover {
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool-icon,
+    html:not(.dark) .wk-paper-studio.wk-paper-home .wk-green-dashboard .wk-support-tool:hover {
       color: ${t.primary} !important;
     }
-    .wk-paper-studio .wk-paper-dashboard .wk-open-document,
-    .wk-open-document {
+    .wk-paper-studio.wk-paper-home .wk-green-dashboard button:focus-visible {
+      outline-color: ${t.primary} !important;
+    }
+    html:not(.dark) .wk-paper-studio .wk-paper-dashboard .wk-open-document,
+    html:not(.dark) .wk-open-document {
       background: ${t.cardLight} !important;
       color: ${t.accent} !important;
       border: 1px solid ${t.primary}22 !important;
     }
-    .wk-paper-studio .wk-paper-dashboard .wk-open-document:hover,
-    .wk-open-document:hover {
+    html:not(.dark) .wk-paper-studio .wk-paper-dashboard .wk-open-document:hover,
+    html:not(.dark) .wk-open-document:hover {
       background: ${t.light} !important;
       color: ${t.primary} !important;
       border-color: ${t.primary} !important;
     }
-    .wk-section-kicker {
+    html:not(.dark) .wk-section-kicker {
       color: ${t.primary} !important;
     }
 
@@ -350,24 +458,40 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       border-color: ${t.primary}44 !important;
       color: #ffffff !important;
     }
+    #panel-dashboard > :first-child h2,
+    .ui-admin-actions h2 {
+      color: #ffffff !important;
+    }
     #panel-dashboard > :first-child p,
     .ui-admin-actions p {
       color: ${t.cardLight} !important;
     }
     #panel-dashboard > :first-child #dashboard-mode-label {
-      background: rgba(255, 255, 255, 0.12) !important;
-      border-color: rgba(255, 255, 255, 0.25) !important;
+      background: rgba(255, 255, 255, 0.14) !important;
+      border-color: rgba(255, 255, 255, 0.28) !important;
       color: #ffffff !important;
+    }
+    #panel-dashboard > :first-child .flex-wrap > button:first-child {
+      background: ${t.cardLight} !important;
+      border-color: transparent !important;
+      color: ${t.deepDark} !important;
+    }
+    #panel-dashboard > :first-child .flex-wrap > button:first-child:hover {
+      background: #ffffff !important;
+      color: ${t.deepDark} !important;
     }
     #panel-dashboard > :first-child .flex-wrap > button:not(:first-child) {
       background: rgba(255, 255, 255, 0.12) !important;
       border-color: rgba(255, 255, 255, 0.25) !important;
       color: #ffffff !important;
     }
+    #panel-dashboard > :first-child .flex-wrap > button:not(:first-child) i {
+      color: ${t.cardLight} !important;
+    }
     #panel-dashboard > :first-child .flex-wrap > button:not(:first-child):hover {
       background: rgba(255, 255, 255, 0.22) !important;
     }
-    #panel-dashboard > .grid:has(#total-guru) > div > div:first-child > span:first-child {
+    html:not(.dark) #panel-dashboard > .grid:has(#total-guru) > div > div:first-child > span:first-child {
       background: ${t.cardLight} !important;
       color: ${t.primary} !important;
       border-color: ${t.primary}33 !important;
@@ -375,12 +499,12 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     #panel-dashboard > .grid:has(#total-guru) > div:hover {
       border-color: ${t.primary}66 !important;
     }
-    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn).bg-primary-600 {
+    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn):is(.bg-primary-600, .bg-indigo-600) {
       background-color: ${t.primary} !important;
       border-color: ${t.primary} !important;
       color: #ffffff !important;
     }
-    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn).bg-primary-600:hover {
+    #panel-dashboard :is(#dash-period-7, #dash-period-30, #dash-period-90, #density-comfort-btn, #density-compact-btn):is(.bg-primary-600, .bg-indigo-600):hover {
       background-color: ${t.dark} !important;
       border-color: ${t.dark} !important;
     }
@@ -433,14 +557,14 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* 8 Dimensi Profil Lulusan Chips (RPP) */
-    .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag,
-    #profil-tags .rpp-tag {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag,
+    html:not(.dark) #profil-tags .rpp-tag {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}44 !important;
       color: ${t.accent} !important;
     }
-    .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:hover,
-    #profil-tags .rpp-tag:hover {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:hover,
+    html:not(.dark) #profil-tags .rpp-tag:hover {
       background: ${t.light} !important;
       border-color: ${t.primary} !important;
       color: ${t.primary} !important;
@@ -453,18 +577,18 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* Step Badges, Section Title Icons & Accents */
-    .feature-workspace .fw-heading-icon,
-    .fw-section-title > i,
-    .fw-section-title i {
+    html:not(.dark) .feature-workspace .fw-heading-icon,
+    html:not(.dark) .fw-section-title > i,
+    html:not(.dark) .fw-section-title i {
       color: ${t.primary} !important;
     }
-    .feature-workspace .fw-badge,
-    .feature-workspace[data-feature-page] .fw-badge {
+    html:not(.dark) .feature-workspace .fw-badge,
+    html:not(.dark) .feature-workspace[data-feature-page] .fw-badge {
       background-color: ${t.cardLight} !important;
       color: ${t.accent} !important;
       border-color: ${t.primary}44 !important;
     }
-    .feature-workspace[data-feature-page] .fw-form-progress .fw-progress-steps > li.done .fw-step-count {
+    html:not(.dark) .feature-workspace[data-feature-page] .fw-form-progress .fw-progress-steps > li.done .fw-step-count {
       background: ${t.cardLight} !important;
       color: ${t.accent} !important;
       border-color: ${t.primary} !important;
@@ -488,8 +612,8 @@ export function getThemeCss(themeKey: string = 'teal'): string {
       border-color: ${t.primary} !important;
       color: #ffffff !important;
     }
-    .ui-loading-card i,
-    .ui-page-loading i {
+    html:not(.dark) .ui-loading-card i,
+    html:not(.dark) .ui-page-loading i {
       color: ${t.primary};
     }
 
@@ -620,7 +744,21 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
       } catch (e) {}
     })();
   </script>
+  <div id="a11y-live-region" role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
   <div id="boot-skeleton" aria-hidden="true"><span>Memuat RuangKKG…</span></div>
+  <script>
+    if (typeof window.announce !== 'function') {
+      window.announce = function(message, priority) {
+        var el = document.getElementById('a11y-live-region');
+        if (!el) return;
+        el.setAttribute('aria-live', priority === 'assertive' ? 'assertive' : 'polite');
+        el.textContent = '';
+        requestAnimationFrame(function() {
+          el.textContent = String(message || '');
+        });
+      };
+    }
+  </script>
   <div id="app">
     <!-- Pre-rendered Semantic Landing Page (Paket 1 Redesign) -->
     <div class="rk-landing" id="landing-root">
@@ -726,7 +864,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
             <ul class="m-sections">
               <li style="--i:0"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Identitas &amp; 8 Dimensi Profil Lulusan (BSKAP 058/2025)</li>
               <li style="--i:1"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Alur Memahami · Mengaplikasi · Merefleksi</li>
-              <li style="--i:2"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Strategi diferensiasi &amp; LKPD siap cetak</li>
+              <li style="--i:2"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Strategi diferensiasi &amp; LKM siap cetak</li>
               <li style="--i:3"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Asesmen formatif–sumatif &amp; rubrik KKTP</li>
             </ul>
             <div class="m-foot"><span class="m-hint">Kop sekolah otomatis · siap sunting</span><span class="m-send ghost">Ekspor .docx</span></div>
@@ -780,7 +918,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
               <tbody>
                 <tr><td>Ganjil</td><td>108 Hari</td><td><span class="kaldik-badge">MPLS · ANBK · SAS</span></td></tr>
                 <tr><td>Genap</td><td>104 Hari</td><td><span class="kaldik-badge warn">US SD · SAT · Rapor</span></td></tr>
-                <tr><td>Pembiasaan</td><td>Tiap Selasa</td><td><span class="kaldik-badge">Literasi Pagi 20–30m</span></td></tr>
+                <tr><td>Pembiasaan</td><td>Setiap Pekan</td><td><span class="kaldik-badge">Literasi Pagi 20–30m</span></td></tr>
               </tbody>
             </table>
             <div class="m-foot"><span class="m-hint">9 template program + RAB otomatis</span><span class="m-send ghost">Ekspor .xlsx &amp; .docx</span></div>
@@ -810,7 +948,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
         </div>
         <div>
           <form class="verify-form" id="landingVerifyForm" novalidate>
-            <input type="text" class="verify-input" id="landingVerifyInput" placeholder="Masukkan nomor sertifikat atau token QR (mis. 421.2/001/KKG/2026)" autocomplete="off" aria-label="Nomor sertifikat atau token QR" />
+            <input type="text" class="verify-input" id="landingVerifyInput" placeholder="Masukkan nomor sertifikat atau token QR (mis. 421.2/001/KKG/${new Date().getFullYear()})" autocomplete="off" aria-label="Nomor sertifikat atau token QR" />
             <button type="submit" class="btn btn-primary" id="landingVerifyBtn">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
               Verifikasi
@@ -917,7 +1055,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
           <div class="f-copy">
             <span class="f-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Buat RPP <span class="ai-chip">Deep Learning · UbD</span></span>
             <h2>Modul Ajar Pembelajaran Mendalam &amp; 8 Dimensi Profil Lulusan.</h2>
-            <p class="lede" style="margin-bottom:0">Susun draf RPP berbasis Deep Learning (Berkesadaran, Bermakna, Menggembirakan) dan Understanding by Design, lengkap dengan pengalaman belajar Memahami–Mengaplikasi–Merefleksi serta LKPD.</p>
+            <p class="lede" style="margin-bottom:0">Susun draf RPP berbasis Deep Learning (Berkesadaran, Bermakna, Menggembirakan) dan Understanding by Design, lengkap dengan pengalaman belajar Memahami–Mengaplikasi–Merefleksi serta LKM.</p>
             <ul class="checks">
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Integrasi 8 Dimensi Profil Lulusan sesuai BSKAP 058/2025</span></li>
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Diferensiasi konten, proses &amp; produk sesuai kebutuhan kelas SD</span></li>
@@ -930,7 +1068,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
               <div class="rppdoc">
                 <div class="rd-head"><b>Modul Ajar — Fotosintesis (IPAS Kelas 4)</b><span>Berkesadaran · Bermakna · Menggembirakan · 2 × 35 menit</span></div>
                 <div class="rd-sec"><b>1. Memahami (15 menit) · Penalaran Kritis</b><div class="ln" style="width:100%"></div><div class="ln" style="width:82%"></div></div>
-                <div class="rd-sec"><b>2. Mengaplikasi (40 menit) · Kolaborasi &amp; LKPD</b><div class="ln" style="width:96%"></div><div class="ln" style="width:100%"></div><div class="ln" style="width:74%"></div></div>
+                <div class="rd-sec"><b>2. Mengaplikasi (40 menit) · Kolaborasi &amp; LKM</b><div class="ln" style="width:96%"></div><div class="ln" style="width:100%"></div><div class="ln" style="width:74%"></div></div>
                 <div class="rd-sec"><b>3. Merefleksi (15 menit) · Rubrik KKTP</b><div class="ln" style="width:88%"></div><div class="ln" style="width:64%"></div></div>
                 <div class="rd-act"><span class="rd-btn">Unduh Word (.docx)</span><span class="rd-btn ghost">Sunting Draf</span></div>
               </div>
@@ -1054,7 +1192,7 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
             <ul class="checks">
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>7 Game SD interaktif: Kuis Cepat, Cocok Kata, Labirin Matematika &amp; lainnya</span></li>
               <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>TTS Studio AI otomatis menyusun grid, petunjuk mendatar/menurun &amp; kunci</span></li>
-              <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Ekspor lembar kerja TTS ke Word (.docx) untuk penugasan cetak siswa</span></li>
+              <li><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span><span>Ekspor lembar kerja TTS ke Word (.docx) untuk penugasan cetak murid</span></li>
             </ul>
           </div>
           <div class="f-visual">

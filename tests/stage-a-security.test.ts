@@ -20,9 +20,9 @@ let app: Hono;
 beforeEach(() => {
   vi.mocked(getCurrentUser).mockResolvedValue(null);
   db = new SqliteD1();
-  db.sqlite.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, nama TEXT, role TEXT, role_label TEXT, email TEXT, nip TEXT, no_hp TEXT, sekolah TEXT, mata_pelajaran TEXT, foto_url TEXT, created_at TEXT, status TEXT);
-    INSERT INTO users VALUES(1, 'Guru, "A"', 'user', NULL, 'contoh@example.test', '123', '08123', 'SD Uji', 'Matematika', NULL, '2026-01-01', 'active');
-    INSERT INTO users(id, nama, role, status) VALUES(2, 'Guru B', 'user', 'active');
+  db.sqlite.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, nama TEXT, role TEXT, role_label TEXT, role_extended TEXT, email TEXT, nip TEXT, no_hp TEXT, sekolah TEXT, mata_pelajaran TEXT, foto_url TEXT, created_at TEXT, status TEXT, is_approved INTEGER DEFAULT 1, is_active INTEGER DEFAULT 1);
+    INSERT INTO users VALUES(1, 'Guru, "A"', 'user', NULL, 'user', 'contoh@example.test', '123', '08123', 'SD Uji', 'Matematika', NULL, '2026-01-01', 'active', 1, 1);
+    INSERT INTO users(id, nama, role, role_extended, status, is_approved, is_active) VALUES(2, 'Guru B', 'user', 'user', 'active', 1, 1);
     CREATE TABLE kegiatan(id INTEGER PRIMARY KEY, tanggal TEXT);
     INSERT INTO kegiatan VALUES(1, '2026-09-01'), (2, '2026-10-05');
     CREATE TABLE absensi(user_id INTEGER, kegiatan_id INTEGER, status TEXT);
@@ -41,14 +41,13 @@ describe('Session gates and contact privacy', () => {
   it.each(['/absensi/rekap', '/absensi/rekap/export', '/absensi/kegiatan/2/absensi'])('guards attendance contact data at %s', async path => {
     expect((await request(path)).status).toBe(401);
   });
-  it('redacts anonymous teacher detail while retaining authenticated contact fields', async () => {
-    db.sqlite.exec("UPDATE users SET role_label = 'Guru Kelas' WHERE id = 1");
-    const anonymous = recordField(await readApiRecord(await request('/guru/1')), 'data');
-    expect(anonymous.nama).toBe('Guru, "A"');
-    expect(anonymous.role).toBe('Guru Kelas');
-    for (const field of ['email', 'nip', 'no_hp']) expect(anonymous).not.toHaveProperty(field);
+  it('blocks anonymous teacher detail with 401 and strips no_hp PII even for authenticated callers', async () => {
+    db.sqlite.exec("UPDATE users SET role_label = 'Guru Kelas', role_extended = NULL WHERE id = 1");
+    expect((await request('/guru/1')).status).toBe(401);
     vi.mocked(getCurrentUser).mockResolvedValue({ id: 1, role: 'user' } as any);
-    expect(recordField(await readApiRecord(await request('/guru/1')), 'data')).toMatchObject({ nip: '123', no_hp: '08123', email: 'contoh@example.test' });
+    const authed = recordField(await readApiRecord(await request('/guru/1')), 'data');
+    expect(authed).toMatchObject({ nama: 'Guru, "A"', role: 'Guru Kelas', nip: '123', email: 'contoh@example.test' });
+    expect(authed).not.toHaveProperty('no_hp');
   });
   it('permits an authenticated caller to reach normal payload validation', async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ id: 1, role: 'user' } as any);

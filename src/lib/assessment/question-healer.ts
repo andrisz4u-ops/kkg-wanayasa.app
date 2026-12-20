@@ -89,28 +89,87 @@ export const POINTER_ENTITY_NAMES: Record<string, string> = {
 };
 
 export const ENTITY_CLUES: Record<string, string> = {
-    lambung: 'Organ pencernaan yang memproduksi asam klorida (HCl) dan enzim pepsin untuk mencerna protein',
-    'usus halus': 'Saluran pencernaan tempat terjadinya penyerapan sari-sari makanan ke dalam pembuluh darah',
-    'usus besar': 'Saluran pencernaan yang berfungsi menyerap air dan membusukkan sisa makanan',
-    hati: 'Organ tubuh yang menghasilkan cairan empedu untuk membantu pencernaan lemak',
-    mulut: 'Bagian awal saluran pencernaan tempat terjadinya pencernaan mekanik dan kimiawi oleh enzim ptialin',
-    kerongkongan: 'Saluran pencernaan yang melakukan gerakan peristaltik untuk mendorong makanan ke lambung',
-    anus: 'Bagian akhir dari saluran pencernaan yang berfungsi mengeluarkan sisa makanan (feses)',
-    seri: 'Gigi pada manusia yang berbentuk pahat dan berfungsi untuk memotong makanan',
-    taring: 'Gigi pada manusia yang berbentuk runcing dan berfungsi untuk merobek makanan',
-    geraham: 'Gigi pada manusia yang memiliki permukaan lebar dan bergelombang untuk mengunyah makanan',
-    trakea: 'Saluran pernapasan berbentuk pipa yang tersusun dari cincin tulang rawan dan memiliki silia penyaring debu',
-    bronkus: 'Percabangan saluran pernapasan yang menghubungkan trakea dengan paru-paru kanan dan kiri',
-    alveolus: 'Gelembung-gelembung halus di dalam paru-paru tempat terjadinya pertukaran oksigen dan karbon dioksida',
-    diafragma: 'Otot utama pernapasan yang membatasi rongga dada dan rongga perut',
-    evaporasi: 'Peristiwa penguapan air dari permukaan bumi ke atmosfer karena panas matahari',
-    kondensasi: 'Peristiwa pengembunan uap air menjadi titik-titik air pembentuk awan di atmosfer',
-    presipitasi: 'Peristiwa jatuhnya titik-titik air dari atmosfer ke bumi dalam bentuk hujan',
-    sulawesi: 'Pulau di Indonesia yang berbentuk menyerupai huruf K dan memiliki fauna endemik anoa serta babirusa',
-    papua: 'Pulau di Indonesia yang memiliki puncak bersalju Jayawijaya dan fauna endemik burung cendrawasih',
-    sumatra: 'Pulau di Indonesia yang memiliki fauna endemik harimau sumatra dan bunga Rafflesia arnoldii',
-    kalimantan: 'Pulau di Indonesia yang terkenal dengan julukan Pulau Seribu Sungai dan habitat orangutan',
-    jawa: 'Pulau di Indonesia yang memiliki kepadatan penduduk tertinggi dan habitat badak bercula satu',
+    // Pencernaan & Detail Organ
+    lambung: 'organ pencernaan yang memproduksi asam klorida (HCl) dan enzim pepsin untuk mencerna protein',
+    rugae: 'lipatan pada dinding bagian dalam lambung yang membantu meremas makanan dan memperluas permukaan pencernaan',
+    kardia: 'bagian paling atas lambung yang menjadi pintu masuk makanan dari kerongkongan',
+    fundus: 'bagian lengkungan atas lambung tempat menyimpan makanan sementara sebelum dicerna lanjut',
+    pilorus: 'bagian bawah lambung yang mengatur keluarnya bubur makanan (kimus) menuju usus dua belas jari',
+    mulut: 'bagian awal saluran pencernaan tempat terjadinya pencernaan mekanik dan kimiawi oleh enzim ptialin',
+    kerongkongan: 'saluran pencernaan yang melakukan gerakan peristaltik untuk mendorong makanan ke lambung',
+    'usus halus': 'saluran pencernaan tempat terjadinya penyerapan sari-sari makanan ke dalam pembuluh darah',
+    'usus besar': 'saluran pencernaan yang berfungsi menyerap air dan membusukkan sisa makanan',
+    hati: 'organ tubuh yang menghasilkan cairan empedu untuk membantu pencernaan lemak',
+    pankreas: 'kelenjar pencernaan yang menghasilkan enzim amilase, tripsin, dan lipase menuju usus halus',
+    empedu: 'kantong kecil di bawah hati yang menampung cairan pengemulsi lemak',
+    anus: 'bagian akhir dari saluran pencernaan yang berfungsi mengeluarkan sisa makanan (feses)',
+    // Vili usus
+    vili: 'tonjolan halus mirip jari pada dinding usus halus yang memperluas bidang penyerapan sari makanan',
+    kapiler: 'pembuluh darah sangat halus tempat penyerapan glukosa dan asam amino di usus halus',
+    lakteal: 'pembuluh getah bening di dalam jonjot usus halus yang menyerap asam lemak dan gliserol',
+    epitel: 'lapisan sel terluar pada jonjot usus halus yang dilewati sari makanan saat diserap',
+    // Gigi
+    seri: 'gigi pada manusia yang berbentuk pahat dan berfungsi untuk memotong makanan',
+    taring: 'gigi pada manusia yang berbentuk runcing dan berfungsi untuk merobek makanan',
+    geraham: 'gigi pada manusia yang memiliki permukaan lebar dan bergelombang untuk mengunyah makanan',
+    'geraham depan': 'gigi di belakang gigi taring yang berfungsi menghaluskan dan mengunyah makanan',
+    'geraham belakang': 'gigi paling belakang berpermukaan lebar yang berfungsi menggiling makanan hingga lumat',
+    // Pernapasan
+    trakea: 'saluran pernapasan berbentuk pipa yang tersusun dari cincin tulang rawan dan memiliki silia penyaring debu',
+    hidung: 'organ terluar pernapasan yang dilengkapi rambut halus dan selaput lendir penyaring udara',
+    bronkus: 'percabangan saluran pernapasan yang menghubungkan trakea dengan paru-paru kanan dan kiri',
+    bronkiolus: 'cabang-cabang halus dari bronkus yang mengalirkan udara langsung menuju alveolus',
+    alveolus: 'gelembung-gelembung halus di dalam paru-paru tempat terjadinya pertukaran oksigen dan karbon dioksida',
+    diafragma: 'otot utama pernapasan yang membatasi rongga dada dan rongga perut',
+    'paru-paru': 'sepasang organ utama pernapasan di rongga dada tempat berlangsungnya pertukaran gas',
+    laring: 'pangkal tenggorokan yang memiliki pita suara sebagai penghasil bunyi saat berbicara',
+    faring: 'persimpangan antara saluran pernapasan dan saluran pencernaan di belakang rongga mulut',
+    // Siklus air
+    evaporasi: 'peristiwa penguapan air dari permukaan bumi ke atmosfer karena panas matahari',
+    transpirasi: 'peristiwa penguapan air yang berasal dari permukaan daun tumbuhan ke atmosfer',
+    kondensasi: 'peristiwa pengembunan uap air menjadi titik-titik air pembentuk awan di atmosfer',
+    presipitasi: 'peristiwa jatuhnya titik-titik air dari atmosfer ke bumi dalam bentuk hujan',
+    infiltrasi: 'peristiwa meresapnya air hujan ke dalam pori-pori tanah menjadi cadangan air tanah',
+    // Metamorfosis
+    telur: 'tahap awal daur hidup hewan yang menetas menjadi larva atau individu muda',
+    ulat: 'tahap larva pada metamorfosis kupu-kupu yang aktif makan dedaunan',
+    kepompong: 'tahap pupa atau masa istirahat terbungkus kokon sebelum berubah menjadi kupu-kupu',
+    'kupu-kupu': 'tahap dewasa (imago) yang memiliki sayap dan membantu penyerbukan bunga',
+    // Bagian bunga
+    putik: 'alat kelamin betina pada bunga yang menjadi tempat jatuhnya serbuk sari saat penyerbukan',
+    'benang sari': 'alat kelamin jantan pada bunga yang menghasilkan serbuk sari',
+    mahkota: 'bagian bunga berwarna mencolok dan harum yang berfungsi menarik serangga penyerbuk',
+    kelopak: 'bagian terluar bunga berwarna hijau yang melindungi bunga saat masih kuncup',
+    'bakal biji': 'bagian di dasar putik yang setelah dibuahi akan berkembang menjadi biji tumbuhan baru',
+    // Rantai makanan
+    produsen: 'organisme berklorofil yang mampu membuat makanan sendiri melalui fotosintesis',
+    konsumen1: 'hewan pemakan tumbuhan (herbivora) yang memakan langsung produsen',
+    konsumen2: 'hewan karnivora atau omnivora yang memangsa konsumen tingkat pertama',
+    konsumen3: 'predator puncak dalam suatu rantai makanan yang memangsa konsumen tingkat kedua',
+    pengurai: 'mikroorganisme atau jamur yang menguraikan sisa makhluk hidup mati menjadi unsur hara tanah',
+    // Peta Indonesia
+    sulawesi: 'pulau di Indonesia yang berbentuk menyerupai huruf K dan memiliki fauna endemik anoa serta babirusa',
+    papua: 'pulau di Indonesia yang memiliki puncak bersalju Jayawijaya dan fauna endemik burung cendrawasih',
+    sumatra: 'pulau besar di bagian barat Indonesia yang dikenal dengan harimau loreng endemik dan bunga Rafflesia arnoldii',
+    kalimantan: 'pulau di Indonesia yang terkenal dengan julukan Pulau Seribu Sungai dan habitat orangutan',
+    jawa: 'pulau di Indonesia yang memiliki kepadatan penduduk tertinggi dan habitat badak bercula satu',
+    maluku: 'gugusan kepulauan di Indonesia bagian timur yang dikenal sebagai penghasil rempah cengkih dan pala',
+    bali_nusra: 'gugusan kepulauan di sebelah timur Pulau Jawa yang menjadi habitat asli satwa komodo',
+    // Tata surya
+    merkurius: 'planet terdekat dengan Matahari sekaligus planet terkecil dalam sistem Tata Surya',
+    venus: 'planet kedua dari Matahari yang paling panas dan sering dijuluki Bintang Kejora',
+    bumi: 'planet ketiga dari Matahari yang memiliki atmosfer kaya oksigen dan air cair penopang kehidupan',
+    mars: 'planet keempat dari Matahari yang berwarna kemerahan karena kandungan oksida besi di permukaannya',
+    yupiter: 'planet kelima dari Matahari sekaligus planet gas raksasa terbesar dalam Tata Surya',
+    saturnus: 'planet keenam dari Matahari yang paling terkenal dengan sistem cincin es dan batuan yang mencolok',
+    uranus: 'planet ketujuh dari Matahari berupa raksasa es biru kehijauan dengan sumbu rotasi sangat miring',
+    neptunus: 'planet kedelapan dan terjauh dari Matahari yang memiliki angin berkecepatan sangat tinggi',
+    // Perisai Garuda Pancasila
+    '1': 'lambang di bagian tengah perisai Garuda Pancasila yang bermakna cahaya ketuhanan',
+    '2': 'lambang di sudut kanan bawah perisai Garuda Pancasila yang bermakna persaudaraan kemanusiaan',
+    '3': 'lambang di sudut kanan atas perisai Garuda Pancasila yang bermakna tempat berteduh persatuan bangsa',
+    '4': 'lambang di sudut kiri atas perisai Garuda Pancasila yang bermakna musyawarah mufakat',
+    '5': 'lambang di sudut kiri bawah perisai Garuda Pancasila yang bermakna pangan dan sandang untuk keadilan sosial',
 };
 
 export function healUnselectedVisualQuestion(question: any): void {
@@ -155,8 +214,15 @@ export function healUnselectedVisualQuestion(question: any): void {
         }
     }
 
-    if (inOptions && rawPointer && ENTITY_CLUES[rawPointer]) {
-        text = text.replace(pointerRegex, ENTITY_CLUES[rawPointer]);
+    if (inOptions) {
+        // JANGAN PERNAH menuliskan targetEntity ke pokok soal jika entitas tersebut ada di opsi jawaban (cegah spoiler!)
+        const clue =
+            (rawPointer && ENTITY_CLUES[rawPointer]) ||
+            (targetEntity && ENTITY_CLUES[targetEntity.toLowerCase()]) ||
+            '';
+        const safeReplacement = clue || 'komponen atau bagian utama tersebut';
+        text = text.replace(pointerRegex, safeReplacement);
+        text = text.replace(/\b(?:organ|bagian|tahap|proses|lapisan)\s+[a-dx]\b/gi, safeReplacement);
     } else if (targetEntity) {
         text = text.replace(pointerRegex, (match: string) => {
             const m = match.toLowerCase();

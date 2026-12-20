@@ -1,7 +1,7 @@
 // Helper functions untuk modul Analisis CP
 // public/static/js/pages/analisis-cp/helpers.js
 
-import { escapeHtml, showToast } from '../../utils.js';
+import { escapeHtml, sanitizeSafeUrl, showToast } from '../../utils.js';
 import { api } from '../../api.js';
 import { state } from '../../state.js';
 
@@ -35,7 +35,7 @@ export async function fetchStandardChapters(mataPelajaran, jenjangKelas) {
 
   // Fallback standar 4 bab jika koneksi terputus atau mapel belum ada di DB resmi
   const defaultFallback = {
-    buku_judul: `Buku Siswa ${normMapel} (${normKelas})`,
+    buku_judul: `Buku Murid ${normMapel} (${normKelas})`,
     total_babs: 4,
     chapters: [
       { no: 1, bab: 'Bab 1: Eksplorasi Materi Awal', materi_pokok: ['Konsep Dasar', 'Eksplorasi Lingkungan'], semester: 1 },
@@ -191,10 +191,11 @@ export function parseChaptersHeuristically(rawText) {
  */
 export function getKopSuratHtml() {
   const origin = window.location.origin;
-  const kopSuratUrl = state.user?.kop_surat_url || `${origin}/static/kop_surat.png`;
+  const fallbackUrl = `${origin}/static/kop_surat.png`;
+  const safeKopUrl = sanitizeSafeUrl(state.user?.kop_surat_url) || fallbackUrl;
   return `
     <div class="text-center mb-6">
-      <img src="${kopSuratUrl}" style="width:100%; max-height:140px; object-fit:contain;" alt="Kop Surat" crossorigin="anonymous" onerror="this.style.display='none'">
+      <img src="${escapeHtml(safeKopUrl)}" style="width:100%; max-height:140px; object-fit:contain;" alt="Kop Surat" crossorigin="anonymous" onerror="this.style.display='none'">
       <div class="h-0.5 bg-slate-900 mt-2 mb-1"></div>
       <div class="h-px bg-slate-900 mb-4"></div>
     </div>
@@ -202,16 +203,18 @@ export function getKopSuratHtml() {
 }
 
 /**
- * Helper untuk menentukan titimangsa Purwakarta berdasarkan tahun ajaran dan semester
- * Prota & Sem 1: Purwakarta, 13 Juli [startYear]
- * Sem 2: Purwakarta, 11 Januari [endYear]
- * @param {string} tahunStr 
- * @param {number|string} semester 
+ * Helper untuk menentukan titimangsa berdasarkan tahun ajaran, semester, dan profil wilayah
+ * Prota & Sem 1: [Kabupaten], 13 Juli [startYear]
+ * Sem 2: [Kabupaten], 11 Januari [endYear]
+ * @param {string} tahunStr
+ * @param {number|string} semester
  * @returns {string}
  */
 export function getKaldikTitimangsa(tahunStr, semester = 1) {
-  let startYear = '2026';
-  let endYear = '2027';
+  const now = new Date();
+  const defaultStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  let startYear = String(defaultStart);
+  let endYear = String(defaultStart + 1);
   if (tahunStr) {
     const match = String(tahunStr).match(/(\d{4})\s*[\/-]\s*(\d{4})/);
     if (match) {
@@ -225,10 +228,14 @@ export function getKaldikTitimangsa(tahunStr, semester = 1) {
       }
     }
   }
+  const regionProfile = state.settings?.region_profile;
+  const rawKab = String(state.settings?.kabupaten || '').trim();
+  const city = rawKab
+    ? rawKab.replace(/^(?:Kabupaten|Kota)\s+/i, '').trim()
+    : (regionProfile === 'purwakarta' ? 'Purwakarta' : '');
   const isSem2 = semester === 2 || String(semester).includes('2');
-  return isSem2 
-    ? `Purwakarta, 11 Januari ${endYear}`
-    : `Purwakarta, 13 Juli ${startYear}`;
+  const datePart = isSem2 ? `11 Januari ${endYear}` : `13 Juli ${startYear}`;
+  return city ? `${city}, ${datePart}` : datePart;
 }
 
 /**

@@ -279,7 +279,8 @@ export async function openCpKolaboratifDrawer(callbacks = {}) {
         });
       } else {
         grid.innerHTML = items.map(item => {
-          const isMine = (item.user_id === state.user?.id) || (state.user?.role === 'admin');
+          const userRole = String(state.user?.role_extended || state.user?.role || '').toLowerCase();
+          const isMine = (item.user_id === state.user?.id) || ['admin', 'super_admin'].includes(userRole) || ['admin', 'super_admin'].includes(String(state.user?.role || '').toLowerCase());
           const totalBabText = item.total_bab ? `${item.total_bab} BAB` : 'Bab Lengkap';
           return `
             <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700/80 shadow-xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-600 transition-all flex flex-col justify-between group" data-id="${item.id}">
@@ -327,7 +328,7 @@ export async function openCpKolaboratifDrawer(callbacks = {}) {
               <div class="pt-3 border-t border-slate-100 dark:border-slate-700/60 mt-auto space-y-2.5">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/60 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                    <i class="fas fa-file-lines text-indigo-500"></i> 5 Dokumen Siap Cetak
+                    <i class="fas fa-file-lines text-indigo-500"></i> 7 Dokumen Siap Cetak
                   </span>
                   <span class="text-indigo-600 dark:text-indigo-400 text-xs font-semibold flex items-center gap-1">
                     <i class="fas fa-download text-[10px]"></i> ${item.use_count || 0}x digunakan
@@ -382,7 +383,7 @@ export async function openCpKolaboratifDrawer(callbacks = {}) {
       grid.innerHTML = `
         <div class="col-span-full py-12 text-center text-rose-500 text-xs">
           <i class="fas fa-circle-exclamation text-2xl mb-2"></i>
-          <p>Gagal memuat dokumen: ${err.message}</p>
+          <p>Gagal memuat dokumen: ${escapeHtml(err.message || 'Terjadi kesalahan')}</p>
         </div>
       `;
     }

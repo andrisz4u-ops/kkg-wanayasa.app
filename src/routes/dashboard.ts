@@ -4,8 +4,9 @@
  */
 
 import { Hono } from 'hono';
-import { getCurrentUser } from '../lib/auth';
-import { successResponse, Errors, ErrorCodes, errorResponse } from '../lib/response';
+import { getCookie, getCurrentUser } from '../lib/auth';
+import { getEffectiveRole, hasPermission, PERMISSIONS } from '../lib/permissions';
+import { successResponse, Errors } from '../lib/response';
 import { logger } from '../lib/logger';
 
 // Types
@@ -15,8 +16,20 @@ interface DashboardEnv {
 
 const dashboard = new Hono<{ Bindings: DashboardEnv }>();
 
-function canAccessAdminInsights(user: any) {
-    return !!user && (user.role === 'super_admin' || user.role === 'admin' || user.role === 'operator');
+const APP_VERSION = '2.1.0';
+const ACTIVE_APPROVED_USER_SQL = '(is_active = 1 OR is_active IS NULL) AND is_approved = 1';
+const SECTION_DEDUPE_SQL = "NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')";
+
+function canAccessAdminInsights(user: any): boolean {
+    if (!user) return false;
+    const role = getEffectiveRole(user);
+    return role === 'super_admin' || role === 'admin' || role === 'operator';
+}
+
+function canViewAllSuratActivity(user: any): boolean {
+    if (!user) return false;
+    const role = getEffectiveRole(user);
+    return canAccessAdminInsights(user) || role === 'ketua_kkg' || hasPermission(role, PERMISSIONS.SURAT_MANAGE);
 }
 
 // ============================================
@@ -36,7 +49,7 @@ interface QuickStats {
  * Get quick statistics for dashboard
  */
 dashboard.get('/stats', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -46,7 +59,7 @@ dashboard.get('/stats', async (c) => {
     try {
         const db = c.env.DB;
 
-        // Run all queries in parallel
+        // Run all queries in parallel (WIB +7 hours boundaries, active & approved members)
         const [
             anggotaResult,
             kegiatanResult,
@@ -54,25 +67,25 @@ dashboard.get('/stats', async (c) => {
             suratResult,
             forumResult,
         ] = await Promise.all([
-            db.prepare('SELECT COUNT(*) as count FROM users').first(),
+            db.prepare(`SELECT COUNT(*) as count FROM users WHERE ${ACTIVE_APPROVED_USER_SQL}`).first(),
             db.prepare(`
         SELECT COUNT(*) as count FROM kegiatan 
-        WHERE DATE(tanggal) >= DATE('now', '-7 days')
+        WHERE DATE(tanggal) >= DATE('now', '+7 hours', '-7 days')
       `).first(),
             db.prepare('SELECT COUNT(*) as count FROM materi').first(),
             db.prepare('SELECT COUNT(*) as count FROM surat_undangan').first(),
             db.prepare(`
         SELECT COUNT(*) as count FROM forum_threads 
-        WHERE DATE(created_at) >= DATE('now', '-30 days')
+        WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-30 days')
       `).first(),
         ]);
 
         const stats: QuickStats = {
-            totalAnggota: (anggotaResult as any)?.count || 0,
-            kegiatanBerjalan: (kegiatanResult as any)?.count || 0,
-            materiTersedia: (materiResult as any)?.count || 0,
-            suratDibuat: (suratResult as any)?.count || 0,
-            forumAktif: (forumResult as any)?.count || 0,
+            totalAnggota: Number((anggotaResult as any)?.count || 0),
+            kegiatanBerjalan: Number((kegiatanResult as any)?.count || 0),
+            materiTersedia: Number((materiResult as any)?.count || 0),
+            suratDibuat: Number((suratResult as any)?.count || 0),
+            forumAktif: Number((forumResult as any)?.count || 0),
         };
 
         logger.info('Dashboard stats fetched', { userId: user.id });
@@ -99,24 +112,25 @@ interface ActivityItem {
 
 /**
  * GET /api/dashboard/activity
- * Get recent activity feed
+ * Get recent activity feed (scopes surat_undangan to own rows for non-privileged roles)
  */
 dashboard.get('/activity', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
         return Errors.unauthorized(c);
     }
 
-    const limit = parseInt(c.req.query('limit') || '10');
-    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const limit = parseInt(c.req.query('limit') || '10', 10);
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? limit : 10, 1), 50);
 
     try {
         const db = c.env.DB;
+        const allowAllSurat = canViewAllSuratActivity(user);
+        const suratWhereClause = allowAllSurat ? '' : 'WHERE user_id = ?';
 
-        // Get recent items from multiple tables using UNION
-        const results = await db.prepare(`
+        const sql = `
       SELECT * FROM (
         SELECT 
           id,
@@ -155,6 +169,7 @@ dashboard.get('/activity', async (c) => {
           user_id,
           NULL as user_name
         FROM surat_undangan
+        ${suratWhereClause}
         ORDER BY created_at DESC
         LIMIT 5
       )
@@ -188,7 +203,11 @@ dashboard.get('/activity', async (c) => {
       )
       ORDER BY timestamp DESC
       LIMIT ?
-    `).bind(safeLimit).all();
+    `;
+
+        const results = allowAllSurat
+            ? await db.prepare(sql).bind(safeLimit).all()
+            : await db.prepare(sql).bind(Number(user.id), safeLimit).all();
 
         const activities: ActivityItem[] = (results.results || []).map((row: any) => ({
             id: row.id,
@@ -226,7 +245,7 @@ interface UpcomingEvent {
  * Get upcoming events/kegiatan
  */
 dashboard.get('/upcoming', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -281,10 +300,10 @@ interface MemberStats {
 
 /**
  * GET /api/dashboard/members
- * Get member statistics (admin only)
+ * Get member statistics (admin/operator only)
  */
 dashboard.get('/members', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -298,18 +317,84 @@ dashboard.get('/members', async (c) => {
     try {
         const db = c.env.DB;
 
-        const [totalResult, adminResult, newResult, bySchoolResult] = await Promise.all([
-            db.prepare('SELECT COUNT(*) as count FROM users WHERE is_active = 1 OR is_active IS NULL').first(),
-            db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin' AND (role_label IS NULL OR role_label IN ('admin', 'super_admin')) AND (is_active = 1 OR is_active IS NULL)").first(),
+        const queryAdminCount = async () => {
+            try {
+                return await db.prepare(`
+          SELECT COUNT(*) as count FROM users
+          WHERE COALESCE(role_extended, role_label, role) IN ('admin', 'super_admin')
+            AND ${ACTIVE_APPROVED_USER_SQL}
+        `).first();
+            } catch {
+                return await db.prepare(`
+          SELECT COUNT(*) as count FROM users
+          WHERE COALESCE(role_label, role) IN ('admin', 'super_admin')
+            AND ${ACTIVE_APPROVED_USER_SQL}
+        `).first();
+            }
+        };
+
+        const queryActiveThisMonthWib = async (): Promise<number> => {
+            try {
+                const row: any = await db.prepare(`
+          SELECT COUNT(DISTINCT active_uid) AS count
+          FROM (
+            SELECT id AS active_uid FROM users
+            WHERE ${ACTIVE_APPROVED_USER_SQL}
+              AND last_login_at IS NOT NULL
+              AND strftime('%Y-%m', last_login_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
+            UNION
+            SELECT a.user_id AS active_uid FROM audit_logs a
+            INNER JOIN users u ON u.id = a.user_id
+            WHERE a.user_id IS NOT NULL
+              AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND strftime('%Y-%m', a.created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
+            UNION
+            SELECT g.user_id AS active_uid FROM ai_generation_logs g
+            INNER JOIN users u ON u.id = g.user_id
+            WHERE g.user_id IS NOT NULL
+              AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND strftime('%Y-%m', g.created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
+            UNION
+            SELECT s.user_id AS active_uid FROM sessions s
+            INNER JOIN users u ON u.id = s.user_id
+            WHERE (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND strftime('%Y-%m', s.created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
+          )
+        `).first();
+                return Number(row?.count || 0);
+            } catch {
+                const fallbackRow: any = await db.prepare(`
+          SELECT COUNT(DISTINCT active_uid) AS count
+          FROM (
+            SELECT a.user_id AS active_uid FROM audit_logs a
+            INNER JOIN users u ON u.id = a.user_id
+            WHERE a.user_id IS NOT NULL
+              AND (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND strftime('%Y-%m', a.created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
+            UNION
+            SELECT s.user_id AS active_uid FROM sessions s
+            INNER JOIN users u ON u.id = s.user_id
+            WHERE (u.is_active = 1 OR u.is_active IS NULL) AND u.is_approved = 1
+              AND strftime('%Y-%m', s.created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
+          )
+        `).first().catch(() => ({ count: 0 }));
+                return Number(fallbackRow?.count || 0);
+            }
+        };
+
+        const [totalResult, adminResult, activeThisMonthCount, newResult, bySchoolResult] = await Promise.all([
+            db.prepare(`SELECT COUNT(*) as count FROM users WHERE ${ACTIVE_APPROVED_USER_SQL}`).first(),
+            queryAdminCount(),
+            queryActiveThisMonthWib(),
             db.prepare(`
         SELECT COUNT(*) as count FROM users 
-        WHERE (is_active = 1 OR is_active IS NULL)
-          AND created_at >= datetime('now', '-30 days')
+        WHERE ${ACTIVE_APPROVED_USER_SQL}
+          AND strftime('%Y-%m', created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours')
       `).first(),
             db.prepare(`
         SELECT MIN(TRIM(sekolah)) as sekolah, COUNT(*) as count 
         FROM users 
-        WHERE (is_active = 1 OR is_active IS NULL)
+        WHERE ${ACTIVE_APPROVED_USER_SQL}
           AND sekolah IS NOT NULL AND TRIM(sekolah) != ''
         GROUP BY LOWER(TRIM(sekolah))
         ORDER BY count DESC 
@@ -318,13 +403,13 @@ dashboard.get('/members', async (c) => {
         ]);
 
         const stats: MemberStats = {
-            total: (totalResult as any)?.count || 0,
-            admins: (adminResult as any)?.count || 0,
-            activeThisMonth: 0, // Would need session tracking for this
-            newThisMonth: (newResult as any)?.count || 0,
+            total: Number((totalResult as any)?.count || 0),
+            admins: Number((adminResult as any)?.count || 0),
+            activeThisMonth: activeThisMonthCount,
+            newThisMonth: Number((newResult as any)?.count || 0),
             bySchool: (bySchoolResult.results || []).map((row: any) => ({
                 sekolah: row.sekolah || 'Tidak diketahui',
-                count: row.count,
+                count: Number(row.count || 0),
             })),
         };
 
@@ -341,18 +426,23 @@ dashboard.get('/members', async (c) => {
 // ============================================
 
 interface AIUsageStats {
+    totalGenerated: number;
+    todayGenerated: number;
+    monthGenerated: number;
+    totalTokens: number;
     suratGenerated: number;
     prokerGenerated: number;
-    totalGenerated: number;
-    recentUsage: { date: string; count: number }[];
+    byFeature: { feature_type: string; count: number; total_tokens: number }[];
+    byProvider: { ai_provider: string; count: number; total_tokens: number }[];
+    recentUsage: { date: string; count: number; total_tokens: number }[];
 }
 
 /**
  * GET /api/dashboard/ai-usage
- * Get AI usage statistics (admin only)
+ * Get actual AI usage statistics from ai_generation_logs (admin/operator only, WIB +7 hours)
  */
 dashboard.get('/ai-usage', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -366,29 +456,124 @@ dashboard.get('/ai-usage', async (c) => {
     try {
         const db = c.env.DB;
 
-        const [suratResult, prokerResult, recentUsageResult] = await Promise.all([
+        const queryAiTotals = async () => {
+            try {
+                return await db.prepare(`
+          SELECT
+            COUNT(*) as total_generated,
+            COALESCE(SUM(total_tokens), 0) as total_tokens,
+            COALESCE(SUM(CASE WHEN DATE(created_at, '+7 hours') = DATE('now', '+7 hours') THEN 1 ELSE 0 END), 0) as today_generated,
+            COALESCE(SUM(CASE WHEN strftime('%Y-%m', created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours') THEN 1 ELSE 0 END), 0) as month_generated
+          FROM ai_generation_logs
+          WHERE ${SECTION_DEDUPE_SQL}
+        `).first();
+            } catch {
+                return await db.prepare(`
+          SELECT
+            COUNT(*) as total_generated,
+            0 as total_tokens,
+            COALESCE(SUM(CASE WHEN DATE(created_at, '+7 hours') = DATE('now', '+7 hours') THEN 1 ELSE 0 END), 0) as today_generated,
+            COALESCE(SUM(CASE WHEN strftime('%Y-%m', created_at, '+7 hours') = strftime('%Y-%m', 'now', '+7 hours') THEN 1 ELSE 0 END), 0) as month_generated
+          FROM ai_generation_logs
+          WHERE ${SECTION_DEDUPE_SQL}
+        `).first();
+            }
+        };
+
+        const queryByFeature = async () => {
+            try {
+                return await db.prepare(`
+          SELECT feature_type, COUNT(*) as count, COALESCE(SUM(total_tokens), 0) as total_tokens
+          FROM ai_generation_logs
+          WHERE ${SECTION_DEDUPE_SQL}
+          GROUP BY feature_type
+          ORDER BY count DESC
+        `).all();
+            } catch {
+                return await db.prepare(`
+          SELECT feature_type, COUNT(*) as count, 0 as total_tokens
+          FROM ai_generation_logs
+          WHERE ${SECTION_DEDUPE_SQL}
+          GROUP BY feature_type
+          ORDER BY count DESC
+        `).all();
+            }
+        };
+
+        const queryByProvider = async () => {
+            try {
+                return await db.prepare(`
+          SELECT COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown') as ai_provider, COUNT(*) as count, COALESCE(SUM(total_tokens), 0) as total_tokens
+          FROM ai_generation_logs
+          WHERE ${SECTION_DEDUPE_SQL}
+          GROUP BY COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown')
+          ORDER BY count DESC
+        `).all();
+            } catch {
+                return await db.prepare(`
+          SELECT COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown') as ai_provider, COUNT(*) as count, 0 as total_tokens
+          FROM ai_generation_logs
+          WHERE ${SECTION_DEDUPE_SQL}
+          GROUP BY COALESCE(NULLIF(TRIM(ai_provider), ''), 'unknown')
+          ORDER BY count DESC
+        `).all();
+            }
+        };
+
+        const queryRecentUsage = async () => {
+            try {
+                return await db.prepare(`
+          SELECT DATE(created_at, '+7 hours') as date, COUNT(*) as count, COALESCE(SUM(total_tokens), 0) as total_tokens
+          FROM ai_generation_logs
+          WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-30 days')
+            AND ${SECTION_DEDUPE_SQL}
+          GROUP BY DATE(created_at, '+7 hours')
+          ORDER BY date DESC
+          LIMIT 30
+        `).all();
+            } catch {
+                return await db.prepare(`
+          SELECT DATE(created_at, '+7 hours') as date, COUNT(*) as count, 0 as total_tokens
+          FROM ai_generation_logs
+          WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-30 days')
+            AND ${SECTION_DEDUPE_SQL}
+          GROUP BY DATE(created_at, '+7 hours')
+          ORDER BY date DESC
+          LIMIT 30
+        `).all();
+            }
+        };
+
+        const [aiTotals, byFeatureRes, byProviderRes, recentUsageRes, suratResult, prokerResult] = await Promise.all([
+            queryAiTotals(),
+            queryByFeature(),
+            queryByProvider(),
+            queryRecentUsage(),
             db.prepare('SELECT COUNT(*) as count FROM surat_undangan').first(),
             db.prepare('SELECT COUNT(*) as count FROM program_kerja').first(),
-            db.prepare(`
-        SELECT DATE(created_at) as date, COUNT(*) as count
-        FROM surat_undangan
-        WHERE DATE(created_at) >= DATE('now', '-30 days')
-        GROUP BY DATE(created_at)
-        ORDER BY date DESC
-        LIMIT 30
-      `).all(),
         ]);
 
-        const suratCount = (suratResult as any)?.count || 0;
-        const prokerCount = (prokerResult as any)?.count || 0;
-
         const stats: AIUsageStats = {
-            suratGenerated: suratCount,
-            prokerGenerated: prokerCount,
-            totalGenerated: suratCount + prokerCount,
-            recentUsage: (recentUsageResult.results || []).map((row: any) => ({
-                date: row.date,
-                count: row.count,
+            totalGenerated: Number((aiTotals as any)?.total_generated || 0),
+            todayGenerated: Number((aiTotals as any)?.today_generated || 0),
+            monthGenerated: Number((aiTotals as any)?.month_generated || 0),
+            totalTokens: Number((aiTotals as any)?.total_tokens || 0),
+            suratGenerated: Number((suratResult as any)?.count || 0),
+            prokerGenerated: Number((prokerResult as any)?.count || 0),
+            byFeature: (byFeatureRes.results || []).map((row: any) => ({
+                feature_type: String(row.feature_type || 'OTHER'),
+                count: Number(row.count || 0),
+                total_tokens: Number(row.total_tokens || 0),
+            })),
+            byProvider: (byProviderRes.results || []).map((row: any) => ({
+                ai_provider: String(row.ai_provider || 'unknown'),
+                count: Number(row.count || 0),
+                total_tokens: Number(row.total_tokens || 0),
+            })),
+            recentUsage: (recentUsageRes.results || []).map((row: any) => ({
+                date: String(row.date || ''),
+                count: Number(row.count || 0),
+                total_tokens: Number(row.total_tokens || 0),
             })),
         };
 
@@ -406,10 +591,10 @@ dashboard.get('/ai-usage', async (c) => {
 
 /**
  * GET /api/dashboard/health
- * Get system health status (admin only)
+ * Get system health status (admin/operator only)
  */
 dashboard.get('/health', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -423,15 +608,63 @@ dashboard.get('/health', async (c) => {
     try {
         const db = c.env.DB;
 
-        // Test database connectivity
+        // Test database connectivity & latency
+        const dbStart = Date.now();
         const dbTest = await db.prepare('SELECT 1 as test').first();
+        const dbLatencyMs = Date.now() - dbStart;
         const dbHealthy = (dbTest as any)?.test === 1;
 
-        // Check for API key
-        const settings = await db.prepare(`
-      SELECT * FROM settings WHERE key = 'mistral_api_key'
-    `).first();
-        const hasApiKey = !!(settings as any)?.value;
+        // Check active configured providers in ai_providers table (primary source of truth)
+        let activeProviders = 0;
+        let configuredProviders = 0;
+        let textProviders = 0;
+        let imageProviders = 0;
+
+        try {
+            const provRow: any = await db.prepare(`
+        SELECT
+          COUNT(*) AS active_count,
+          COALESCE(SUM(CASE WHEN (api_type = 'custom_proxy' AND TRIM(COALESCE(base_url, '')) <> '')
+                              OR (api_key IS NOT NULL AND TRIM(api_key) NOT IN ('', '[]')) THEN 1 ELSE 0 END), 0) AS configured_count,
+          COALESCE(SUM(CASE WHEN COALESCE(capability, 'text') != 'image'
+                              AND ((api_type = 'custom_proxy' AND TRIM(COALESCE(base_url, '')) <> '')
+                                OR (api_key IS NOT NULL AND TRIM(api_key) NOT IN ('', '[]'))) THEN 1 ELSE 0 END), 0) AS text_configured_count,
+          COALESCE(SUM(CASE WHEN COALESCE(capability, 'text') = 'image'
+                              AND ((api_type = 'custom_proxy' AND TRIM(COALESCE(base_url, '')) <> '')
+                                OR (api_key IS NOT NULL AND TRIM(api_key) NOT IN ('', '[]'))) THEN 1 ELSE 0 END), 0) AS image_configured_count
+        FROM ai_providers
+        WHERE is_active = 1
+      `).first();
+            activeProviders = Number(provRow?.active_count || 0);
+            configuredProviders = Number(provRow?.configured_count || 0);
+            textProviders = Number(provRow?.text_configured_count || 0);
+            imageProviders = Number(provRow?.image_configured_count || 0);
+        } catch {
+            const fallbackRow: any = await db.prepare(`
+        SELECT
+          COUNT(*) AS active_count,
+          COALESCE(SUM(CASE WHEN (api_type = 'custom_proxy' AND TRIM(COALESCE(base_url, '')) <> '')
+                              OR (api_key IS NOT NULL AND TRIM(api_key) NOT IN ('', '[]')) THEN 1 ELSE 0 END), 0) AS configured_count
+        FROM ai_providers
+        WHERE is_active = 1
+      `).first().catch(() => ({ active_count: 0, configured_count: 0 }));
+            activeProviders = Number(fallbackRow?.active_count || 0);
+            configuredProviders = Number(fallbackRow?.configured_count || 0);
+            textProviders = configuredProviders;
+        }
+
+        // Legacy settings fallback only if no configured provider exists in ai_providers
+        let hasLegacyKey = false;
+        if (configuredProviders === 0) {
+            const legacyRow: any = await db.prepare(`
+        SELECT COUNT(*) as cnt FROM settings
+        WHERE key IN ('mistral_api_key', 'gemini_api_key', 'z_ai_api_key', 'bedrock_api_key', 'vertex_api_key')
+          AND TRIM(COALESCE(value, '')) != ''
+      `).first().catch(() => ({ cnt: 0 }));
+            hasLegacyKey = Number(legacyRow?.cnt || 0) > 0;
+        }
+
+        const aiConfigured = configuredProviders > 0 || hasLegacyKey;
 
         const health = {
             status: dbHealthy ? 'healthy' : 'degraded',
@@ -439,14 +672,18 @@ dashboard.get('/health', async (c) => {
             services: {
                 database: {
                     status: dbHealthy ? 'up' : 'down',
-                    latency: null, // Would need timing
+                    latency: dbLatencyMs,
                 },
                 ai: {
-                    status: hasApiKey ? 'configured' : 'not_configured',
-                    hasApiKey,
+                    status: aiConfigured ? 'configured' : 'not_configured',
+                    hasApiKey: aiConfigured,
+                    activeProviders,
+                    configuredProviders,
+                    textProviders,
+                    imageProviders,
                 },
             },
-            version: '1.0.0',
+            version: APP_VERSION,
         };
 
         logger.info('Dashboard health check', { userId: user.id, status: health.status });
@@ -456,6 +693,7 @@ dashboard.get('/health', async (c) => {
         return successResponse(c, {
             status: 'error',
             timestamp: new Date().toISOString(),
+            version: APP_VERSION,
             error: 'Health check failed',
         });
     }
@@ -465,17 +703,12 @@ dashboard.get('/health', async (c) => {
 // Trend Statistics for Charts (Admin Only)
 // ============================================
 
-interface TrendData {
-    label: string;
-    value: number;
-}
-
 /**
  * GET /api/dashboard/trends
- * Get trend data for charts (admin only)
+ * Get trend data for charts (admin/operator only, standardized to WIB +7 hours)
  */
 dashboard.get('/trends', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -501,7 +734,7 @@ dashboard.get('/trends', async (c) => {
             daysBack = 90;
         }
 
-        // Get various trend data
+        // Get various trend data uniformly bucketed in WIB (+7 hours)
         const [
             userTrend,
             kegiatanTrend,
@@ -511,56 +744,57 @@ dashboard.get('/trends', async (c) => {
             forumTrend,
             aiTrend
         ] = await Promise.all([
-            // User registrations
+            // User registrations (approved & active)
             db.prepare(`
-                SELECT strftime('${dateFormat}', created_at) as period, COUNT(*) as count
+                SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
                 FROM users
-                WHERE DATE(created_at) >= DATE('now', '-${daysBack} days')
+                WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
+                  AND ${ACTIVE_APPROVED_USER_SQL}
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
 
             // Kegiatan created
             db.prepare(`
-                SELECT strftime('${dateFormat}', created_at) as period, COUNT(*) as count
+                SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
                 FROM kegiatan
-                WHERE DATE(created_at) >= DATE('now', '-${daysBack} days')
+                WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
 
             // Absensi check-ins
             db.prepare(`
-                SELECT strftime('${dateFormat}', waktu_checkin) as period, COUNT(*) as count
+                SELECT strftime('${dateFormat}', waktu_checkin, '+7 hours') as period, COUNT(*) as count
                 FROM absensi
-                WHERE DATE(waktu_checkin) >= DATE('now', '-${daysBack} days')
+                WHERE DATE(waktu_checkin, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
 
             // Surat generated
             db.prepare(`
-                SELECT strftime('${dateFormat}', created_at) as period, COUNT(*) as count
+                SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
                 FROM surat_undangan
-                WHERE DATE(created_at) >= DATE('now', '-${daysBack} days')
+                WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
 
             // Materi uploaded
             db.prepare(`
-                SELECT strftime('${dateFormat}', created_at) as period, COUNT(*) as count
+                SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
                 FROM materi
-                WHERE DATE(created_at) >= DATE('now', '-${daysBack} days')
+                WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
 
             // Forum posts
             db.prepare(`
-                SELECT strftime('${dateFormat}', created_at) as period, COUNT(*) as count
+                SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
                 FROM forum_threads
-                WHERE DATE(created_at) >= DATE('now', '-${daysBack} days')
+                WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
                 GROUP BY period
                 ORDER BY period ASC
             `).all(),
@@ -570,7 +804,7 @@ dashboard.get('/trends', async (c) => {
                 SELECT strftime('${dateFormat}', created_at, '+7 hours') as period, COUNT(*) as count
                 FROM ai_generation_logs
                 WHERE DATE(created_at, '+7 hours') >= DATE('now', '+7 hours', '-${daysBack} days')
-                  AND NOT (feature_type = 'PROGRAM_SEKOLAH_SECTION' AND COALESCE(mata_pelajaran, '') NOT LIKE '%_bab1')
+                  AND ${SECTION_DEDUPE_SQL}
                 GROUP BY period
                 ORDER BY period ASC
             `).all().catch(() => ({ results: [] })),
@@ -579,12 +813,13 @@ dashboard.get('/trends', async (c) => {
         const formatTrend = (results: any) => {
             return (results.results || []).map((r: any) => ({
                 period: r.period,
-                count: r.count
+                count: Number(r.count || 0)
             }));
         };
 
         const trends = {
             period,
+            timezone: 'WIB',
             users: formatTrend(userTrend),
             kegiatan: formatTrend(kegiatanTrend),
             absensi: formatTrend(absensiTrend),
@@ -604,10 +839,10 @@ dashboard.get('/trends', async (c) => {
 
 /**
  * GET /api/dashboard/summary
- * Get comprehensive summary for admin dashboard
+ * Get comprehensive summary for admin dashboard (standardized to WIB +7 hours)
  */
 dashboard.get('/summary', async (c) => {
-    const sessionId = c.req.header('Cookie')?.match(/session=([^;]+)/)?.[1];
+    const sessionId = getCookie(c.req.header('Cookie'), 'session');
     const user = await getCurrentUser(c.env.DB, sessionId);
 
     if (!user) {
@@ -633,32 +868,33 @@ dashboard.get('/summary', async (c) => {
             db.prepare(`
                 SELECT
                     COUNT(*) as total,
-                    SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) as this_week,
-                    SUM(CASE WHEN created_at >= datetime('now', '-14 days') AND created_at < datetime('now', '-7 days') THEN 1 ELSE 0 END) as last_week
+                    COALESCE(SUM(CASE WHEN DATE(created_at, '+7 hours') > DATE('now', '+7 hours', '-7 days') THEN 1 ELSE 0 END), 0) as this_week,
+                    COALESCE(SUM(CASE WHEN DATE(created_at, '+7 hours') > DATE('now', '+7 hours', '-14 days') AND DATE(created_at, '+7 hours') <= DATE('now', '+7 hours', '-7 days') THEN 1 ELSE 0 END), 0) as last_week
                 FROM users
+                WHERE ${ACTIVE_APPROVED_USER_SQL}
             `).first(),
             db.prepare(`
                 SELECT
                     COUNT(*) as total,
-                    SUM(CASE WHEN tanggal >= date('now', '-7 days') THEN 1 ELSE 0 END) as this_week
+                    COALESCE(SUM(CASE WHEN DATE(tanggal) >= DATE('now', '+7 hours', '-7 days') THEN 1 ELSE 0 END), 0) as this_week
                 FROM kegiatan
             `).first(),
             db.prepare(`
                 SELECT
                     COUNT(*) as total,
-                    SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) as this_week,
-                    SUM(CASE WHEN created_at >= datetime('now', '-14 days') AND created_at < datetime('now', '-7 days') THEN 1 ELSE 0 END) as last_week
+                    COALESCE(SUM(CASE WHEN DATE(created_at, '+7 hours') > DATE('now', '+7 hours', '-7 days') THEN 1 ELSE 0 END), 0) as this_week,
+                    COALESCE(SUM(CASE WHEN DATE(created_at, '+7 hours') > DATE('now', '+7 hours', '-14 days') AND DATE(created_at, '+7 hours') <= DATE('now', '+7 hours', '-7 days') THEN 1 ELSE 0 END), 0) as last_week
                 FROM surat_undangan
             `).first(),
             db.prepare('SELECT COUNT(*) as count FROM materi').first(),
             db.prepare('SELECT COUNT(*) as count FROM forum_threads').first(),
             db.prepare(`
                 SELECT COUNT(*) as count FROM absensi
-                WHERE waktu_checkin >= datetime('now', 'start of day')
+                WHERE DATE(waktu_checkin, '+7 hours') = DATE('now', '+7 hours')
             `).first(),
             db.prepare(`
                 SELECT COUNT(*) as count FROM audit_logs
-                WHERE created_at >= datetime('now', 'start of day')
+                WHERE DATE(created_at, '+7 hours') = DATE('now', '+7 hours')
             `).first(),
         ]);
 
@@ -675,6 +911,7 @@ dashboard.get('/summary', async (c) => {
         const lastWeekSuratCount = Number((suratStats as any)?.last_week) || 0;
 
         const summary = {
+            timezone: 'WIB',
             totals: {
                 users: totalUsersCount,
                 kegiatan: Number((kegiatanStats as any)?.total) || 0,

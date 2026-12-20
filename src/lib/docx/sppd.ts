@@ -262,6 +262,10 @@ export async function generateSppdDocx(data: SppdData, settings?: KKGSettings): 
         ? kopSuratNodes
         : [createKopSekolahTable(data.sekolah_asal_nama, data.alamat_sekolah_asal, settings)];
 
+    const kopSection2 = kopSuratNodes.length > 0
+        ? (await generateKopSuratDocx(data.kop_surat_url, false))
+        : [createKopSekolahTable(data.sekolah_asal_nama, data.alamat_sekolah_asal, settings)];
+
     const kopSection4 = kopSuratNodes.length > 0
         ? kopSuratNodes
         : [createKopSekolahTable(data.sekolah_asal_nama, data.alamat_sekolah_asal, settings)];
@@ -414,6 +418,7 @@ export async function generateSppdDocx(data: SppdData, settings?: KKGSettings): 
     const sectionSPD = {
         properties: { page: { margin: pageMargins } },
         children: [
+            ...kopSection2,
             // Header kanan atas
             new Table({
                 width: { size: 100, type: WidthType.PERCENTAGE },
@@ -527,12 +532,14 @@ export async function generateSppdDocx(data: SppdData, settings?: KKGSettings): 
                         new TableCell({ width: { size: 44, type: WidthType.PERCENTAGE }, margins: cellPaddingSpd, borders: tableBorderThin, children: [
                             new Paragraph({ spacing: { after: 20 }, children: [new TextRun({ text: 'Pembebanan Anggaran:', bold: true, font: FONT_FAMILY, size: 21 })] }),
                             new Paragraph({ spacing: { after: 20 }, children: [new TextRun({ text: 'a. Instansi', font: FONT_FAMILY, size: 21 })] }),
-                            new Paragraph({ children: [new TextRun({ text: 'b. Akun / Mata Anggaran', font: FONT_FAMILY, size: 21 })] }),
+                            new Paragraph({ spacing: { after: data.biaya_transport ? 20 : 0 }, children: [new TextRun({ text: 'b. Akun / Mata Anggaran', font: FONT_FAMILY, size: 21 })] }),
+                            ...(data.biaya_transport ? [new Paragraph({ children: [new TextRun({ text: 'c. Estimasi Biaya Transport', font: FONT_FAMILY, size: 21 })] })] : []),
                         ]}),
                         new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, margins: cellPaddingSpd, borders: tableBorderThin, children: [
                             new Paragraph({ spacing: { after: 20 }, children: [new TextRun({ text: '', font: FONT_FAMILY, size: 21 })] }),
                             new Paragraph({ spacing: { after: 20 }, children: [new TextRun({ text: `a. ${data.sekolah_asal_nama}`, font: FONT_FAMILY, size: 21 })] }),
-                            new Paragraph({ children: [new TextRun({ text: `b. ${data.mata_anggaran || 'Dana BOS'}`, font: FONT_FAMILY, size: 21 })] }),
+                            new Paragraph({ spacing: { after: data.biaya_transport ? 20 : 0 }, children: [new TextRun({ text: `b. ${data.mata_anggaran || 'Dana BOS'}`, font: FONT_FAMILY, size: 21 })] }),
+                            ...(data.biaya_transport ? [new Paragraph({ children: [new TextRun({ text: `c. ${data.biaya_transport}`, font: FONT_FAMILY, size: 21 })] })] : []),
                         ]}),
                     ]}),
                     // 10

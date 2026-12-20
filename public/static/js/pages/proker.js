@@ -5,11 +5,162 @@ import { formatDate, formatDateTime, escapeHtml, showToast, populateAiModelSelec
 import { navigate } from '../router.js';
 import { renderAdminLayout } from '../layouts/admin.js';
 
-function parseProkerAcademicDocument(markdown) {
+function isProkerManagerUser() {
+  const role = String(state.user?.role_extended || state.user?.role || '').toLowerCase();
+  const baseRole = String(state.user?.role || '').toLowerCase();
+  const allowed = new Set(['super_admin', 'admin', 'operator', 'ketua_kkg']);
+  return allowed.has(role) || allowed.has(baseRole);
+}
+
+function renderKegiatanTableHtml(kegiatanList = []) {
+  if (!Array.isArray(kegiatanList) || kegiatanList.length === 0) return '';
+  const headers = ['No', 'Nama Kegiatan', 'Waktu Pelaksanaan', 'Penanggung Jawab', 'Anggaran', 'Indikator', 'Sumber Dana'];
+  return `
+    <div class="overflow-x-auto my-4">
+      <table class="w-full text-xs border-collapse border border-slate-700">
+        <thead class="bg-slate-100 font-bold text-slate-900">
+          <tr>${headers.map(h => `<th class="p-2 border border-slate-500 text-left">${escapeHtml(h)}</th>`).join('')}</tr>
+        </thead>
+        <tbody>
+          ${kegiatanList.map((k, idx) => `
+            <tr>
+              <td class="p-2 border border-slate-400 align-top text-center">${idx + 1}</td>
+              <td class="p-2 border border-slate-400 align-top">${escapeHtml(k.nama_kegiatan || '-')}</td>
+              <td class="p-2 border border-slate-400 align-top">${escapeHtml(k.waktu_pelaksanaan || '-')}</td>
+              <td class="p-2 border border-slate-400 align-top">${escapeHtml(k.penanggung_jawab || '-')}</td>
+              <td class="p-2 border border-slate-400 align-top">${escapeHtml(k.anggaran || '-')}</td>
+              <td class="p-2 border border-slate-400 align-top">${escapeHtml(k.indikator || '-')}</td>
+              <td class="p-2 border border-slate-400 align-top">${escapeHtml(k.sumber_dana || '-')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function normalizeProkerHeadingLine(line) {
+  let s = String(line || '').trim();
+  s = s.replace(/^#{1,6}\s+/, '').trim();
+  let prev = '';
+  while (s !== prev) {
+    prev = s;
+    s = s
+      .replace(/^\*\*([\s\S]+)\*\*$/, '$1')
+      .replace(/^__([\s\S]+)__$/, '$1')
+      .replace(/^\*([^*\s][\s\S]*?)\*$/, '$1')
+      .replace(/^_([^_\s][\s\S]*?)_$/, '$1')
+      .trim();
+  }
+  return s
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isTocSummaryBabLine(normalizedLine) {
+  const s = String(normalizedLine || '').trim();
+  if (!s) return false;
+  if (/\.{3,}/.test(s)) return true;
+  if (/\(\s*[A-Z]\.\s+/i.test(s)) return true;
+  if (/(?:\t|\s{2,})(?:\d+|[ivx]+)\s*$/i.test(s)) return true;
+  return false;
+}
+
+function isProkerHorizontalRule(line) {
+  return /^[-_=*]{3,}$/.test(String(line || '').trim());
+}
+
+function hasBodyContentAfterBab(lines, babIndex) {
+  let sawNonRuleLine = false;
+  for (let j = babIndex + 1; j < lines.length; j++) {
+    const raw = lines[j].trim();
+    if (!raw || isProkerHorizontalRule(raw)) continue;
+
+    if ((raw.startsWith('|') && raw.endsWith('|')) || raw === '[TABEL_KEGIATAN]' || raw === '[LAMPIRAN_STRUKTUR]') {
+      return true;
+    }
+
+    const norm = normalizeProkerHeadingLine(raw);
+    if (!norm) continue;
+
+    if (/^BAB\s+[IVX\d]+\b/i.test(norm)) return false;
+    if (/^(?:DAFTAR PUSTAKA|LAMPIRAN)$/i.test(norm)) return false;
+    if (/^(?:LEMBAR PENGESAHAN|KATA PENGANTAR|DAFTAR ISI)$/i.test(norm)) return false;
+
+    if (isTocSummaryBabLine(norm) || /\.{3,}\s*(?:\d+|[ivx]+)\s*$/i.test(norm)) continue;
+
+    if (!sawNonRuleLine && norm === norm.toUpperCase() && /[A-Z]/.test(norm) && norm.length < 60 && !/[.,;:]/.test(norm) && !/^[A-Z]\.\s+/.test(norm)) {
+      sawNonRuleLine = true;
+      continue;
+    }
+
+    sawNonRuleLine = true;
+    if (/^[A-Z]\.\s+/.test(norm)) continue;
+    if (/^(?:\d+\.|[a-z]\.|[-•])\s+/.test(norm) && norm.length < 45 && !/[.?!]$/.test(norm)) continue;
+
+    return true;
+  }
+  return false;
+}
+
+function findRealMainBodyStartIndex(lines) {
+  const tocIdx = lines.findIndex((line) => /^DAFTAR ISI$/i.test(normalizeProkerHeadingLine(line)));
+  const startSearch = tocIdx >= 0 ? tocIdx + 1 : 0;
+
+  const candidates = [];
+  let daftarPustakaInTocIdx = -1;
+
+  for (let idx = startSearch; idx < lines.length; idx++) {
+    const norm = normalizeProkerHeadingLine(lines[idx]);
+    if (!norm) continue;
+    if (tocIdx >= 0 && daftarPustakaInTocIdx === -1 && /^DAFTAR PUSTAKA$/i.test(norm) && !hasBodyContentAfterBab(lines, idx)) {
+      daftarPustakaInTocIdx = idx;
+      continue;
+    }
+    if (/^BAB\s+[IVX\d]+\b/i.test(norm) && !isTocSummaryBabLine(norm)) {
+      candidates.push({
+        idx,
+        norm,
+        isBabOne: /^BAB\s+(?:I|1)\b(?![IVX\d])/i.test(norm),
+      });
+    }
+  }
+
+  if (candidates.length === 0) return -1;
+
+  const withBody = candidates.filter((c) => hasBodyContentAfterBab(lines, c.idx));
+  if (withBody.length > 0) {
+    const babOneWithBody = withBody.find((c) => c.isBabOne);
+    return (babOneWithBody || withBody[0]).idx;
+  }
+
+  if (tocIdx >= 0) {
+    if (daftarPustakaInTocIdx >= 0) {
+      const afterToc = candidates.find((c) => c.idx > daftarPustakaInTocIdx);
+      if (afterToc) return afterToc.idx;
+    }
+    const babOnes = candidates.filter((c) => c.isBabOne);
+    if (babOnes.length >= 2) {
+      return babOnes[babOnes.length - 1].idx;
+    }
+    return -1;
+  }
+
+  const firstBabOne = candidates.find((c) => c.isBabOne);
+  return (firstBabOne || candidates[0]).idx;
+}
+
+export function parseProkerAcademicDocument(markdown, kegiatanList = (typeof window !== 'undefined' ? window.currentProkerKegiatan : []) || []) {
   const lines = String(markdown || '').split(/\r?\n/);
+  const realMainBodyStartIdx = findRealMainBodyStartIndex(lines);
   const out = [];
   const headings = [];
   let i = 0;
+  let skipNextTable = false;
+  let inStaticToc = false;
+  let staticTocItems = [];
 
   const formatInline = (txt) => {
     const escaped = escapeHtml(txt);
@@ -18,11 +169,51 @@ function parseProkerAcademicDocument(markdown) {
       .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   };
 
+  const flushStaticToc = () => {
+    if (!inStaticToc) return;
+    if (staticTocItems.length > 0) {
+      out.push(`
+        <div class="my-3 px-4 py-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1 text-[13px] text-slate-800">
+          ${staticTocItems.map((entry) => {
+            const cleanEntry = normalizeProkerHeadingLine(entry);
+            const isMajor = /^BAB\s+[IVX\d]+\b/i.test(cleanEntry);
+            return `<div class="${isMajor ? 'font-bold pt-1' : 'font-normal'} leading-relaxed">${formatInline(cleanEntry)}</div>`;
+          }).join('')}
+        </div>
+      `);
+    }
+    staticTocItems = [];
+    inStaticToc = false;
+  };
+
   while (i < lines.length) {
     const raw = lines[i];
     const trimmed = raw.trim();
+    const normalized = normalizeProkerHeadingLine(trimmed);
 
-    if (!trimmed || /^---+$/.test(trimmed) || /^\[TABEL_[A-Z_]+\]$/.test(trimmed)) {
+    if (inStaticToc) {
+      if (realMainBodyStartIdx >= 0 && i >= realMainBodyStartIdx) {
+        flushStaticToc();
+      } else {
+        if (trimmed && !isProkerHorizontalRule(trimmed)) {
+          staticTocItems.push(trimmed);
+        }
+        i++;
+        continue;
+      }
+    }
+
+    if (trimmed === '[TABEL_KEGIATAN]') {
+      const tableHtml = renderKegiatanTableHtml(kegiatanList);
+      if (tableHtml) {
+        out.push(tableHtml);
+        skipNextTable = true;
+      }
+      i++;
+      continue;
+    }
+
+    if (!trimmed || isProkerHorizontalRule(trimmed) || /^\[TABEL_[A-Z_]+\]$/.test(trimmed)) {
       i++;
       continue;
     }
@@ -33,6 +224,10 @@ function parseProkerAcademicDocument(markdown) {
       while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
         tableLines.push(lines[i].trim());
         i++;
+      }
+      if (skipNextTable) {
+        skipNextTable = false;
+        continue;
       }
       const rows = tableLines
         .filter(l => !/^\|[\s:-]+(\|[\s:-]+)*\|$/.test(l))
@@ -55,9 +250,22 @@ function parseProkerAcademicDocument(markdown) {
       continue;
     }
 
-    // BAB / Major Section Header
-    if (/^(?:#{1,2}\s+)?(BAB\s+[IVXLC]+.*|KATA PENGANTAR|DAFTAR ISI|DAFTAR PUSTAKA|LEMBAR PENGESAHAN)$/i.test(trimmed)) {
-      const clean = trimmed.replace(/^#{1,6}\s+/, '');
+    // DAFTAR ISI Header -> enter static TOC block so summary rows never become <h2> or duplicate outline
+    if (/^DAFTAR ISI$/i.test(normalized)) {
+      const anchorId = `proker-sec-${headings.length}`;
+      headings.push({ id: anchorId, label: 'DAFTAR ISI' });
+      out.push(`<h2 id="${anchorId}" class="text-base font-bold uppercase text-center tracking-wide text-slate-900 mt-8 mb-3 pt-4 border-t border-slate-200 scroll-mt-24">DAFTAR ISI</h2>`);
+      inStaticToc = true;
+      i++;
+      continue;
+    }
+
+    // BAB / Major Section Header (ignoring TOC summary rows with dots or parenthesized sub-babs)
+    if (
+      (/^(?:BAB\s+[IVXLC\d]+.*|KATA PENGANTAR|DAFTAR PUSTAKA|LEMBAR PENGESAHAN|LAMPIRAN)$/i.test(normalized)) &&
+      !isTocSummaryBabLine(normalized)
+    ) {
+      const clean = normalized;
       const anchorId = `proker-sec-${headings.length}`;
       headings.push({ id: anchorId, label: clean });
       out.push(`<h2 id="${anchorId}" class="text-base font-bold uppercase text-center tracking-wide text-slate-900 mt-8 mb-3 pt-4 border-t border-slate-200 scroll-mt-24">${formatInline(clean)}</h2>`);
@@ -66,9 +274,8 @@ function parseProkerAcademicDocument(markdown) {
     }
 
     // Sub-Bab Header (A. ..., B. ..., ### ...)
-    if (/^(?:#{3,4}\s+|[A-Z]\.\s+)/.test(trimmed)) {
-      const clean = trimmed.replace(/^#{1,6}\s+/, '');
-      out.push(`<h3 class="text-sm font-bold text-slate-900 mt-4 mb-1.5">${formatInline(clean)}</h3>`);
+    if (/^(?:#{3,4}\s+)/.test(trimmed) || /^[A-Z]\.\s+/.test(normalized)) {
+      out.push(`<h3 class="text-sm font-bold text-slate-900 mt-4 mb-1.5">${formatInline(normalized)}</h3>`);
       i++;
       continue;
     }
@@ -82,8 +289,11 @@ function parseProkerAcademicDocument(markdown) {
     }
 
     out.push(`<p class="text-justify indent-8 leading-relaxed mb-2">${formatInline(trimmed)}</p>`);
+    skipNextTable = false;
     i++;
   }
+
+  flushStaticToc();
 
   return { html: out.join('\n'), headings };
 }
@@ -151,7 +361,11 @@ export function renderProker() {
         <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-6 mb-6">
           <p class="text-yellow-800"><i class="fas fa-lock mr-2"></i>Silakan <a href="javascript:void(0)" onclick="navigate('login')" class="text-blue-600 underline font-semibold">login</a> untuk membuat program kerja.</p>
         </div>
-      ` : ''}
+      ` : (!isProkerManagerUser() ? `
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-5 mb-6 text-sm text-amber-900">
+          <i class="fas fa-shield-halved mr-2 text-amber-600"></i>Pembuatan dan pengelolaan Program Kerja KKG hanya tersedia bagi akun <strong>Pengurus / Operator / Ketua KKG / Admin</strong>.
+        </div>
+      ` : '')}
 
       <div class="bg-white rounded-2xl shadow-lg p-6 md:p-8 border border-gray-100">
         <form id="proker-form" onsubmit="generateProker(event)">
@@ -216,7 +430,7 @@ export function renderProker() {
               class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 transition"></textarea>
           </div>
 
-          <button type="submit" id="generate-proker-btn" ${!state.user ? 'disabled' : ''} 
+          <button type="submit" id="generate-proker-btn" ${(!state.user || !isProkerManagerUser()) ? 'disabled' : ''} 
             class="mt-8 w-full py-4 bg-teal-600 hover:bg-teal-700 disabled:bg-gray-300 text-white font-bold rounded-xl transition shadow-lg shadow-teal-500/30 text-lg cursor-pointer">
             <i class="fas fa-file-lines mr-2"></i>Buat Program Kerja
           </button>
@@ -239,7 +453,7 @@ export function renderProker() {
           <div class="hidden sm:block h-6 w-px bg-slate-200 shrink-0"></div>
           <div class="min-w-0">
             <h2 id="proker-studio-title" class="font-bold text-slate-900 text-sm truncate">Program Kerja Tahunan KKG</h2>
-            <p class="text-[11px] text-slate-500">Standar A4 Akademis (4-4-3-3 cm) • Daftar Isi Otomatis Word</p>
+            <p class="text-[11px] text-slate-500">Standar A4 Akademis (4-4-3-3 cm) • Heading Terstruktur Word</p>
           </div>
           <div class="hidden md:inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold shrink-0 ml-2">
             <button type="button" id="proker-tab-preview" onclick="switchProkerView('preview')" class="px-3 py-1 rounded-lg bg-white text-emerald-700 shadow-2xs cursor-pointer">Pratinjau A4</button>
@@ -269,8 +483,8 @@ export function renderProker() {
 
       <!-- Mobile View Mode Toggle -->
       <div class="no-print md:hidden flex items-center justify-center bg-white border border-slate-200 rounded-xl p-1.5 text-xs font-semibold">
-        <button type="button" onclick="switchProkerView('preview')" class="flex-1 py-1.5 rounded-lg text-center text-emerald-700 bg-emerald-50 font-bold cursor-pointer">Pratinjau A4</button>
-        <button type="button" onclick="switchProkerView('edit')" class="flex-1 py-1.5 rounded-lg text-center text-slate-600 cursor-pointer">Mode Editor</button>
+        <button type="button" id="proker-mobile-tab-preview" onclick="switchProkerView('preview')" class="flex-1 py-1.5 rounded-lg text-center text-emerald-700 bg-emerald-50 font-bold cursor-pointer">Pratinjau A4</button>
+        <button type="button" id="proker-mobile-tab-edit" onclick="switchProkerView('edit')" class="flex-1 py-1.5 rounded-lg text-center text-slate-600 cursor-pointer">Mode Editor</button>
       </div>
 
       <!-- Studio Workspace: Left Outline Sidebar (Desktop) + Desk Surface A4 Paper -->
@@ -360,13 +574,14 @@ window.generateProker = async function (e) {
       body: {
         tahun_ajaran: form.tahun_ajaran.value, visi: form.visi.value,
         misi: form.misi.value, kegiatan, analisis_kebutuhan: form.analisis_kebutuhan.value,
-        model: form.model?.value || 'mistral'
+        model: form.model?.value || 'vertex'
       },
       timeout: 90000
     });
 
-    // Store current proker ID for download & switch to Dedicated Studio View
+    // Store current proker ID & kegiatan for download/preview & switch to Dedicated Studio View
     window.currentProkerId = res.data.id;
+    window.currentProkerKegiatan = kegiatan;
     window.currentProkerTitle = `Program Kerja KKG TA ${res.data.tahun_ajaran || form.tahun_ajaran.value}`;
     document.getElementById('proker-content').value = res.data.isi_dokumen;
     updateProkerStudioContent(res.data.isi_dokumen, window.currentProkerTitle);
@@ -429,6 +644,8 @@ window.switchProkerView = function (mode) {
   const editEl = document.getElementById('proker-content');
   const tabPrev = document.getElementById('proker-tab-preview');
   const tabEdit = document.getElementById('proker-tab-edit');
+  const mobilePrev = document.getElementById('proker-mobile-tab-preview');
+  const mobileEdit = document.getElementById('proker-mobile-tab-edit');
   if (!previewEl || !editEl) return;
 
   if (mode === 'preview') {
@@ -437,11 +654,15 @@ window.switchProkerView = function (mode) {
     editEl.classList.add('hidden');
     if (tabPrev) tabPrev.className = 'px-3 py-1 rounded-lg bg-white text-emerald-700 shadow-2xs cursor-pointer';
     if (tabEdit) tabEdit.className = 'px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer';
+    if (mobilePrev) mobilePrev.className = 'flex-1 py-1.5 rounded-lg text-center text-emerald-700 bg-emerald-50 font-bold cursor-pointer';
+    if (mobileEdit) mobileEdit.className = 'flex-1 py-1.5 rounded-lg text-center text-slate-600 cursor-pointer';
   } else {
     editEl.classList.remove('hidden');
     previewEl.classList.add('hidden');
     if (tabEdit) tabEdit.className = 'px-3 py-1 rounded-lg bg-white text-emerald-700 shadow-2xs cursor-pointer';
     if (tabPrev) tabPrev.className = 'px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer';
+    if (mobileEdit) mobileEdit.className = 'flex-1 py-1.5 rounded-lg text-center text-emerald-700 bg-emerald-50 font-bold cursor-pointer';
+    if (mobilePrev) mobilePrev.className = 'flex-1 py-1.5 rounded-lg text-center text-slate-600 cursor-pointer';
   }
 }
 
@@ -486,7 +707,7 @@ window.downloadProkerPDF = function () {
     <!doctype html>
     <html lang="id"><head><meta charset="utf-8"><title>Program Kerja ${escapeHtml(state.settings?.nama_kkg || 'KKG')}</title>
     <style>
-      @page { size: A4 portrait; margin: 3cm 3cm 3cm 4cm; }
+      @page { size: A4 portrait; margin: 4cm 3cm 3cm 4cm; }
       body { font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5; color: #000; max-width: 210mm; margin: auto; padding: 20px; }
       h2 { text-align: center; text-transform: uppercase; font-size: 14pt; margin: 22px 0 10px; page-break-after: avoid; }
       h3 { font-size: 12pt; margin: 14px 0 6px; page-break-after: avoid; }
@@ -576,6 +797,7 @@ window.viewProker = async function (id) {
   try {
     const res = await api(`/proker/${id}`);
     window.currentProkerId = id;
+    window.currentProkerKegiatan = Array.isArray(res.data.kegiatan) ? res.data.kegiatan : [];
     window.currentProkerTitle = `Program Kerja KKG TA ${res.data.tahun_ajaran || ''}`.trim();
     document.getElementById('proker-content').value = res.data.isi_dokumen;
     updateProkerStudioContent(res.data.isi_dokumen, window.currentProkerTitle);

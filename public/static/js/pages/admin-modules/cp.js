@@ -1,4 +1,5 @@
 import { api } from '../../api.js';
+import { state } from '../../state.js';
 import { escapeHtml, showToast, debounce } from '../../utils.js';
 import { openAdminModal, closeAdminModal, setBusyButton } from './shared-state.js';
 
@@ -9,7 +10,7 @@ let currentFilter = {
   search: ''
 };
 
-const STANDARD_MAPEL = [
+const BASE_STANDARD_MAPEL = [
   'Pendidikan Agama dan Budi Pekerti',
   'Pendidikan Pancasila',
   'Bahasa Indonesia',
@@ -20,11 +21,29 @@ const STANDARD_MAPEL = [
   'Seni Rupa',
   'Seni Musik',
   'Seni Tari',
-  'Koding dan Kecerdasan Artifisial',
+  'Seni Teater',
+  'Koding dan Kecerdasan Artifisial'
+];
+
+const PURWAKARTA_STANDARD_MAPEL = [
   'B.Sunda',
   'Tatanen di Bale Atikan',
   'AKPK'
 ];
+
+export function getStandardMapel(overrideSettings) {
+  const s = overrideSettings || state?.settings || {};
+  const customMulok = String(s.muatan_lokal_list || '')
+    .split(/[\n,;]+/)
+    .map(m => m.trim())
+    .filter(Boolean);
+  const regional = s.region_profile !== 'custom'
+    ? [...PURWAKARTA_STANDARD_MAPEL, ...customMulok]
+    : customMulok;
+  return Array.from(new Set([...BASE_STANDARD_MAPEL, ...regional]));
+}
+
+const STANDARD_MAPEL = getStandardMapel();
 
 window.loadAdminCPData = async function () {
   const container = document.getElementById('cp-list-container');
@@ -362,7 +381,24 @@ window.openAddCPModal = function () {
   if (!modal) return;
 
   const mapelSelect = document.getElementById('add-cp-mapel');
-  if (mapelSelect) mapelSelect.selectedIndex = 0;
+  if (mapelSelect) {
+    const mapelList = getStandardMapel();
+    const shortLabels = {
+      'Pendidikan Agama dan Budi Pekerti': 'Pendidikan Agama',
+      'Ilmu Pengetahuan Alam dan Sosial (IPAS)': 'IPAS',
+      'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)': 'PJOK',
+      'Koding dan Kecerdasan Artifisial': 'Koding & AI',
+      'B.Sunda': 'Bahasa Sunda (Mulok)',
+      'Tatanen di Bale Atikan': 'Tatanen di Bale Atikan (Mulok)',
+      'AKPK': 'AKPK (Mulok Purwakarta)'
+    };
+    const baseSet = new Set(BASE_STANDARD_MAPEL);
+    mapelSelect.innerHTML = mapelList.map(m => {
+      const label = shortLabels[m] || (baseSet.has(m) ? m : `${m} (Mulok)`);
+      return `<option value="${escapeHtml(m)}">${escapeHtml(label)}</option>`;
+    }).join('') + '<option value="__custom__">+ Mata Pelajaran Kustom Lainnya...</option>';
+    mapelSelect.selectedIndex = 0;
+  }
   const faseSelect = document.getElementById('add-cp-fase');
   if (faseSelect) faseSelect.value = 'Fase A';
   const customInput = document.getElementById('add-cp-custom-mapel');

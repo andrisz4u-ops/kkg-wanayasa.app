@@ -21,6 +21,8 @@ export interface BackupRunRecord {
   triggered_by: number | null;
   created_at: string;
   skipped_tables?: string[];
+  used_fallback_tables?: string[];
+  truncated_tables?: string[];
   pruned_count?: number;
 }
 
@@ -45,8 +47,8 @@ const SNAPSHOT_TABLES: Array<{ name: string; query: string; fallbackQuery?: stri
   },
   {
     name: 'kegiatan',
-    query: `SELECT id, nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, jenis_kegiatan, jumlah_jp, approval_status, ttd_ketua_nama, ttd_ketua_at, ttd_pengawas_nama, ttd_pengawas_at, created_at FROM kegiatan ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
-    fallbackQuery: `SELECT id, nama_kegiatan, tanggal, tempat, deskripsi, created_at FROM kegiatan ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+    query: `SELECT id, nama_kegiatan, tanggal, waktu_mulai, waktu_selesai, tempat, deskripsi, jenis_kegiatan, alokasi_jp, narasumber, is_locked, approval_status, ttd_ketua_nama, ttd_ketua_nip, ttd_ketua_by, ttd_ketua_at, ttd_pengawas_nama, ttd_pengawas_nip, ttd_pengawas_by, ttd_pengawas_at, cert_theme, nomor_surat_prefix, created_at FROM kegiatan ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+    fallbackQuery: `SELECT id, nama_kegiatan, tanggal, tempat, deskripsi, alokasi_jp, ttd_ketua_nama, ttd_ketua_at, ttd_pengawas_nama, ttd_pengawas_at, created_at FROM kegiatan ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
   },
   {
     name: 'absensi',
@@ -54,7 +56,7 @@ const SNAPSHOT_TABLES: Array<{ name: string; query: string; fallbackQuery?: stri
   },
   {
     name: 'sertifikat_presensi',
-    query: `SELECT id, kegiatan_id, user_id, nomor_sertifikat, status, cert_theme, issued_at, created_at FROM sertifikat_presensi ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+    query: `SELECT id, kegiatan_id, user_id, nomor_sertifikat, status, recipient_role, issued_at, revoked_at, revoked_reason, created_at FROM sertifikat_presensi ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
     fallbackQuery: `SELECT id, kegiatan_id, user_id, nomor_sertifikat, status, created_at FROM sertifikat_presensi ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
   },
   {
@@ -81,6 +83,58 @@ const SNAPSHOT_TABLES: Array<{ name: string; query: string; fallbackQuery?: stri
     name: 'bank_soal_meta',
     query: `SELECT id, user_id, user_nama, sekolah, mata_pelajaran, topik, jenjang_kelas, semester, jenis_ujian, is_public, moderation_status, created_at FROM bank_soal ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
   },
+  {
+    name: 'surat_undangan',
+    query: `SELECT id, user_id, nomor_surat, jenis_kegiatan, tanggal_kegiatan, waktu_kegiatan, tempat_kegiatan, agenda, penanggung_jawab, status, created_at, updated_at FROM surat_undangan ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'laporan_kegiatan',
+    query: `SELECT id, user_id, program_kerja_id, judul_laporan, periode, status, created_at, updated_at FROM laporan_kegiatan ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'materi',
+    query: `SELECT id, judul, deskripsi, kategori, jenjang, jenis, file_url, file_name, file_size, uploaded_by, download_count, created_at FROM materi ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'forum_threads',
+    query: `SELECT id, judul, kategori, user_id, is_pinned, reply_count, created_at, updated_at FROM forum_threads ORDER BY id DESC LIMIT 2000`,
+  },
+  {
+    name: 'forum_replies',
+    query: `SELECT id, thread_id, user_id, isi, created_at FROM forum_replies ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'calendar_events',
+    query: `SELECT id, title, description, event_type, start_date, end_date, start_time, end_time, location, is_all_day, color, kegiatan_id, created_by, created_at, updated_at FROM calendar_events ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'surat_templates',
+    query: `SELECT id, nama, jenis, deskripsi, konten, variables, is_active, created_by, created_at, updated_at FROM surat_templates ORDER BY id DESC LIMIT 500`,
+  },
+  {
+    name: 'capaian_pembelajaran',
+    query: `SELECT id, mata_pelajaran, fase, teks_cp, elemen_json, regulasi, updated_by, created_at, updated_at FROM capaian_pembelajaran ORDER BY id ASC LIMIT 500`,
+  },
+  {
+    name: 'tenants',
+    query: `SELECT id, nama, jenjang, kecamatan, kabupaten, provinsi, alamat_sekretariat, email, no_kontak, logo_url, kop_surat_url, is_active, max_users, created_at, updated_at FROM tenants LIMIT 100`,
+  },
+  {
+    name: 'audit_logs',
+    query: `SELECT id, user_id, action, entity_type, entity_id, details, created_at FROM audit_logs ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'program_sertifikat',
+    query: `SELECT id, nama_program, jenis_kegiatan, tahun_ajaran, tanggal_mulai, tanggal_selesai, tempat, min_attendance_pct, cert_theme, nomor_surat_prefix, narasumber, status, created_by, created_at FROM program_sertifikat ORDER BY id DESC LIMIT 500`,
+  },
+  {
+    name: 'program_kegiatan_map',
+    query: `SELECT program_id, kegiatan_id, urutan FROM program_kegiatan_map ORDER BY program_id DESC, urutan ASC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
+  {
+    name: 'sertifikat_manual',
+    query: `SELECT id, source_type, kegiatan_id, program_id, user_id, nomor_sertifikat, recipient_name, recipient_nip, recipient_school, recipient_role, judul_kegiatan, alokasi_jp, cert_theme, ttd_ketua_nama, ttd_ketua_at, ttd_pengawas_nama, ttd_pengawas_at, status, issued_at, issued_by, revoked_at, created_at FROM sertifikat_manual ORDER BY id DESC LIMIT ${SNAPSHOT_ROW_LIMIT}`,
+  },
 ];
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -105,6 +159,8 @@ export async function createR2GovernanceSnapshot(
 
   const tables: Record<string, any[]> = {};
   const skippedTables: string[] = [];
+  const usedFallbackTables: string[] = [];
+  const truncatedTables: string[] = [];
   let totalRows = 0;
   let exportedTables = 0;
 
@@ -115,9 +171,13 @@ export async function createR2GovernanceSnapshot(
         res = await db.prepare(spec.query).all();
       } catch (err) {
         if (!spec.fallbackQuery) throw err;
+        usedFallbackTables.push(spec.name);
         res = await db.prepare(spec.fallbackQuery).all();
       }
       const rows = res.results || [];
+      if (rows.length >= SNAPSHOT_ROW_LIMIT) {
+        truncatedTables.push(spec.name);
+      }
       tables[spec.name] = rows;
       totalRows += rows.length;
       exportedTables++;
@@ -133,6 +193,8 @@ export async function createR2GovernanceSnapshot(
     tables_count: exportedTables,
     row_count: totalRows,
     skipped_tables: skippedTables,
+    used_fallback_tables: usedFallbackTables,
+    truncated_tables: truncatedTables,
     tables,
   });
 
@@ -227,6 +289,8 @@ export async function createR2GovernanceSnapshot(
     triggered_by: triggeredBy,
     created_at: timestamp,
     skipped_tables: skippedTables,
+    used_fallback_tables: usedFallbackTables,
+    truncated_tables: truncatedTables,
     pruned_count: prunedCount,
   };
 }

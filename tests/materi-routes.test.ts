@@ -32,7 +32,13 @@ describe('Materi Routes Integration (/api/materi)', () => {
     db.close();
   });
 
-  it('rejects unauthenticated write requests with 401', async () => {
+  it('rejects unauthenticated read and write requests with 401', async () => {
+    const getListRes = await app.request('/api/materi', {}, envObj());
+    expect(getListRes.status).toBe(401);
+
+    const getDetailRes = await app.request('/api/materi/1', {}, envObj());
+    expect(getDetailRes.status).toBe(401);
+
     const fd = new FormData();
     fd.append('judul', 'RPP Tanpa Login');
     const postRes = await app.request('/api/materi', { method: 'POST', body: fd }, envObj());
@@ -106,17 +112,24 @@ describe('Materi Routes Integration (/api/materi)', () => {
     expect(notifOther.c).toBe(1);
     expect(notifOwner.c).toBe(0);
 
-    // Filter + search
-    const listRes = await app.request('/api/materi?jenis=Modul&jenjang=Kelas%205&search=Pecahan', {}, envObj());
+    // Filter + search (authenticated)
+    const listRes = await app.request('/api/materi?jenis=Modul&jenjang=Kelas%205&search=Pecahan', {
+      headers: { Cookie: 'session=sess_other' },
+    }, envObj());
     expect(listRes.status).toBe(200);
     const listJson: any = await listRes.json();
     expect(listJson.data).toHaveLength(1);
     expect(listJson.data[0].uploader_name).toBe('Guru Pemilik');
 
-    // Download count increment
-    const dlRes = await app.request(`/api/materi/${materiId}/download`, { method: 'POST' }, envObj());
+    // Download count increment (authenticated)
+    const dlRes = await app.request(`/api/materi/${materiId}/download`, {
+      method: 'POST',
+      headers: { Cookie: 'session=sess_other' },
+    }, envObj());
     expect(dlRes.status).toBe(200);
-    const detailRes = await app.request(`/api/materi/${materiId}`, {}, envObj());
+    const detailRes = await app.request(`/api/materi/${materiId}`, {
+      headers: { Cookie: 'session=sess_other' },
+    }, envObj());
     const detailJson: any = await detailRes.json();
     expect(detailJson.data.download_count).toBe(1);
   });
@@ -169,7 +182,9 @@ describe('Materi Routes Integration (/api/materi)', () => {
     }, envObj());
     expect(saDel.status).toBe(200);
 
-    const afterDel = await app.request(`/api/materi/${materiId}`, {}, envObj());
+    const afterDel = await app.request(`/api/materi/${materiId}`, {
+      headers: { Cookie: 'session=sess_sa' },
+    }, envObj());
     expect(afterDel.status).toBe(404);
   });
 
@@ -207,7 +222,9 @@ describe('Materi Routes Integration (/api/materi)', () => {
     }, envObj());
     expect(updRev.status).toBe(200);
 
-    const revList: any = await (await app.request(`/api/materi/${materiId}/reviews`, {}, envObj())).json();
+    const revList: any = await (await app.request(`/api/materi/${materiId}/reviews`, {
+      headers: { Cookie: 'session=sess_other' },
+    }, envObj())).json();
     expect(revList.data.stats.totalReviews).toBe(1);
     expect(revList.data.stats.avgRating).toBe(5);
     expect(revList.data.stats.distribution[5]).toBe(1);
@@ -223,7 +240,9 @@ describe('Materi Routes Integration (/api/materi)', () => {
     }, envObj());
     expect(delRev.status).toBe(200);
 
-    const revAfter: any = await (await app.request(`/api/materi/${materiId}/reviews`, {}, envObj())).json();
+    const revAfter: any = await (await app.request(`/api/materi/${materiId}/reviews`, {
+      headers: { Cookie: 'session=sess_other' },
+    }, envObj())).json();
     expect(revAfter.data.stats.totalReviews).toBe(0);
   });
 });

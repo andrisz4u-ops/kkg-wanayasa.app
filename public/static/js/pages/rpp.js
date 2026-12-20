@@ -47,7 +47,7 @@ export async function renderRpp() {
             <div class="rpp-row">
               <div class="rpp-col">
                 <label class="rpp-label">NAMA SEKOLAH</label>
-                <input type="text" name="namaSekolah" value="${state.user?.sekolah_nama || state.user?.sekolah || ''}" class="rpp-input">
+                <input type="text" name="namaSekolah" value="${escapeHtml(state.user?.sekolah_nama || state.user?.sekolah || '')}" class="rpp-input">
               </div>
               <div class="rpp-col">
                 <label class="rpp-label">TAHUN AJARAN</label>
@@ -59,22 +59,22 @@ export async function renderRpp() {
             <div class="rpp-row">
               <div class="rpp-col">
                 <label class="rpp-label">KEPALA SEKOLAH</label>
-                <input type="text" name="namaKepalaSekolah" value="${state.user?.kepala_sekolah || ''}" class="rpp-input">
+                <input type="text" name="namaKepalaSekolah" value="${escapeHtml(state.user?.kepala_sekolah || '')}" class="rpp-input">
               </div>
               <div class="rpp-col">
                 <label class="rpp-label">NIP KS</label>
-                <input type="text" name="nipKepalaSekolah" value="${state.user?.nip_kepala_sekolah || ''}" class="rpp-input">
+                <input type="text" name="nipKepalaSekolah" value="${escapeHtml(state.user?.nip_kepala_sekolah || '')}" class="rpp-input">
               </div>
             </div>
 
             <div class="rpp-row">
               <div class="rpp-col">
                 <label class="rpp-label">NAMA GURU</label>
-                <input type="text" name="namaGuru" value="${state.user?.nama || ''}" class="rpp-input">
+                <input type="text" name="namaGuru" value="${escapeHtml(state.user?.nama || '')}" class="rpp-input">
               </div>
               <div class="rpp-col">
                 <label class="rpp-label">NIP GURU</label>
-                <input type="text" name="nipGuru" value="${state.user?.nip || ''}" class="rpp-input">
+                <input type="text" name="nipGuru" value="${escapeHtml(state.user?.nip || '')}" class="rpp-input">
               </div>
             </div>
           </div>
@@ -112,6 +112,9 @@ export async function renderRpp() {
               <option>Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)</option>
               <option>Bahasa Inggris</option>
               <option>Seni Rupa</option>
+              <option>Seni Musik</option>
+              <option>Seni Tari</option>
+              <option>Seni Teater</option>
               <option>Koding dan Kecerdasan Artifisial</option>
               ${renderMuatanLokalOptions()}
             </select>
@@ -148,7 +151,7 @@ export async function renderRpp() {
               <option>Inquiry Learning</option>
             </select>
 
-            <label class="rpp-label">LAMPIRKAN LKPD?</label>
+            <label class="rpp-label">LAMPIRKAN LKM?</label>
             <select name="lampirkanLKPD" id="sel-lkpd" class="rpp-input rpp-input-highlight">
               <option value="Tidak">Tidak</option>
               <option value="Ya" selected>Ya (Otomatis)</option>
@@ -202,11 +205,11 @@ export async function renderRpp() {
 
         <div id="rpp-result-view" class="hidden">
         <div class="rpp-result-toolbar">
-          <button id="btn-rpp-back" class="px-5 py-2.5 rounded-full text-sm font-medium border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-secondary)] hover:bg-[#f8f9fa] hover:text-[#111111] transition-colors cursor-pointer"><i class="fas fa-arrow-left mr-2"></i>Kembali</button>
+          <button type="button" id="btn-rpp-back" class="px-5 py-2.5 rounded-full text-sm font-medium border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-tertiary)] transition-colors cursor-pointer"><i class="fas fa-arrow-left mr-2"></i>Kembali</button>
           <div class="flex gap-2 sm:gap-3 flex-wrap">
-            <button id="btn-rpp-history" class="px-4 py-2.5 rounded-full text-sm font-medium border border-indigo-500/20 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 transition-colors cursor-pointer"><i class="fas fa-folder-open mr-1.5 text-amber-500"></i>Riwayat</button>
-            <button id="btn-rpp-doc" class="px-5 py-2.5 rounded-full text-sm font-medium border border-[#10b981]/20 bg-[#f8f9fa] text-[#10b981] hover:bg-[#10b981] hover:text-white transition-colors cursor-pointer"><i class="fas fa-file-word mr-2"></i>Unduh .docx</button>
-            <button id="btn-rpp-print" class="px-5 py-2.5 bg-[#111111] text-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300 cursor-pointer"><i class="fas fa-print mr-2"></i>Cetak / PDF</button>
+            <button type="button" id="btn-rpp-history" class="px-4 py-2.5 rounded-full text-sm font-medium border border-indigo-500/20 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer"><i class="fas fa-folder-open mr-1.5 text-amber-500"></i>Riwayat</button>
+            <button type="button" id="btn-rpp-doc" class="px-5 py-2.5 rounded-full text-sm font-medium border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer"><i class="fas fa-file-word mr-2"></i>Unduh .docx</button>
+            <button type="button" id="btn-rpp-print" class="px-5 py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white rounded-full font-medium text-sm shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300 cursor-pointer"><i class="fas fa-print mr-2"></i>Cetak / PDF</button>
           </div>
         </div>
 
@@ -266,13 +269,13 @@ export async function renderRpp() {
         border: 1px solid rgba(99,102,241,0.4);
         border-radius: 16px;
         display: flex; align-items: center; justify-content: center;
-        font-size: 28px; color: #a5b4fc;
+        font-size: 1.75rem; color: #a5b4fc;
         box-shadow: 0 0 30px rgba(99,102,241,0.25);
       }
       .rpp-title {
         font-size: clamp(1.5rem, 5vw, 2.5rem); font-weight: 900;
         letter-spacing: -1.5px; line-height: 1; margin: 0;
-        font-family: 'Orbitron','Inter',sans-serif;
+        font-family: 'Plus Jakarta Sans','Inter',system-ui,sans-serif;
         background: linear-gradient(90deg, #e0e7ff, #a5b4fc);
         -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       }
@@ -305,7 +308,7 @@ export async function renderRpp() {
       }
       .rpp-card-title i { color: #6366f1; font-size: 1.1rem; }
       .rpp-label {
-        display: block; font-size: 10px; font-weight: 800;
+        display: block; font-size: 0.625rem; font-weight: 800;
         color: var(--color-text-secondary); text-transform: uppercase;
         letter-spacing: 1.2px; margin-top: 14px; margin-bottom: 5px;
       }
@@ -315,7 +318,7 @@ export async function renderRpp() {
         border: 1px solid var(--color-border-default);
         border-radius: 10px;
         color: var(--color-text-primary);
-        font-size: 14px;
+        font-size: 0.875rem;
         transition: border-color 0.2s, box-shadow 0.2s;
       }
       .rpp-input:focus {
@@ -342,7 +345,7 @@ export async function renderRpp() {
       .rpp-counter-btn {
         background: transparent; border: none;
         color: var(--color-text-primary);
-        font-size: 18px; cursor: pointer; padding: 4px 8px;
+        font-size: 1.125rem; cursor: pointer; padding: 4px 8px;
         border-radius: 6px; transition: background 0.15s;
       }
       .rpp-counter-btn:hover { background: rgba(99,102,241,0.15); color: #6366f1; }
@@ -359,7 +362,7 @@ export async function renderRpp() {
         border: 1.5px solid var(--color-border-default);
         background: var(--color-bg-tertiary);
         border-radius: 10px;
-        font-weight: 700; font-size: 11px;
+        font-weight: 700; font-size: 0.6875rem;
         letter-spacing: 0.8px; text-transform: uppercase;
         color: var(--color-text-secondary);
         cursor: pointer; transition: all 0.2s;
@@ -412,7 +415,7 @@ export async function renderRpp() {
         background: linear-gradient(135deg, #4f46e5, #6366f1);
         border: none; color: #fff;
         border-radius: 14px;
-        font-weight: 800; font-size: 15px;
+        font-weight: 800; font-size: 0.9375rem;
         letter-spacing: 1px; cursor: pointer;
         transition: all 0.3s;
         box-shadow: 0 8px 32px rgba(99,102,241,0.3);
@@ -616,6 +619,12 @@ export function initRpp() {
       showToast(toggleRppStreamEl.checked ? '📡 Mode Streaming AI Aktif: Proses berpikir AI akan terpantau realtime.' : 'Mode Streaming AI Dinonaktifkan.', 'info');
     });
   }
+
+  // Handle Enter-key form submit on #rpp-form cleanly without full page reload
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    document.getElementById('btn-generate-rpp')?.click();
+  });
 
   // Generate button
   document.getElementById('btn-generate-rpp')?.addEventListener('click', async () => {
@@ -826,7 +835,7 @@ export function initRpp() {
     const btnArea = document.getElementById('lampiran-btn-area');
     if (btnArea) {
       btnArea.innerHTML = `
-        <button id="btn-generate-lampiran" class="px-8 py-3 rounded-full font-semibold text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 cursor-pointer">
+        <button id="btn-generate-lampiran" class="px-8 py-3 rounded-full font-semibold text-sm bg-teal-600 hover:bg-teal-700 text-white shadow-lg shadow-teal-500/20 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 cursor-pointer">
           <i class="fas fa-plus mr-2"></i>Generate Lampiran Rubrik &amp; Penilaian
         </button>`;
       initLampiranBtn();
@@ -903,6 +912,13 @@ export function initRpp() {
       showToast('Tidak ada data RPP untuk disinkronkan.', 'error');
       return;
     }
+    const ds = currentRppContent?.desain || {};
+    const pertemuanTujuan = Array.isArray(currentRppContent?.pertemuan)
+      ? currentRppContent.pertemuan.flatMap((p) => {
+          const list = p?.tujuan_pertemuan || p?.tujuan;
+          return Array.isArray(list) ? list : (list ? [list] : []);
+        }).filter(Boolean)
+      : [];
     const bridgeData = {
       source: 'rpp',
       target: 'slide',
@@ -911,6 +927,8 @@ export function initRpp() {
       jenjangKelas: currentRppFormData.jenjangKelas || '',
       semester: currentRppFormData.semester || '',
       strategi: currentRppFormData.strategi || '',
+      capaian: ds.capaian || '',
+      tujuanPembelajaran: ds.tujuan || ds.tujuanPembelajaran || (pertemuanTujuan.length ? pertemuanTujuan.join('; ') : ''),
     };
     sessionStorage.setItem('kkg_bridge_data', JSON.stringify(bridgeData));
     showToast('🚀 Mengalihkan ke Slide Studio...', 'info');
@@ -1119,10 +1137,10 @@ function renderResult(data, formData) {
       h += `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:15px 0 5px 0;">
               <h4 style="margin:0;">B. Masalah / Kasus</h4>
               <div class="no-print" style="display:flex; gap:6px;">
-                <button type="button" onclick="window.openLkpdSvgPicker(${pIdx})" style="font-size:11px; padding:4px 10px; border-radius:6px; border:1px solid #2563eb; background:#eff6ff; color:#1d4ed8; font-weight:600; cursor:pointer;">
+                <button type="button" onclick="window.openLkpdSvgPicker(${pIdx})" style="font-size:0.6875rem; padding:4px 10px; border-radius:6px; border:1px solid #2563eb; background:#eff6ff; color:#1d4ed8; font-weight:600; cursor:pointer;">
                   📐 ${p.lkpd.gambar?.dataUri ? 'Ganti Diagram SVG SD' : 'Pasang Diagram SVG SD (200 Pilihan)'}
                 </button>
-                ${p.lkpd.gambar?.dataUri ? `<button type="button" onclick="window.removeLkpdSvg(${pIdx})" style="font-size:11px; padding:4px 8px; border-radius:6px; border:1px solid #fca5a5; background:#fef2f2; color:#dc2626; cursor:pointer;">Hapus</button>` : ''}
+                ${p.lkpd.gambar?.dataUri ? `<button type="button" onclick="window.removeLkpdSvg(${pIdx})" style="font-size:0.6875rem; padding:4px 8px; border-radius:6px; border:1px solid #fca5a5; background:#fef2f2; color:#dc2626; cursor:pointer;">Hapus</button>` : ''}
               </div>
             </div>`;
       h += `<div style="padding-left:15px; margin-bottom:15px; background-color:#f8f9fa; border:1px solid #ccc; padding:10px;">`;
@@ -1301,7 +1319,7 @@ function renderLampiran(attachments) {
       container.innerHTML = '';
       container.classList.add('hidden');
       btnArea.innerHTML = `
-        <button id="btn-generate-lampiran" class="px-8 py-3 rounded-full font-semibold text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300">
+        <button id="btn-generate-lampiran" class="px-8 py-3 rounded-full font-semibold text-sm bg-teal-600 hover:bg-teal-700 text-white shadow-lg shadow-teal-500/20 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 cursor-pointer">
           <i class="fas fa-plus mr-2"></i>Generate Lampiran Rubrik &amp; Penilaian
         </button>`;
       // Re-attach listener
@@ -1403,22 +1421,22 @@ window.openLkpdSvgPicker = async function (pertemuanIdx) {
 
   const modal = document.createElement('div');
   modal.id = 'rpp-lkpd-svg-modal';
-  modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
   modal.innerHTML = `
-    <div style="background:#fff;border-radius:16px;max-width:560px;width:100%;padding:20px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);max-height:90vh;overflow-y:auto;">
+    <div style="background:var(--color-bg-elevated,#ffffff);color:var(--color-text-primary,#0f172a);border:1px solid var(--color-border-subtle,#e2e8f0);border-radius:16px;max-width:560px;width:100%;padding:20px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h3 style="margin:0;font-size:16px;font-weight:700;color:#0f172a;">📐 Pilih Diagram SVG SD untuk LKM Pertemuan ${p.nomor || pertemuanIdx + 1}</h3>
-        <button type="button" id="rpp-svg-close" style="border:none;background:transparent;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+        <h3 style="margin:0;font-size:1rem;font-weight:700;color:var(--color-text-primary,#0f172a);">📐 Pilih Diagram SVG SD untuk LKM Pertemuan ${escapeHtml(String(p.nomor || pertemuanIdx + 1))}</h3>
+        <button type="button" id="rpp-svg-close" aria-label="Tutup pemilih diagram" style="border:none;background:transparent;font-size:1.25rem;cursor:pointer;color:var(--color-text-secondary,#64748b);">&times;</button>
       </div>
-      <input id="rpp-svg-search" type="search" placeholder="Cari dari 200 diagram SD (pecahan, jam, siklus, kubus, tabel)..." style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;margin-bottom:8px;" />
-      <select id="rpp-svg-select" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;margin-bottom:10px;"></select>
+      <input id="rpp-svg-search" type="search" placeholder="Cari dari 200 diagram SD (pecahan, jam, siklus, kubus, tabel)..." style="width:100%;padding:8px 12px;border:1px solid var(--color-border-default,#cbd5e1);background:var(--color-bg-primary,#ffffff);color:var(--color-text-primary,#0f172a);border-radius:8px;font-size:0.8125rem;margin-bottom:8px;" />
+      <select id="rpp-svg-select" style="width:100%;padding:8px 12px;border:1px solid var(--color-border-default,#cbd5e1);background:var(--color-bg-primary,#ffffff);color:var(--color-text-primary,#0f172a);border-radius:8px;font-size:0.8125rem;margin-bottom:10px;"></select>
       <div id="rpp-svg-params" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;"></div>
-      <div id="rpp-svg-preview" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;text-align:center;min-height:140px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
-        <span style="font-size:12px;color:#64748b;">Memuat pratinjau...</span>
+      <div id="rpp-svg-preview" style="background:#ffffff;border:1px solid var(--color-border-subtle,#e2e8f0);border-radius:10px;padding:10px;text-align:center;min-height:140px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
+        <span style="font-size:0.75rem;color:#64748b;">Memuat pratinjau...</span>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button type="button" id="rpp-svg-cancel" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer;">Batal</button>
-        <button type="button" id="rpp-svg-apply" style="padding:8px 16px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:600;font-size:13px;cursor:pointer;">Pasang ke LKM</button>
+        <button type="button" id="rpp-svg-cancel" style="padding:8px 14px;border-radius:8px;border:1px solid var(--color-border-default,#cbd5e1);background:var(--color-bg-tertiary,#f8fafc);color:var(--color-text-primary,#0f172a);font-size:0.8125rem;cursor:pointer;">Batal</button>
+        <button type="button" id="rpp-svg-apply" style="padding:8px 16px;border-radius:8px;border:none;background:var(--color-primary,#269494);color:#ffffff;font-weight:600;font-size:0.8125rem;cursor:pointer;">Pasang ke LKM</button>
       </div>
     </div>
   `;
@@ -1448,7 +1466,7 @@ window.openLkpdSvgPicker = async function (pertemuanIdx) {
         prev.innerHTML = `<img src="${escapeHtml(res.data.dataUri)}" alt="${escapeHtml(res.data.title)}" style="max-height:200px;max-width:100%;height:auto;" />`;
       }
     } catch {
-      prev.innerHTML = '<span style="font-size:12px;color:#dc2626;">Gagal memuat pratinjau diagram.</span>';
+      prev.innerHTML = '<span style="font-size:0.75rem;color:#dc2626;">Gagal memuat pratinjau diagram.</span>';
     }
   };
   const renderParams = (type, initP = {}) => {
@@ -1459,7 +1477,7 @@ window.openLkpdSvgPicker = async function (pertemuanIdx) {
     box.innerHTML = entries.map(([k, defV]) => {
       const cur = initP[k] !== undefined ? initP[k] : defV;
       const valStr = Array.isArray(cur) ? cur.map(x => typeof x === 'object' ? JSON.stringify(x) : x).join(', ') : String(cur ?? '');
-      return `<label style="font-size:11px;color:#334155;font-weight:600;">${escapeHtml(k)}<input data-lkpd-param="${escapeHtml(k)}" data-lkpd-kind="${Array.isArray(defV) ? 'array' : typeof defV}" type="${typeof defV === 'number' ? 'number' : 'text'}" value="${escapeHtml(valStr)}" style="width:100%;margin-top:2px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>`;
+      return `<label style="font-size:0.6875rem;color:var(--color-text-secondary,#475569);font-weight:600;">${escapeHtml(k)}<input data-lkpd-param="${escapeHtml(k)}" data-lkpd-kind="${Array.isArray(defV) ? 'array' : typeof defV}" type="${typeof defV === 'number' ? 'number' : 'text'}" value="${escapeHtml(valStr)}" style="width:100%;margin-top:2px;padding:5px 8px;border:1px solid var(--color-border-default,#cbd5e1);background:var(--color-bg-primary,#ffffff);color:var(--color-text-primary,#0f172a);border-radius:6px;font-size:0.75rem;" /></label>`;
     }).join('');
     box.querySelectorAll('input').forEach(inp => inp.addEventListener('change', updatePreview));
     updatePreview();

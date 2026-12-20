@@ -2402,7 +2402,7 @@ export function renderDiagramBatangGandaSvg(params: {
   dataB?: number[];
   label?: string;
 }): string {
-  const judul = params.judul || 'Diagram Batang Ganda: Jumlah Siswa';
+  const judul = params.judul || 'Diagram Batang Ganda: Jumlah Murid';
   const seriesA = params.seriesA || 'Laki-laki';
   const seriesB = params.seriesB || 'Perempuan';
   const cats = Array.isArray(params.labels) && params.labels.length >= 2
@@ -2582,7 +2582,7 @@ export function renderDotPlotSvg(params: { label?: string }): string {
   <g>${dotsSvg}</g>
 
   <!-- Keterangan & Prompt Zero Spoiler -->
-  <text x="240" y="222" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Setiap titik (●) mewakili 1 orang siswa. Berapa banyak siswa yang mendapat nilai di atas 7?</text>
+  <text x="240" y="222" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Setiap titik (●) mewakili 1 orang murid. Berapa banyak murid yang mendapat nilai di atas 7?</text>
 </svg>`;
 }
 
@@ -2683,7 +2683,7 @@ export function renderTabelKontingensiSvg(params: { label?: string }): string {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 250" width="480" height="250" style="background:#ffffff; font-family:'Segoe UI',Arial,sans-serif; border-radius:8px;">
   <rect width="480" height="250" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
-  <text x="240" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Tabel Kontingensi: Data Ekskul Siswa</text>
+  <text x="240" y="24" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">Tabel Kontingensi: Data Ekskul Murid</text>
 
   <!-- Table Outer Grid -->
   <g transform="translate(30, 45)">
@@ -2724,7 +2724,7 @@ export function renderTabelKontingensiSvg(params: { label?: string }): string {
   </g>
 
   <!-- Prompt Zero Spoiler -->
-  <text x="240" y="222" text-anchor="middle" font-size="11" font-weight="600" fill="#b45309">Berapakah banyak siswa perempuan yang mengikuti PMR pada sel bertanda [ ${escapeXml(labelChar)} ]?</text>
+  <text x="240" y="222" text-anchor="middle" font-size="11" font-weight="600" fill="#b45309">Berapakah banyak murid perempuan yang mengikuti PMR pada sel bertanda [ ${escapeXml(labelChar)} ]?</text>
 </svg>`;
 }
 

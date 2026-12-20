@@ -6,6 +6,8 @@ import { successResponse, Errors } from '../lib/response';
 import { getOfficialCP, getOfficialCPElements, cpElementsData, getDynamicCP, getDynamicCPElements, getDynamicCPWithSource, getDynamicCPElementsWithSource, getFaseFromKelas } from '../lib/cp-data';
 import { recordCurriculumSnapshot, attachCurriculumProvenance, type CurriculumProvenance } from '../lib/curriculum-provenance';
 import { getCookie, getCurrentUser, isAdminRole } from '../lib/auth';
+import { isSafeLogoOrKopUrl } from '../lib/url-safety';
+import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { recordAIGeneration } from '../lib/telemetry';
 import { generateAnalisisCpDocxBuffer, type AnalisisCpDocxInput } from '../lib/docx/analisis-cp';
 import { generateProtaDocxBuffer } from '../lib/docx/prota';
@@ -19,6 +21,8 @@ import { getAlokasiWaktuResmi, balanceSemesterJpItems } from '../lib/alokasi-wak
 import { runCpQualityGate } from '../lib/cp-validator';
 import { type AppBindings } from '../types/env';
 import { requireAIAdmission } from '../lib/ai-admission';
+import { getOrganizationSettings } from '../lib/organization';
+import { resolveRegionalProfile } from '../lib/region-profile';
 
 export { groupAnalysisDataByElements, getOfficialCpDocumentData, runCpQualityGate };
 
@@ -664,7 +668,7 @@ Keluarkan HANYA JSON valid dengan struktur berikut:
               "kode_tp": "${kelasNum}.1",
               "materi_pokok": "1. Topik A",
               "tp": "Rumusan TP operasional",
-              "atp": "Alur aktivitas pencapaian siswa di kelas",
+              "atp": "Alur aktivitas pencapaian murid di kelas",
               "alokasi_waktu": "2 JP"
             }
           ]
@@ -736,26 +740,38 @@ analisisCp.post('/extract-structure', requireSession, requireAIAdmission, async 
       if (c.env?.DB && result.buku_judul) {
         try {
           await ensureAnalisisCpTables(c.env.DB);
+          const authUser: any = c.get('user' as any) || await getAnalisisCpSessionUser(c);
+          const userId = authUser?.id != null ? Number(authUser.id) : null;
           const fase = getFaseFromKelas(jenjangKelas) || 'Fase C';
           const existing: any = await c.env.DB.prepare(
-            `SELECT id FROM curriculum_standard_chapters 
+            `SELECT id, created_by FROM curriculum_standard_chapters 
              WHERE LOWER(TRIM(mata_pelajaran)) = LOWER(TRIM(?)) 
                AND LOWER(TRIM(jenjang_kelas)) = LOWER(TRIM(?)) 
-               AND LOWER(TRIM(buku_judul)) = LOWER(TRIM(?))`
-          ).bind(mataPelajaran, jenjangKelas, result.buku_judul).first();
+               AND LOWER(TRIM(buku_judul)) = LOWER(TRIM(?))
+               AND (created_by = ? OR created_by IS NULL)
+             ORDER BY CASE WHEN created_by = ? THEN 0 ELSE 1 END
+             LIMIT 1`
+          ).bind(mataPelajaran, jenjangKelas, result.buku_judul, userId, userId).first();
 
-          if (existing?.id) {
+          const canUpdateExisting = Boolean(
+            existing?.id && (
+              (existing.created_by != null && userId != null && Number(existing.created_by) === userId) ||
+              isAdminRole(authUser)
+            )
+          );
+
+          if (canUpdateExisting) {
             await c.env.DB.prepare(
               `UPDATE curriculum_standard_chapters 
-               SET chapters_json = ?, total_babs = ?, tahun_terbit = ?, updated_at = CURRENT_TIMESTAMP 
+               SET chapters_json = ?, total_babs = ?, tahun_terbit = ?, created_by = COALESCE(created_by, ?), updated_at = CURRENT_TIMESTAMP 
                WHERE id = ?`
-            ).bind(JSON.stringify(result.chapters), result.chapters.length, tahunTerbit, existing.id).run();
+            ).bind(JSON.stringify(result.chapters), result.chapters.length, tahunTerbit, userId, existing.id).run();
             result.profile_id = String(existing.id);
           } else {
             const insRes = await c.env.DB.prepare(
-              `INSERT INTO curriculum_standard_chapters (mata_pelajaran, jenjang_kelas, fase, buku_judul, chapters_json, total_babs, tahun_terbit, penerbit) 
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-            ).bind(mataPelajaran, jenjangKelas, fase, result.buku_judul, JSON.stringify(result.chapters), result.chapters.length, tahunTerbit, 'Ekstraksi PDF / E-Book').run();
+              `INSERT INTO curriculum_standard_chapters (mata_pelajaran, jenjang_kelas, fase, buku_judul, chapters_json, total_babs, tahun_terbit, penerbit, created_by) 
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ).bind(mataPelajaran, jenjangKelas, fase, result.buku_judul, JSON.stringify(result.chapters), result.chapters.length, tahunTerbit, 'Ekstraksi PDF / E-Book', userId).run();
             result.profile_id = String(insRes?.meta?.last_row_id);
           }
         } catch (dbErr) {
@@ -884,7 +900,7 @@ analisisCp.post('/save-book-profile', async (c) => {
 
   // Cek apakah sudah ada buku dengan judul yang sama persis untuk mapel dan kelas ini
   const existing: any = await c.env.DB.prepare(
-    `SELECT id FROM curriculum_standard_chapters 
+    `SELECT id, created_by FROM curriculum_standard_chapters 
      WHERE LOWER(TRIM(mata_pelajaran)) = LOWER(TRIM(?)) 
        AND LOWER(TRIM(jenjang_kelas)) = LOWER(TRIM(?)) 
        AND LOWER(TRIM(buku_judul)) = LOWER(TRIM(?))`
@@ -892,17 +908,20 @@ analisisCp.post('/save-book-profile', async (c) => {
 
   let savedId: number;
   if (existing?.id) {
+    if (existing.created_by != null && Number(existing.created_by) !== Number(user.id) && !isAdminRole(user)) {
+      return Errors.forbidden(c, 'Profil buku ini milik pengguna lain dan hanya dapat diubah oleh pemilik atau admin');
+    }
     await c.env.DB.prepare(
       `UPDATE curriculum_standard_chapters 
-       SET chapters_json = ?, total_babs = ?, tahun_terbit = ?, penerbit = ?, fase = ?, updated_at = CURRENT_TIMESTAMP 
+       SET chapters_json = ?, total_babs = ?, tahun_terbit = ?, penerbit = ?, fase = ?, created_by = COALESCE(created_by, ?), updated_at = CURRENT_TIMESTAMP 
        WHERE id = ?`
-    ).bind(JSON.stringify(chapters), chapters.length, year, cleanPenerbit, fase, existing.id).run();
+    ).bind(JSON.stringify(chapters), chapters.length, year, cleanPenerbit, fase, user.id, existing.id).run();
     savedId = existing.id;
   } else {
     const insertRes = await c.env.DB.prepare(
-      `INSERT INTO curriculum_standard_chapters (mata_pelajaran, jenjang_kelas, fase, buku_judul, chapters_json, total_babs, tahun_terbit, penerbit) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(mataPelajaran, jenjangKelas, fase, bukuJudul, JSON.stringify(chapters), chapters.length, year, cleanPenerbit).run();
+      `INSERT INTO curriculum_standard_chapters (mata_pelajaran, jenjang_kelas, fase, buku_judul, chapters_json, total_babs, tahun_terbit, penerbit, created_by) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(mataPelajaran, jenjangKelas, fase, bukuJudul, JSON.stringify(chapters), chapters.length, year, cleanPenerbit, user.id).run();
     savedId = Number(insertRes?.meta?.last_row_id);
   }
 
@@ -935,7 +954,25 @@ analisisCp.delete('/book-profiles/:id', async (c) => {
   if (!c.env?.DB) return Errors.internal(c, 'Database tidak tersedia');
   await ensureAnalisisCpTables(c.env.DB);
 
-  await c.env.DB.prepare('DELETE FROM curriculum_standard_chapters WHERE id = ?').bind(Number(id)).run();
+  const numericId = Number(id);
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+    return Errors.badRequest(c, 'ID profil buku tidak valid');
+  }
+
+  const profileRow: any = await c.env.DB.prepare(
+    'SELECT id, created_by FROM curriculum_standard_chapters WHERE id = ?'
+  ).bind(numericId).first();
+
+  if (!profileRow) {
+    return Errors.notFound(c, 'Profil buku tidak ditemukan');
+  }
+
+  const isOwner = profileRow.created_by != null && Number(profileRow.created_by) === Number(user.id);
+  if (!isOwner && !isAdminRole(user)) {
+    return Errors.forbidden(c, 'Hanya pembuat profil buku atau admin yang dapat menghapus profil ini');
+  }
+
+  await c.env.DB.prepare('DELETE FROM curriculum_standard_chapters WHERE id = ?').bind(numericId).run();
 
   return successResponse(c, { success: true, message: 'Profil buku berhasil dihapus' });
 });
@@ -963,7 +1000,11 @@ async function resolveOfficialCP(mataPelajaran: string, jenjangKelas: string, db
              (lk.includes('matematika') && normalizedSubject.includes('matematika')) ||
              (lk.includes('inggris') && normalizedSubject.includes('inggris')) ||
              (lk.includes('jasmani') && (normalizedSubject.includes('pjok') || normalizedSubject.includes('jasmani') || normalizedSubject.includes('olahraga'))) ||
-             (lk.includes('seni') && (normalizedSubject.includes('seni') || normalizedSubject.includes('rupa'))) ||
+             (lk.includes('seni rupa') && (normalizedSubject.includes('seni rupa') || normalizedSubject.includes('rupa'))) ||
+             (lk.includes('seni musik') && (normalizedSubject.includes('seni musik') || normalizedSubject.includes('musik'))) ||
+             (lk.includes('seni tari') && (normalizedSubject.includes('seni tari') || normalizedSubject.includes('tari'))) ||
+             (lk.includes('seni teater') && (normalizedSubject.includes('seni teater') || normalizedSubject.includes('teater'))) ||
+             (lk.includes('seni dan budaya') && normalizedSubject.includes('seni') && !normalizedSubject.includes('rupa') && !normalizedSubject.includes('musik') && !normalizedSubject.includes('tari') && !normalizedSubject.includes('teater')) ||
              (lk.includes('koding') && normalizedSubject.includes('koding')) ||
              (lk.includes('sunda') && normalizedSubject.includes('sunda')) ||
              ((lk.includes('tatanen') || lk.includes('tdba')) && (normalizedSubject.includes('tatanen') || normalizedSubject.includes('tdba'))) ||
@@ -992,11 +1033,43 @@ export function repairAndEnrichIpasBabCp(bab: any, fase: string = 'C'): string {
   const babTitle = (bab?.bab || '').toLowerCase();
   const allMateri = (Array.isArray(bab?.materi_list) ? bab.materi_list.join(' ') : '') + ' ' + (Array.isArray(bab?.items) ? bab.items.map((i: any) => (i.materi_pokok || '') + ' ' + (i.tp || '') + ' ' + (i.atp || '')).join(' ') : '');
   const combinedContext = (babTitle + ' ' + allMateri).toLowerCase();
+  const rawFase = String(fase || 'C').trim();
+  const normalizedFase = rawFase.toUpperCase();
+  const isFaseB = normalizedFase === 'B'
+    || normalizedFase.includes('FASE B')
+    || normalizedFase.includes('KELAS 3')
+    || normalizedFase.includes('KELAS 4')
+    || normalizedFase === '3'
+    || normalizedFase === '4';
 
-  // 1. Tentukan kalimat Pemahaman IPAS yang akurat berdasarkan materi bab (urutan spesifik per-bab presisi)
+  // 1. Tentukan kalimat Pemahaman IPAS yang akurat berdasarkan FASE (BSKAP 046/2025) & materi bab
   let pemahamanContent = '';
 
-  if ((combinedContext.includes('geografis') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || combinedContext.includes('daratan') || combinedContext.includes('lautan') || combinedContext.includes('maritim') || combinedContext.includes('agraris') || combinedContext.includes('khatulistiwa') || (combinedContext.includes('peta') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || combinedContext.includes('letak indonesia')) {
+  if (isFaseB) {
+    if (combinedContext.includes('pancaindra') || combinedContext.includes('indra') || combinedContext.includes('penglihatan') || combinedContext.includes('pendengaran') || combinedContext.includes('penciuman') || combinedContext.includes('pengecap') || combinedContext.includes('peraba')) {
+      pemahamanContent = 'Menjelaskan bentuk dan fungsi pancaindra serta cara merawatnya dalam kehidupan sehari-hari.';
+    } else if (combinedContext.includes('siklus hidup') || combinedContext.includes('metamorfosis') || combinedContext.includes('daur hidup') || combinedContext.includes('hewan') || combinedContext.includes('tumbuhan') || combinedContext.includes('berkembang biak') || combinedContext.includes('makhluk hidup')) {
+      pemahamanContent = 'Menganalisis siklus hidup makhluk hidup dan upaya pelestariannya di lingkungan sekitar.';
+    } else if (combinedContext.includes('sumber daya alam') || combinedContext.includes('sda') || combinedContext.includes('iklim') || combinedContext.includes('pelestarian') || combinedContext.includes('lingkungan') || combinedContext.includes('ekosistem') || combinedContext.includes('sampah')) {
+      pemahamanContent = 'Menghasilkan solusi untuk masalah yang berkaitan dengan pelestarian sumber daya alam sebagai upaya mitigasi perubahan iklim.';
+    } else if (combinedContext.includes('wujud zat') || combinedContext.includes('perubahan wujud') || combinedContext.includes('padat') || combinedContext.includes('cair') || combinedContext.includes('gas') || combinedContext.includes('mencair') || combinedContext.includes('menguap') || combinedContext.includes('membeku')) {
+      pemahamanContent = 'Menyimpulkan proses perubahan wujud zat dalam kehidupan sehari-hari.';
+    } else if (combinedContext.includes('energi') || combinedContext.includes('listrik') || combinedContext.includes('panas') || combinedContext.includes('fotosintesis') || combinedContext.includes('cahaya') || combinedContext.includes('bunyi')) {
+      pemahamanContent = 'Menjelaskan sumber dan bentuk energi, serta proses perubahan bentuk energi dalam kehidupan sehari-hari.';
+    } else if (combinedContext.includes('gaya') || combinedContext.includes('gerak') || combinedContext.includes('magnet') || combinedContext.includes('gravitasi') || combinedContext.includes('gesek') || combinedContext.includes('otot') || combinedContext.includes('pegas')) {
+      pemahamanContent = 'Membedakan jenis gaya dan pengaruhnya terhadap arah, gerak, dan bentuk benda.';
+    } else if (combinedContext.includes('interaksi') || combinedContext.includes('peran') || combinedContext.includes('tugas') || combinedContext.includes('tanggung jawab') || combinedContext.includes('denah') || combinedContext.includes('aturan') || combinedContext.includes('norma') || combinedContext.includes('sosial')) {
+      pemahamanContent = 'Menjelaskan peran, tugas, dan tanggung jawab serta interaksi sosial yang terjadi di sekitar tempat tinggal dan sekolah.';
+    } else if ((combinedContext.includes('peta') || combinedContext.includes('kabupaten') || combinedContext.includes('provinsi') || combinedContext.includes('letak') || combinedContext.includes('wilayah')) && !combinedContext.includes('sejarah')) {
+      pemahamanContent = 'Mengenali letak kabupaten/kota dan provinsi tempat tinggalnya dengan menggunakan peta konvensional/digital.';
+    } else if (combinedContext.includes('bentang alam') || combinedContext.includes('profesi') || combinedContext.includes('pekerjaan') || combinedContext.includes('mata pencaharian') || combinedContext.includes('dataran') || combinedContext.includes('gunung') || combinedContext.includes('pantai')) {
+      pemahamanContent = 'Mengklasifikasikan ragam bentang alam dan keterkaitannya dengan profesi masyarakat di lingkungan tempat tinggal.';
+    } else if (combinedContext.includes('sejarah') || combinedContext.includes('budaya') || combinedContext.includes('kearifan') || combinedContext.includes('adat') || combinedContext.includes('tradisi') || combinedContext.includes('kerajaan') || combinedContext.includes('daerahku')) {
+      pemahamanContent = 'Mengklasifikasikan ragam budaya serta upaya untuk melestarikannya; menganalisis sejarah masyarakat di lingkungan tempat tinggal.';
+    } else if (combinedContext.includes('uang') || combinedContext.includes('keuangan') || combinedContext.includes('kebutuhan') || combinedContext.includes('keinginan') || combinedContext.includes('ekonomi') || combinedContext.includes('jual beli') || combinedContext.includes('barter')) {
+      pemahamanContent = 'Menjelaskan nilai mata uang dan fungsinya, serta cara mengelola keuangan secara bijak.';
+    }
+  } else if ((combinedContext.includes('geografis') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || combinedContext.includes('daratan') || combinedContext.includes('lautan') || combinedContext.includes('maritim') || combinedContext.includes('agraris') || combinedContext.includes('khatulistiwa') || (combinedContext.includes('peta') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || combinedContext.includes('letak indonesia')) {
     pemahamanContent = 'Menjelaskan letak dan kondisi geografis negara Indonesia dengan menggunakan peta konvensional/digital.';
   } else if (combinedContext.includes('ekonomi') || combinedContext.includes('kebutuhan') || combinedContext.includes('pasar') || combinedContext.includes('jual beli') || (/\buang\b/.test(combinedContext) && !combinedContext.includes('perjuangan') && !combinedContext.includes('berjuang') && !combinedContext.includes('peluang') && !combinedContext.includes('terbuang')) || combinedContext.includes('keuangan') || combinedContext.includes('konsumsi') || combinedContext.includes('produksi') || combinedContext.includes('distribusi') || combinedContext.includes('pelaku ekonomi') || combinedContext.includes('majulah daerahku')) {
     pemahamanContent = 'Menerapkan kegiatan ekonomi masyarakat di lingkungan sekitar dan menjelaskan pengelolaan keuangan/kebutuhan hidup secara bijak.';
@@ -1024,9 +1097,23 @@ export function repairAndEnrichIpasBabCp(bab: any, fase: string = 'C'): string {
     pemahamanContent = 'Menyimpulkan proses perubahan wujud zat dalam kehidupan sehari-hari.';
   }
 
-  // 2. Tentukan Keterampilan Proses yang relevan dengan aktivitas bab
+  // 2. Tentukan Keterampilan Proses yang relevan dengan fase & aktivitas bab
   let prosesContent = '';
-  if ((combinedContext.includes('peta') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || (combinedContext.includes('geografis') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || combinedContext.includes('daratan') || combinedContext.includes('lautan') || (combinedContext.includes('indonesia') && (combinedContext.includes('maritim') || combinedContext.includes('agraris') || combinedContext.includes('letak') || combinedContext.includes('kondisi')))) {
+  if (isFaseB) {
+    if (combinedContext.includes('peta') || combinedContext.includes('kabupaten') || combinedContext.includes('provinsi') || combinedContext.includes('bentang alam')) {
+      prosesContent = 'Mengamati peta kabupaten/kota dan provinsi serta ragam bentang alam sekitar dengan panduan pendidik, mengorganisasikan data dalam bentuk turus atau diagram gambar, dan mengomunikasikan hasil pengamatan.';
+    } else if (combinedContext.includes('sejarah') || combinedContext.includes('budaya') || combinedContext.includes('kearifan') || combinedContext.includes('adat')) {
+      prosesContent = 'Mengamati keragaman budaya dan sejarah masyarakat setempat, mengajukan pertanyaan sederhana, mencatat informasi hasil wawancara/literatur, dan mengomunikasikan hasilnya secara lisan maupun tertulis.';
+    } else if (combinedContext.includes('uang') || combinedContext.includes('keuangan') || combinedContext.includes('kebutuhan') || combinedContext.includes('ekonomi')) {
+      prosesContent = 'Mengamati aktivitas jual beli dan pengelolaan uang sederhana di lingkungan sekitar, membandingkan kebutuhan dan keinginan dalam tabel/turus, serta mengomunikasikan cara mengelola keuangan secara bijak.';
+    } else if (combinedContext.includes('pancaindra') || combinedContext.includes('indra')) {
+      prosesContent = 'Mengamati bentuk dan fungsi pancaindra melalui kegiatan sederhana dengan panduan pendidik, membandingkan hasil pengamatan dengan prediksi, serta mengomunikasikan cara merawat pancaindra.';
+    } else if (combinedContext.includes('gaya') || combinedContext.includes('gerak') || combinedContext.includes('magnet') || combinedContext.includes('wujud zat') || combinedContext.includes('energi')) {
+      prosesContent = 'Merencanakan dan melakukan penyelidikan sederhana menggunakan alat bantu pengukuran dengan panduan pendidik, membandingkan hasil pengamatan dengan prediksi, merefleksikan penyelidikan, dan mengomunikasikan hasilnya.';
+    } else {
+      prosesContent = 'Menerapkan keterampilan proses inkuiri terpandu: mengamati fenomena sekitar, mengajukan pertanyaan dan prediksi, melakukan penyelidikan sederhana dengan panduan pendidik, mengorganisasikan data turus/diagram gambar, merefleksikan, dan mengomunikasikan hasil.';
+    }
+  } else if ((combinedContext.includes('peta') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || (combinedContext.includes('geografis') && !combinedContext.includes('sejarah') && !combinedContext.includes('pahlawan')) || combinedContext.includes('daratan') || combinedContext.includes('lautan') || (combinedContext.includes('indonesia') && (combinedContext.includes('maritim') || combinedContext.includes('agraris') || combinedContext.includes('letak') || combinedContext.includes('kondisi')))) {
     prosesContent = 'Mengamati fenomena geografis pada peta konvensional/digital, mengidentifikasi pola wilayah daratan/lautan, memproses data tabel informasi, dan mengomunikasikan hasil analisis.';
   } else if (combinedContext.includes('sejarah') || combinedContext.includes('pahlawan') || combinedContext.includes('warisan') || combinedContext.includes('budaya') || combinedContext.includes('perjuangan')) {
     prosesContent = 'Mengamati peninggalan sejarah dan kearifan lokal, menggali informasi dari narasumber/literatur, menyusun garis waktu peristiwa (timeline), serta mengomunikasikan nilai-nilai perjuangan.';
@@ -1112,6 +1199,10 @@ export function repairAndEnrichIpasBabCp(bab: any, fase: string = 'C'): string {
     if (lower.startsWith('mengamati fenomena') && !lower.includes('menjelaskan') && !lower.includes('menganalisis') && !lower.includes('menerapkan') && !lower.includes('meninjau') && !lower.includes('merefleksikan')) {
       return true;
     }
+    // 10. Fase B tidak boleh menerima materi eksklusif Fase C (pubertas, tata surya, gelombang cahaya/bunyi, letak geografis negara Indonesia)
+    if (isFaseB && (lower.includes('puber') || lower.includes('tata surya') || lower.includes('gelombang cahaya') || lower.includes('gelombang bunyi') || lower.includes('geografis negara indonesia'))) {
+      return true;
+    }
     return false;
   })();
 
@@ -1152,7 +1243,12 @@ export function repairAndEnrichMatematikaBabCp(bab: any, fase: string = 'C'): st
   const allMateri = (Array.isArray(bab?.materi_list) ? bab.materi_list.join(' ') : '') + ' ' + (Array.isArray(bab?.items) ? bab.items.map((i: any) => (i.materi_pokok || '') + ' ' + (i.tp || '') + ' ' + (i.atp || '')).join(' ') : '');
   const combinedContext = (babTitle + ' ' + allMateri).toLowerCase();
 
-  const faseKey = fase ? (fase.startsWith('Fase') ? fase : `Fase ${fase}`) : 'Fase C';
+  const rawFase = String(fase || 'C').trim();
+  const faseKey = /^fase\s*[abc]$/i.test(rawFase)
+    ? `Fase ${rawFase.slice(-1).toUpperCase()}`
+    : /^[abc]$/i.test(rawFase)
+      ? `Fase ${rawFase.toUpperCase()}`
+      : (getFaseFromKelas(rawFase) || 'Fase C');
   const officialMatematika = cpElementsData['Matematika']?.[faseKey] || cpElementsData['Matematika']?.['Fase C'] || {};
 
   let targetElem = 'Bilangan';
@@ -1726,23 +1822,60 @@ analisisCp.post('/generate-stream', async (c) => {
   }
 });
 
-// Helper resolusi kop surat URL
-async function resolveKopUrl(c: any, explicitKopUrl?: string): Promise<string | null> {
-  if (explicitKopUrl) return explicitKopUrl;
+async function getAnalisisCpSessionUser(c: any) {
+  const cookieHeader = c.req.header('Cookie') || c.req.header('cookie') || c.req.raw?.headers?.get('cookie');
+  const authHeader = c.req.header('Authorization') || c.req.header('authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
+  const sessionId = getCookie(cookieHeader, 'session') || bearerToken;
+  return await getCurrentUser(c.env.DB, sessionId);
+}
+
+// Helper resolusi kop surat URL (validated against SSRF/unsafe schemes)
+async function resolveKopUrl(c: any, explicitKopUrl?: string, authenticatedUser?: any): Promise<string | null> {
+  if (explicitKopUrl) {
+    const trimmed = String(explicitKopUrl).trim();
+    if (isSafeLogoOrKopUrl(trimmed)) return trimmed;
+  }
   try {
-    const sessionId = getCookie(c.req.header('Cookie'), 'session');
-    const user = await getCurrentUser(c.env.DB, sessionId);
+    const user = authenticatedUser ?? await getCurrentUser(c.env.DB, getCookie(c.req.header('Cookie'), 'session'));
     if (user?.sekolah) {
       const matched: any = await c.env.DB.prepare('SELECT kop_surat_url FROM sekolah WHERE nama = ? LIMIT 1').bind(user.sekolah).first();
-      if (matched?.kop_surat_url) return matched.kop_surat_url;
+      if (matched?.kop_surat_url && isSafeLogoOrKopUrl(String(matched.kop_surat_url))) {
+        return matched.kop_surat_url;
+      }
     }
   } catch (_) {}
   return null;
 }
 
+async function enrichAnalisisCpDocxMetadata(c: any, metadata: any, authUser: any) {
+  const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url, authUser);
+  let orgKabupaten = '';
+  let orgRegionProfile = '';
+  let orgInstansi = '';
+  if (c.env?.DB) {
+    try {
+      const org = await getOrganizationSettings(c.env.DB);
+      const regional = resolveRegionalProfile(org);
+      orgKabupaten = regional.kabupaten || '';
+      orgRegionProfile = regional.profile || '';
+      orgInstansi = org?.nama_instansi || '';
+    } catch (_) {}
+  }
+  return {
+    ...metadata,
+    kop_surat_url: kopUrl || null,
+    kabupaten: metadata?.kabupaten || orgKabupaten || undefined,
+    region_profile: metadata?.region_profile || orgRegionProfile || undefined,
+    instansi: metadata?.instansi || orgInstansi || undefined,
+  };
+}
+
 // 4. Download DOCX Analisis CP
-analisisCp.post('/docx', async (c) => {
+analisisCp.post('/docx', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters } = body;
 
@@ -1754,26 +1887,22 @@ analisisCp.post('/docx', async (c) => {
     const isIpas = mapelStr.includes('ipas') || mapelStr.includes('ilmu pengetahuan alam') || mapelStr.includes('sains');
     const isMatematika = mapelStr.includes('matematika');
     if ((isIpas || isMatematika) && Array.isArray(semesters)) {
+      const resolvedFase = metadata?.fase || metadata?.kelas || 'C';
       for (const sem of semesters) {
         if (Array.isArray(sem.babs)) {
           for (const bab of sem.babs) {
             if (isIpas) {
-              bab.cp = repairAndEnrichIpasBabCp(bab, metadata?.fase || 'C');
+              bab.cp = repairAndEnrichIpasBabCp(bab, resolvedFase);
             } else if (isMatematika) {
-              bab.cp = repairAndEnrichMatematikaBabCp(bab, metadata?.fase || 'C');
+              bab.cp = repairAndEnrichMatematikaBabCp(bab, resolvedFase);
             }
           }
         }
       }
     }
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters
     };
 
@@ -1795,8 +1924,10 @@ analisisCp.post('/docx', async (c) => {
 });
 
 // 4b. Download DOCX Program Tahunan (PROTA)
-analisisCp.post('/docx/prota', async (c) => {
+analisisCp.post('/docx/prota', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters } = body;
 
@@ -1804,13 +1935,8 @@ analisisCp.post('/docx/prota', async (c) => {
       return Errors.badRequest(c, 'Data semesters wajib disertakan');
     }
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters
     };
 
@@ -1832,8 +1958,10 @@ analisisCp.post('/docx/prota', async (c) => {
 });
 
 // 4c. Download DOCX Program Semester (PROMES)
-analisisCp.post('/docx/promes', async (c) => {
+analisisCp.post('/docx/promes', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters, semester } = body;
 
@@ -1841,13 +1969,8 @@ analisisCp.post('/docx/promes', async (c) => {
       return Errors.badRequest(c, 'Data semesters wajib disertakan');
     }
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters
     };
 
@@ -1871,8 +1994,10 @@ analisisCp.post('/docx/promes', async (c) => {
 });
 
 // 4d. Download DOCX Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)
-analisisCp.post('/docx/kktp', async (c) => {
+analisisCp.post('/docx/kktp', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters, semester } = body;
 
@@ -1880,13 +2005,8 @@ analisisCp.post('/docx/kktp', async (c) => {
       return Errors.badRequest(c, 'Data semesters wajib disertakan');
     }
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters
     };
 
@@ -1910,18 +2030,15 @@ analisisCp.post('/docx/kktp', async (c) => {
 });
 
 // 4e. Download DOCX Rincian Pekan Efektif (RPE) - Standar Disdik Kab. Purwakarta
-analisisCp.post('/docx/rpe', async (c) => {
+analisisCp.post('/docx/rpe', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters, semester } = body;
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters: Array.isArray(semesters) ? semesters : []
     };
 
@@ -1945,8 +2062,10 @@ analisisCp.post('/docx/rpe', async (c) => {
 });
 
 // 4f. Download DOCX Alur Tujuan Pembelajaran (ATP) Model Elemen CP (Model PPA BSKAP)
-analisisCp.post('/docx/atp-elemen', async (c) => {
+analisisCp.post('/docx/atp-elemen', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters } = body;
 
@@ -1958,26 +2077,22 @@ analisisCp.post('/docx/atp-elemen', async (c) => {
     const isIpas = mapelStr.includes('ipas') || mapelStr.includes('ilmu pengetahuan alam') || mapelStr.includes('sains');
     const isMatematika = mapelStr.includes('matematika');
     if ((isIpas || isMatematika) && Array.isArray(semesters)) {
+      const resolvedFase = metadata?.fase || metadata?.kelas || 'C';
       for (const sem of semesters) {
         if (Array.isArray(sem.babs)) {
           for (const bab of sem.babs) {
             if (isIpas) {
-              bab.cp = repairAndEnrichIpasBabCp(bab, metadata?.fase || 'C');
+              bab.cp = repairAndEnrichIpasBabCp(bab, resolvedFase);
             } else if (isMatematika) {
-              bab.cp = repairAndEnrichMatematikaBabCp(bab, metadata?.fase || 'C');
+              bab.cp = repairAndEnrichMatematikaBabCp(bab, resolvedFase);
             }
           }
         }
       }
     }
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters: Array.isArray(semesters) ? semesters : []
     };
 
@@ -1999,18 +2114,15 @@ analisisCp.post('/docx/atp-elemen', async (c) => {
 });
 
 // 4g. Download DOCX Capaian Pembelajaran (CP) Resmi Kurikulum Merdeka
-analisisCp.post('/docx/data-cp', async (c) => {
+analisisCp.post('/docx/data-cp', rateLimitMiddleware(RATE_LIMITS.api), async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
     const body = await c.req.json();
     const { metadata, semesters } = body;
 
-    const kopUrl = await resolveKopUrl(c, metadata?.kop_surat_url);
-
     const docxInput: AnalisisCpDocxInput = {
-      metadata: {
-        ...metadata,
-        kop_surat_url: kopUrl || null
-      },
+      metadata: await enrichAnalisisCpDocxMetadata(c, metadata, authUser),
       semesters: Array.isArray(semesters) ? semesters : []
     };
 
@@ -2319,11 +2431,19 @@ analisisCp.get('/kolaboratif/stats', async (c) => {
   }
 });
 
-// 8. Catat Penggunaan CP Kolaboratif
+// 8. Catat Penggunaan CP Kolaboratif (wajib login & akses dokumen sah)
 analisisCp.post('/:id/use', async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
+
     await ensureAnalisisCpTables(c.env.DB);
     const id = c.req.param('id');
+    const doc: any = await c.env.DB.prepare(`SELECT user_id, is_public FROM analisis_cp_history WHERE id = ?`).bind(id).first();
+    if (!doc) return Errors.notFound(c, 'Analisis CP tidak ditemukan');
+    if (Number(doc.is_public) !== 1 && Number(doc.user_id) !== Number(authUser.id) && !isAdminRole(authUser)) {
+      return Errors.forbidden(c, 'Anda tidak memiliki akses ke dokumen ini');
+    }
     await c.env.DB.prepare(`UPDATE analisis_cp_history SET use_count = use_count + 1 WHERE id = ?`).bind(id).run();
     return successResponse(c, null, 'Status penggunaan berhasil dicatat');
   } catch (e: any) {
@@ -2331,18 +2451,19 @@ analisisCp.post('/:id/use', async (c) => {
   }
 });
 
-// 8b. Apresiasi / Like CP Kolaboratif
+// 8b. Apresiasi / Like CP Kolaboratif (wajib login & akses dokumen sah)
 analisisCp.post('/:id/like', async (c) => {
   try {
-    const cookieHeader = c.req.header('Cookie') || c.req.header('cookie') || c.req.raw?.headers?.get('cookie');
-    const authHeader = c.req.header('Authorization') || c.req.header('authorization');
-    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
-    const sessionId = getCookie(cookieHeader, 'session') || bearerToken;
-    const user = await getCurrentUser(c.env.DB, sessionId);
-    if (!user) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
 
     await ensureAnalisisCpTables(c.env.DB);
     const id = c.req.param('id');
+    const doc: any = await c.env.DB.prepare(`SELECT user_id, is_public FROM analisis_cp_history WHERE id = ?`).bind(id).first();
+    if (!doc) return Errors.notFound(c, 'Analisis CP tidak ditemukan');
+    if (Number(doc.is_public) !== 1 && Number(doc.user_id) !== Number(authUser.id) && !isAdminRole(authUser)) {
+      return Errors.forbidden(c, 'Anda tidak memiliki akses ke dokumen ini');
+    }
     await c.env.DB.prepare(`UPDATE analisis_cp_history SET like_count = COALESCE(like_count, 0) + 1 WHERE id = ?`).bind(id).run();
     const row: any = await c.env.DB.prepare(`SELECT like_count FROM analisis_cp_history WHERE id = ?`).bind(id).first();
     return successResponse(c, { like_count: row?.like_count || 1 }, 'Apresiasi berhasil diberikan');
@@ -2375,13 +2496,23 @@ analisisCp.get('/history', async (c) => {
   }
 });
 
-// 10. Ambil Detail Dokumen Tersimpan / CP Kolaboratif
+// 10. Ambil Detail Dokumen Tersimpan / CP Kolaboratif (Anti-IDOR: wajib login + cek is_public / kepemilikan / admin)
 analisisCp.get('/:id', async (c) => {
   try {
+    const authUser = await getAnalisisCpSessionUser(c);
+    if (!authUser) return Errors.unauthorized(c, 'Silakan login terlebih dahulu');
+
     await ensureAnalisisCpTables(c.env.DB);
     const id = c.req.param('id');
     const result: any = await c.env.DB.prepare(`SELECT * FROM analisis_cp_history WHERE id = ?`).bind(id).first();
     if (!result) return Errors.notFound(c, 'Analisis CP tidak ditemukan');
+
+    const canRead = Number(result.is_public) === 1
+      || Number(result.user_id) === Number(authUser.id)
+      || isAdminRole(authUser);
+    if (!canRead) {
+      return Errors.forbidden(c, 'Dokumen Analisis CP ini bersifat privat');
+    }
 
     try {
       result.content = JSON.parse(result.content_json);

@@ -308,6 +308,9 @@ sertifikat.put('/signers/:roleType', requireSession, async (c) => {
     let userId: number | null = existing?.user_id ?? null;
     if (body?.user_id !== undefined) {
       if (body.user_id === null || body.user_id === '') {
+        if (roleType === 'pengawas' && userRole !== 'pengawas' && existing?.user_id != null) {
+          return Errors.forbidden(c, 'Hanya Pengawas Pembina yang dapat melepaskan tautan akun penandatangan Pengawas');
+        }
         userId = null;
       } else {
         const parsedUid = parsePositiveId(body.user_id);
@@ -316,6 +319,21 @@ sertifikat.put('/signers/:roleType', requireSession, async (c) => {
         }
         if (!isStrictAdminRole(userRole) && parsedUid !== Number(user.id)) {
           return Errors.forbidden(c, 'Hanya admin yang dapat mengaitkan profil ke user lain');
+        }
+        if (roleType === 'pengawas') {
+          let targetUser: any = null;
+          try {
+            targetUser = await c.env.DB.prepare(
+              'SELECT id, role, role_label, role_extended, is_active FROM users WHERE id = ?'
+            ).bind(parsedUid).first();
+          } catch {
+            targetUser = await c.env.DB.prepare(
+              'SELECT id, role, role_label, is_active FROM users WHERE id = ?'
+            ).bind(parsedUid).first();
+          }
+          if (!targetUser || targetUser.is_active === 0 || getEffectiveRole(targetUser) !== 'pengawas') {
+            return Errors.validation(c, 'Target user_id untuk profil Pengawas wajib merupakan akun aktif dengan peran pengawas');
+          }
         }
         userId = parsedUid;
       }
@@ -326,21 +344,21 @@ sertifikat.put('/signers/:roleType', requireSession, async (c) => {
     let pinCleared = false;
 
     if (body?.clear_pin === true) {
-      // Separation of Duties: administrator cannot wipe another signer's active PIN (prevents PIN bypass before signing/magic-link)
-      if (existing?.pin_hash && userRole !== roleType) {
+      // Separation of Duties: Pengawas PIN can only be managed by Pengawas; active PIN of any role cannot be wiped by another role
+      if ((roleType === 'pengawas' || existing?.pin_hash) && userRole !== roleType) {
         return Errors.forbidden(
           c,
-          `PIN aktif milik ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} hanya dapat dihapus atau diganti oleh pemegang peran bersangkutan.`
+          `PIN pengesahan milik ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} hanya dapat dikelola langsung oleh pemegang peran bersangkutan.`
         );
       }
       pinHash = '';
       pinCleared = true;
     } else if (body?.pin !== undefined && body?.pin !== null && String(body.pin).trim() !== '') {
-      // Prevent admin from silently overwriting an existing PIN belonging to another role
-      if (existing?.pin_hash && userRole !== roleType) {
+      // Separation of Duties: Admin cannot set or overwrite Pengawas PIN (even initial PIN) or any existing signer PIN
+      if ((roleType === 'pengawas' || existing?.pin_hash) && userRole !== roleType) {
         return Errors.forbidden(
           c,
-          `PIN aktif milik ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} hanya dapat diubah oleh pemegang peran bersangkutan.`
+          `PIN pengesahan milik ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} hanya dapat diatur langsung oleh pemegang peran bersangkutan.`
         );
       }
       const rawPin = String(body.pin).trim();
@@ -409,6 +427,9 @@ sertifikat.post('/signers/:roleType/asset', requireSession, async (c) => {
 
     if (!isValidRoleType(roleType)) {
       return Errors.validation(c, 'roleType harus ketua_kkg atau pengawas');
+    }
+    if (roleType === 'pengawas' && userRole !== 'pengawas') {
+      return Errors.forbidden(c, 'Pemisahan wewenang (SoD): Spesimen TTD Pengawas Pembina hanya dapat diunggah langsung oleh akun Pengawas di Ruang Pengawas.');
     }
     if (!isStrictAdminRole(userRole) && userRole !== roleType) {
       return Errors.forbidden(c, 'Hanya admin atau penandatangan bersangkutan yang dapat mengunggah aset');
@@ -531,6 +552,9 @@ sertifikat.delete('/signers/:roleType/asset/:kind', requireSession, async (c) =>
     }
     if (kind !== 'signature' && kind !== 'stamp') {
       return Errors.validation(c, 'kind harus signature atau stamp');
+    }
+    if (roleType === 'pengawas' && userRole !== 'pengawas') {
+      return Errors.forbidden(c, 'Pemisahan wewenang (SoD): Spesimen TTD Pengawas Pembina hanya dapat dihapus langsung oleh akun Pengawas di Ruang Pengawas.');
     }
     if (!isStrictAdminRole(userRole) && userRole !== roleType) {
       return Errors.forbidden(c, 'Hanya admin atau penandatangan bersangkutan yang dapat menghapus aset');
@@ -1161,12 +1185,14 @@ sertifikat.post('/kegiatan/:id/approval-link', requireSession, async (c) => {
     }
 
     // Mencegah pemalsuan tanda tangan lintas peran: jika pembuat link tidak memiliki hak tanda tangan
-    // untuk role_type target (mis. operator/ketua_kkg membuat link untuk pengawas), profil penandatangan
-    // target wajib sudah mengaktifkan PIN 6 digit.
+    // untuk role_type target (mis. admin/operator/ketua_kkg membuat link untuk pengawas), profil penandatangan
+    // target wajib sudah mengaktifkan PIN 6 digit (strict SoD: tanpa bypass isStrictAdminRole).
     const requiredSignPerm = roleType === 'pengawas'
       ? PERMISSIONS.SERTIFIKAT_SIGN_PENGAWAS
       : PERMISSIONS.SERTIFIKAT_SIGN_KETUA;
-    const callerCanSignTarget = isStrictAdminRole(userRole) || hasPermission(userRole, requiredSignPerm);
+    const callerCanSignTarget = roleType === 'pengawas'
+      ? (userRole === 'pengawas' && hasPermission(userRole, requiredSignPerm))
+      : hasPermission(userRole, requiredSignPerm);
     if (!callerCanSignTarget) {
       const targetSigner = await getSignerProfileSafe(c.env.DB, roleType);
       const hasActivePin = Boolean(String(targetSigner?.pin_hash || '').trim());
@@ -1758,8 +1784,8 @@ sertifikat.post('/kegiatan/:id/sign-pengawas', requireSession, async (c) => {
     const user = c.get('user');
     const userRole = getEffectiveRole(user);
 
-    if (!hasPermission(userRole, PERMISSIONS.SERTIFIKAT_SIGN_PENGAWAS) && !isStrictAdminRole(userRole)) {
-      return Errors.forbidden(c, 'Hanya Pengawas Pembina Sekolah atau Administrator yang berwenang mengesahkan sertifikat');
+    if (userRole !== 'pengawas' || !hasPermission(userRole, PERMISSIONS.SERTIFIKAT_SIGN_PENGAWAS)) {
+      return Errors.forbidden(c, 'Pemisahan wewenang (SoD): Hanya akun Pengawas Pembina Sekolah yang berwenang membubuhkan pengesahan Pengawas pada sertifikat.');
     }
 
     const kegiatanId = parsePositiveId(c.req.param('id'));
@@ -2169,6 +2195,15 @@ sertifikat.get('/detail/:token', requireSession, async (c) => {
       ttd_pengawas_nama: snapshot?.signers?.pengawas?.nama || row.ttd_pengawas_nama,
       ttd_pengawas_nip: snapshot?.signers?.pengawas?.nip ?? row.ttd_pengawas_nip,
       ttd_pengawas_at: snapshot?.signers?.pengawas?.at || row.ttd_pengawas_at,
+      pengawas_instansi: snapshot?.signers?.pengawas?.instansi || snapshot?.org?.pengawas_instansi || row.pengawas_instansi || signerProfiles.pengawas?.instansi || profile.pengawas_instansi || 'Pengawas SD Pembina',
+      org: snapshot?.org || {
+        nama_kkg: profile.nama_kkg,
+        kabupaten: profile.kabupaten,
+        kecamatan: profile.kecamatan,
+        gugus: profile.gugus,
+        alamat_sekretariat: profile.alamat_sekretariat,
+        logo_url: profile.logo_url,
+      },
       materi_list: parsedMateri,
       payload_sha256: row.payload_sha256 || null,
       crypto_verified: cryptoVerified,

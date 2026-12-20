@@ -22,7 +22,27 @@ export function exportScenes(deck, template, config) {
   if (all.length) throw new Error(`Perbaiki slide sebelum ekspor: ${all.slice(0, 3).join(' ')}`);
   return scenes;
 }
-async function embedImages(scenes) {
+export function resolveImageFetchUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  if (trimmed.startsWith('/api/kisi/proxy-image')) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const origin = typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : '';
+      if (origin && parsed.origin === origin) return trimmed;
+    } catch {
+      return trimmed;
+    }
+    return `/api/kisi/proxy-image?url=${encodeURIComponent(trimmed)}`;
+  }
+  return trimmed;
+}
+export async function embedImages(scenes) {
   const cache = new Map();
   for (const node of scenes.flatMap(scene => scene.nodes).filter(node => node.kind === 'image')) {
     if (!cache.has(node.url)) {
@@ -58,7 +78,19 @@ async function embedImages(scenes) {
           data = canvas.toDataURL('image/png');
         }
       } else {
-        const response = await fetch(node.url, { signal: AbortSignal.timeout(15000) });
+        const fetchUrl = resolveImageFetchUrl(node.url);
+        const fetchOpts = {
+          signal: AbortSignal.timeout(15000),
+          ...(fetchUrl.startsWith('/') ? { credentials: 'same-origin' } : {}),
+        };
+        let response = await fetch(fetchUrl, fetchOpts);
+        if ((!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) && fetchUrl !== node.url) {
+          try {
+            response = await fetch(node.url, { signal: AbortSignal.timeout(15000) });
+          } catch {
+            // Keep proxy failure when direct fallback is also blocked by CORS/network
+          }
+        }
         if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) throw new Error('Foto belum dapat disertakan. Ganti foto atau gunakan diagram sebelum ekspor.');
         const blob = await response.blob();
         data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(blob); });
@@ -99,8 +131,34 @@ export function populatePptx(pptx, scenes, title, template, aspectRatio) {
           slide.addImage({ ...common, w: common.h * node.imageWidth / node.imageHeight, data: node.url, altText: node.alt, sizing: { type: 'cover', w: common.w, h: common.h } });
         }
       }
-      else if (node.kind === 'line') slide.addShape(pptx.ShapeType?.line || 'line', { x: node.x * scale, y: node.y * scale, w: (node.x2 - node.x) * scale, h: (node.y2 - node.y) * scale, line: { color: node.color.replace('#', ''), width: node.thickness * scale * 72 } });
-      else slide.addShape(pptx.ShapeType?.[node.kind === 'ellipse' ? 'ellipse' : node.kind === 'triangle' ? 'triangle' : node.radius ? 'roundRect' : 'rect'] || (node.kind === 'ellipse' ? 'ellipse' : node.kind === 'triangle' ? 'triangle' : node.radius ? 'roundRect' : 'rect'), { ...common, rotate: node.rotation || 0, radius: (node.radius || 0) * scale, fill: { color: node.fill.replace('#', '') }, line: { color: (node.stroke || node.fill).replace('#', ''), width: node.stroke ? 1 : 0 } });
+      else if (node.kind === 'line') {
+        const x1 = node.x * scale;
+        const y1 = node.y * scale;
+        const x2 = node.x2 * scale;
+        const y2 = node.y2 * scale;
+        slide.addShape(pptx.ShapeType?.line || 'line', {
+          x: Math.min(x1, x2),
+          y: Math.min(y1, y2),
+          w: Math.abs(x2 - x1),
+          h: Math.abs(y2 - y1),
+          flipH: x2 < x1,
+          flipV: y2 < y1,
+          line: { color: node.color.replace('#', ''), width: node.thickness * scale * 72 },
+        });
+      }
+      else {
+        const shapeKind = node.kind === 'ellipse' ? 'ellipse' : node.kind === 'triangle' ? 'triangle' : node.radius ? 'roundRect' : 'rect';
+        const shapeOpts = {
+          ...common,
+          rotate: node.rotation || 0,
+          fill: { color: node.fill.replace('#', '') },
+          line: { color: (node.stroke || node.fill).replace('#', ''), width: node.stroke ? 1 : 0 },
+        };
+        if (shapeKind === 'roundRect' && node.radius) {
+          shapeOpts.rectRadius = Math.min(node.radius * scale, Math.min(common.w, common.h) / 2);
+        }
+        slide.addShape(pptx.ShapeType?.[shapeKind] || shapeKind, shapeOpts);
+      }
     }
     if (scene.notes) slide.addNotes(scene.notes);
   }

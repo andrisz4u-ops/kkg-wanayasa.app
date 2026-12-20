@@ -28,13 +28,14 @@ export function attendanceSummary(startDate?: string, endDate?: string, forExpor
       (SELECT COUNT(*) FROM selected_kegiatan) AS total_kegiatan
     FROM users u
     LEFT JOIN absensi a ON u.id = a.user_id AND a.kegiatan_id IN (SELECT id FROM selected_kegiatan)
-    WHERE u.role = 'user'
+    WHERE COALESCE(u.is_active, 1) = 1 AND COALESCE(u.is_approved, 1) = 1
     GROUP BY u.id
     ORDER BY ${forExport ? 'u.nama ASC' : 'total_hadir DESC, u.nama ASC'}`,
   };
 }
 
 export function csvCell(value: unknown): string {
-  const text = String(value ?? '');
+  const raw = String(value ?? '');
+  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

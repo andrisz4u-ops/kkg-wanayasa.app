@@ -1,5 +1,5 @@
 import { api } from '../../api.js';
-import { debounce, escapeHtml, formatDateTime, skeletonTable, sanitizeCsvCell } from '../../utils.js';
+import { debounce, escapeHtml, formatDateTime, skeletonTable, sanitizeCsvCell, confirm } from '../../utils.js';
 import { openAdminModal, setBusyButton } from './shared-state.js';
 
 const moduleToast = (section, message, type = 'info') => window.showToast?.(message, type);
@@ -10,15 +10,15 @@ let currentAuditLogs = [];
 function getActionBadgeStyle(action) {
   const upper = String(action || '').toUpperCase();
   if (/DELETE|REJECT|ERROR|FAIL|CLEANUP|RESET/.test(upper)) {
-    return 'border-rose-200 bg-rose-50 text-rose-700';
+    return 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300';
   }
   if (/CREATE|LOGIN|APPROVE|UPLOAD|REGISTER/.test(upper)) {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+    return 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300';
   }
-  if (/UPDATE|TOGGLE|CHANGE|EDIT/.test(upper)) {
-    return 'border-blue-200 bg-blue-50 text-blue-700';
+  if (/UPDATE|TOGGLE|CHANGE|EDIT|DUPLICATE/.test(upper)) {
+    return 'border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300';
   }
-  return 'border-slate-200 bg-slate-100 text-slate-700';
+  return 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200';
 }
 
 window.loadAuditLogs = async function (page = 1) {
@@ -71,26 +71,26 @@ window.loadAuditLogs = async function (page = 1) {
       const detailsText = typeof log.details === 'string' ? log.details : JSON.stringify(log.details || {});
       const badgeCls = getActionBadgeStyle(log.action);
       return `
-      <tr class="hover:bg-slate-50 transition-colors border-b border-slate-200/70 last:border-0 ${spacing.row}">
-        <td class="${spacing.td} text-slate-600 whitespace-nowrap font-mono text-xs">${escapeHtml(formatDateTime(log.created_at))}</td>
+      <tr class="odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-800/60 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors border-b border-slate-200/70 dark:border-slate-700/80 last:border-0 ${spacing.row}">
+        <td class="${spacing.td} text-slate-600 dark:text-slate-300 whitespace-nowrap font-mono text-xs">${escapeHtml(formatDateTime(log.created_at))}</td>
         <td class="${spacing.td}">
           <div class="flex items-center gap-2">
-            <div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs shrink-0"><i class="fas fa-user"></i></div>
+            <div class="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 flex items-center justify-center text-xs shrink-0"><i class="fas fa-user"></i></div>
             <div class="min-w-0">
-              <div class="font-medium text-slate-900 truncate">${escapeHtml(log.user_name || 'System')}</div>
-              ${log.ip_address ? `<div class="text-[10px] text-slate-400 font-mono">${escapeHtml(log.ip_address)}</div>` : ''}
+              <div class="font-medium text-slate-900 dark:text-slate-100 truncate">${escapeHtml(log.user_name || 'System')}</div>
+              ${log.ip_address ? `<div class="text-[10px] text-slate-400 dark:text-slate-400 font-mono">${escapeHtml(log.ip_address)}</div>` : ''}
             </div>
           </div>
         </td>
         <td class="${spacing.td} text-center">
           <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls} uppercase tracking-wide whitespace-nowrap">${escapeHtml(log.action)}</span>
-          ${log.entity_type ? `<div class="text-[10px] text-slate-400 mt-1 font-mono">${escapeHtml(log.entity_type)}${log.entity_id ? `#${escapeHtml(log.entity_id)}` : ''}</div>` : ''}
+          ${log.entity_type ? `<div class="text-[10px] text-slate-400 dark:text-slate-400 mt-1 font-mono">${escapeHtml(log.entity_type)}${log.entity_id ? `#${escapeHtml(log.entity_id)}` : ''}</div>` : ''}
         </td>
-        <td class="${spacing.td} text-slate-600">
-          <div class="truncate max-w-xs font-mono text-xs bg-slate-50 px-2 py-1 rounded border border-slate-200/70" title="${escapeHtml(detailsText)}">${escapeHtml(detailsText.substring(0, 80))}</div>
+        <td class="${spacing.td} text-slate-600 dark:text-slate-300">
+          <div class="truncate max-w-xs font-mono text-xs bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-1 rounded border border-slate-200/70 dark:border-slate-700" title="${escapeHtml(detailsText)}">${escapeHtml(detailsText.substring(0, 80))}</div>
         </td>
         <td class="${spacing.td} text-center">
-          <button type="button" onclick="inspectAuditLog(${idx})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors">
+          <button type="button" onclick="inspectAuditLog(${idx})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer">
             <i class="fas fa-eye mr-1"></i>Detail
           </button>
         </td>
@@ -103,9 +103,9 @@ window.loadAuditLogs = async function (page = 1) {
     const hasPrev = Boolean(pageInfo.hasPrevPage) || safePage > 1;
     const hasNext = Boolean(pageInfo.hasNextPage);
     pagination.innerHTML = `
-      <span class="text-xs text-slate-500 self-center mr-auto">Menampilkan ${logs.length} dari ${totalCount} log</span>
+      <span class="text-xs text-slate-500 dark:text-slate-400 self-center mr-auto">Menampilkan ${logs.length} dari ${totalCount} log</span>
       <button onclick="loadAuditLogs(${safePage - 1})" ${hasPrev ? '' : 'disabled'} class="btn btn-sm btn-secondary ${hasPrev ? '' : 'opacity-50 cursor-not-allowed'}" aria-label="Halaman sebelumnya"><i class="fas fa-chevron-left"></i></button>
-      <span class="text-sm self-center text-slate-600">Hal ${safePage}${totalPages > 0 ? ` / ${totalPages}` : ''}</span>
+      <span class="text-sm self-center text-slate-600 dark:text-slate-300">Hal ${safePage}${totalPages > 0 ? ` / ${totalPages}` : ''}</span>
       <button onclick="loadAuditLogs(${safePage + 1})" ${hasNext ? '' : 'disabled'} class="btn btn-sm btn-secondary ${hasNext ? '' : 'opacity-50 cursor-not-allowed'}" aria-label="Halaman berikutnya"><i class="fas fa-chevron-right"></i></button>
     `;
   } catch (e) {
@@ -121,24 +121,24 @@ window.inspectAuditLog = function (index) {
   if (metaEl) {
     metaEl.innerHTML = `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
           <div class="text-slate-400 uppercase text-[10px] font-bold">Waktu</div>
-          <div class="font-mono font-semibold text-slate-800 mt-0.5">${escapeHtml(formatDateTime(log.created_at))}</div>
+          <div class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5">${escapeHtml(formatDateTime(log.created_at))}</div>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
           <div class="text-slate-400 uppercase text-[10px] font-bold">Aktor</div>
-          <div class="font-semibold text-slate-800 mt-0.5">${escapeHtml(log.user_name || 'System')} ${log.user_email ? `<span class="text-slate-500 font-normal">(${escapeHtml(log.user_email)})</span>` : ''}</div>
+          <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">${escapeHtml(log.user_name || 'System')} ${log.user_email ? `<span class="text-slate-500 dark:text-slate-400 font-normal">(${escapeHtml(log.user_email)})</span>` : ''}</div>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
           <div class="text-slate-400 uppercase text-[10px] font-bold">Aksi &amp; Entitas</div>
-          <div class="font-mono font-semibold text-slate-800 mt-0.5">${escapeHtml(log.action)}${log.entity_type ? ` · ${escapeHtml(log.entity_type)}#${escapeHtml(log.entity_id ?? '-')}` : ''}</div>
+          <div class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5">${escapeHtml(log.action)}${log.entity_type ? ` · ${escapeHtml(log.entity_type)}#${escapeHtml(log.entity_id ?? '-')}` : ''}</div>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
           <div class="text-slate-400 uppercase text-[10px] font-bold">IP Address</div>
-          <div class="font-mono text-slate-800 mt-0.5">${escapeHtml(log.ip_address || '-')}</div>
+          <div class="font-mono text-slate-800 dark:text-slate-100 mt-0.5">${escapeHtml(log.ip_address || '-')}</div>
         </div>
       </div>
-      ${log.user_agent ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs"><div class="text-slate-400 uppercase text-[10px] font-bold">User Agent</div><div class="font-mono text-slate-600 break-all mt-0.5">${escapeHtml(log.user_agent)}</div></div>` : ''}
+      ${log.user_agent ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"><div class="text-slate-400 uppercase text-[10px] font-bold">User Agent</div><div class="font-mono text-slate-600 dark:text-slate-300 break-all mt-0.5">${escapeHtml(log.user_agent)}</div></div>` : ''}
     `;
   }
   if (jsonEl) {
@@ -147,19 +147,23 @@ window.inspectAuditLog = function (index) {
   openAdminModal('audit-log-detail-modal');
 };
 
+export function buildAuditLogsCsv(logs) {
+  const headers = ['id', 'created_at', 'user_name', 'user_email', 'action', 'entity_type', 'entity_id', 'ip_address', 'details'];
+  return '\uFEFF' + [
+    headers.map((h) => sanitizeCsvCell(h)).join(','),
+    ...(logs || []).map((row) => headers.map((h) => {
+      const val = h === 'details' ? JSON.stringify(row.details ?? {}) : (row[h] ?? '');
+      return sanitizeCsvCell(val);
+    }).join(','))
+  ].join('\n');
+}
+
 window.exportAuditLogsCsv = function () {
   if (!currentAuditLogs.length) {
     moduleToast('Audit Log', 'Tidak ada data log untuk diekspor', 'warning');
     return;
   }
-  const headers = ['id', 'created_at', 'user_name', 'user_email', 'action', 'entity_type', 'entity_id', 'ip_address', 'details'];
-  const csv = [
-    headers.join(','),
-    ...currentAuditLogs.map((row) => headers.map((h) => {
-      const val = h === 'details' ? JSON.stringify(row.details ?? {}) : (row[h] ?? '');
-      return sanitizeCsvCell(val);
-    }).join(','))
-  ].join('\n');
+  const csv = buildAuditLogsCsv(currentAuditLogs);
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

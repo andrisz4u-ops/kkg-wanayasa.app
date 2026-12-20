@@ -13,10 +13,14 @@ function getEffectiveRole(user) {
 
 function visibleSections(sections) {
   const role = getEffectiveRole(state.user);
-  const canManage = ['super_admin', 'admin', 'operator'].includes(role);
-  const canSupervise = role === 'pengawas';
+  const baseRole = String(state.user?.role || '').trim().toLowerCase();
+  const canManage = ['super_admin', 'admin', 'operator'].includes(role)
+    || ['super_admin', 'admin', 'operator'].includes(baseRole);
+  const canManageDocs = canManage || role === 'ketua_kkg' || baseRole === 'ketua_kkg';
+  const canSupervise = role === 'pengawas' || baseRole === 'pengawas';
   return sections.filter(section => {
     if (section.admin && !canManage) return false;
+    if (section.docManager && !canManageDocs) return false;
     if (section.supervision && !canSupervise) return false;
     return true;
   })
@@ -25,6 +29,7 @@ function visibleSections(sections) {
       items: section.items.filter(item =>
         item.public
         || (item.auth && state.user)
+        || (item.docManager && canManageDocs)
         || (item.admin && canManage)
         || (item.supervision && canSupervise)
       )

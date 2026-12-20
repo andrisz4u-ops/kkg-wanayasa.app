@@ -79,6 +79,7 @@ export const THEME_PRESETS: Record<string, {
 
 export function getThemeCss(themeKey: string = 'teal'): string {
   const t = THEME_PRESETS[themeKey] || THEME_PRESETS.teal;
+  if (t.id === 'teal') return '';
   return `
     :root {
       --color-primary: ${t.primary} !important;
@@ -557,23 +558,26 @@ export function getThemeCss(themeKey: string = 'teal'): string {
     }
 
     /* 8 Dimensi Profil Lulusan Chips (RPP) */
-    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag,
-    html:not(.dark) #profil-tags .rpp-tag {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active),
+    html:not(.dark) #profil-tags .rpp-tag:not(.active) {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}44 !important;
       color: ${t.accent} !important;
     }
-    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:hover,
-    html:not(.dark) #profil-tags .rpp-tag:hover {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active):hover,
+    html:not(.dark) #profil-tags .rpp-tag:not(.active):hover {
       background: ${t.light} !important;
       border-color: ${t.primary} !important;
       color: ${t.primary} !important;
     }
-    .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active,
-    #profil-tags .rpp-tag.active {
+    html .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active,
+    html #profil-tags .rpp-tag.active,
+    html .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active:hover,
+    html #profil-tags .rpp-tag.active:hover {
       background: ${t.primary} !important;
       border-color: ${t.dark} !important;
       color: #ffffff !important;
+      box-shadow: 0 0 0 3px ${t.glow} !important;
     }
 
     /* Step Badges, Section Title Icons & Accents */

@@ -122,7 +122,34 @@
     border-color: #166534;
     color: #14532d;
   }
+  .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active):hover {
+    background: #cde7d5;
+    border-color: #14532d;
+    color: #0b3529;
+  }
   .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active { background: #166534; border-color: #166534; color: #fff; }
+  .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active:hover {
+    background: #14532d;
+    border-color: #14532d;
+    color: #fff;
+  }
+  .dark .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active) {
+    background: #1b2c24;
+    border-color: #3a5443;
+    color: #d8f3dc;
+  }
+  .dark .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active):hover {
+    background: #243b2d;
+    border-color: #34d399;
+    color: #ffffff;
+  }
+  .dark .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active,
+  .dark .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active:hover {
+    background: #166534;
+    border-color: #34d399;
+    color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+  }
 
   /* ---- Ikon pintasan Beranda: cip warna per fitur ---- */
   .wk-dashboard [data-tool] .wk-studio-launch-icon,

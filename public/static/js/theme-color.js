@@ -133,12 +133,17 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
   if (metaTheme) metaTheme.setAttribute('content', t.primary);
 
   // Update or inject dynamic stylesheet for Tailwind utility classes override
-  // Always emit explicit tokens for ALL 6 themes (including 'teal') for SSR/CSR parity
+  // 'teal' uses the base forest-green stylesheet untouched (SSR/CSR parity)
   let dynamicStyle = document.getElementById('dynamic-theme-style');
   if (!dynamicStyle) {
     dynamicStyle = document.createElement('style');
     dynamicStyle.id = 'dynamic-theme-style';
     document.head.appendChild(dynamicStyle);
+  }
+
+  if (t.id === 'teal') {
+    dynamicStyle.innerHTML = '';
+    return;
   }
 
   dynamicStyle.innerHTML = `
@@ -619,23 +624,26 @@ export function applyThemeColor(themeKey = 'teal', persist = true) {
     }
 
     /* 8 Dimensi Profil Lulusan Chips (RPP) */
-    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag,
-    html:not(.dark) #profil-tags .rpp-tag {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active),
+    html:not(.dark) #profil-tags .rpp-tag:not(.active) {
       background: ${t.cardLight} !important;
       border: 1px solid ${t.primary}44 !important;
       color: ${t.accent} !important;
     }
-    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:hover,
-    html:not(.dark) #profil-tags .rpp-tag:hover {
+    html:not(.dark) .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag:not(.active):hover,
+    html:not(.dark) #profil-tags .rpp-tag:not(.active):hover {
       background: ${t.light} !important;
       border-color: ${t.primary} !important;
       color: ${t.primary} !important;
     }
-    .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active,
-    #profil-tags .rpp-tag.active {
+    html .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active,
+    html #profil-tags .rpp-tag.active,
+    html .feature-workspace[data-feature-page="rpp"] #profil-tags .rpp-tag.active:hover,
+    html #profil-tags .rpp-tag.active:hover {
       background: ${t.primary} !important;
       border-color: ${t.dark} !important;
       color: #ffffff !important;
+      box-shadow: 0 0 0 3px ${t.glow} !important;
     }
 
     /* Step Badges, Section Title Icons & Accents */

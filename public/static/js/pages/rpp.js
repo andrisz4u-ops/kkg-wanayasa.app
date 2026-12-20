@@ -190,7 +190,7 @@ export async function renderRpp() {
             <span class="rpp-profil-label">8 DIMENSI PROFIL LULUSAN:</span>
             <div class="rpp-profil-tags" id="profil-tags">
               ${['Keimanan & Ketakwaan', 'Kewargaan', 'Penalaran Kritis', 'Kreativitas', 'Kolaborasi', 'Kemandirian', 'Kesehatan', 'Komunikasi']
-        .map(d => `<button type="button" class="rpp-tag" data-dim="${d}">${d}</button>`).join('')}
+        .map(d => `<button type="button" class="rpp-tag" data-dim="${d}" aria-pressed="false"><i class="fas fa-check rpp-tag-check" aria-hidden="true"></i><span>${d}</span></button>`).join('')}
             </div>
           </div>
         </form>
@@ -391,6 +391,7 @@ export async function renderRpp() {
         margin-right: 10px; text-transform: uppercase; letter-spacing: 2px;
       }
       .rpp-tag {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
         padding: 6px 14px; font-size: 0.85rem; font-weight: 600;
         background: var(--color-bg-tertiary);
         border: 1px solid var(--color-border-default);
@@ -398,13 +399,19 @@ export async function renderRpp() {
         color: var(--color-text-secondary);
         cursor: pointer; transition: all 0.2s;
       }
-      .rpp-tag:hover {
-        border-color: #6366f1;
-        color: #6366f1;
+      .rpp-tag .rpp-tag-check {
+        display: none; font-size: 0.75rem; flex-shrink: 0;
+      }
+      .rpp-tag.active .rpp-tag-check {
+        display: inline-block;
+      }
+      .rpp-tag:not(.active):hover {
+        border-color: #166534;
+        color: #166534;
       }
       .rpp-tag.active {
-        background: rgba(99,102,241,0.12); color: #6366f1;
-        border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.08);
+        background: #166534; color: #ffffff;
+        border-color: #166534; box-shadow: 0 0 0 3px rgba(22,101,52,0.18);
         font-weight: 700;
       }
 
@@ -535,9 +542,11 @@ export function initRpp() {
       if (selectedDimensions.has(dim)) {
         selectedDimensions.delete(dim);
         tag.classList.remove('active');
+        tag.setAttribute('aria-pressed', 'false');
       } else {
         selectedDimensions.add(dim);
         tag.classList.add('active');
+        tag.setAttribute('aria-pressed', 'true');
       }
     });
   });

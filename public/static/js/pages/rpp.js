@@ -837,6 +837,13 @@ export function initRpp() {
       streamToggle.checked = typeof localStorage !== 'undefined' && localStorage.getItem('kkg_ai_streaming_mode') !== 'false';
     }
     
+    // Reset pilihan 8 Dimensi Profil Lulusan saat kembali ke form
+    selectedDimensions.clear();
+    document.querySelectorAll('#profil-tags .rpp-tag').forEach(tag => {
+      tag.classList.remove('active');
+      tag.setAttribute('aria-pressed', 'false');
+    });
+
     // Reset lampiran state saat kembali agar draf lampiran baru dapat digenerate
     currentLampiran = null;
     const lampiranCanvas = document.getElementById('lampiran-canvas');

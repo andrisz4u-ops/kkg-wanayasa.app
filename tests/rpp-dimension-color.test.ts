@@ -58,6 +58,24 @@ describe('RPP graduate profile dimension colors & default forest-green theme par
     firstTag.click();
     expect(firstTag.classList.contains('active')).toBe(false);
     expect(firstTag.getAttribute('aria-pressed')).toBe('false');
+
+    // Select multiple dimensions, click Kembali (#btn-rpp-back), and verify full reset
+    const secondTag = document.querySelector<HTMLButtonElement>('#profil-tags .rpp-tag[data-dim="Kewargaan"]')!;
+    firstTag.click();
+    secondTag.click();
+    expect(firstTag.classList.contains('active')).toBe(true);
+    expect(secondTag.classList.contains('active')).toBe(true);
+
+    document.getElementById('btn-rpp-back')!.click();
+    expect(firstTag.classList.contains('active')).toBe(false);
+    expect(firstTag.getAttribute('aria-pressed')).toBe('false');
+    expect(secondTag.classList.contains('active')).toBe(false);
+    expect(secondTag.getAttribute('aria-pressed')).toBe('false');
+
+    // Re-clicking after reset immediately selects again (proving selectedDimensions Set was cleared)
+    firstTag.click();
+    expect(firstTag.classList.contains('active')).toBe(true);
+    expect(firstTag.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('preserves base forest-green stylesheet for default teal theme (SSR/CSR parity) and prevents unselected .rpp-tag rules from overriding .active on alternate themes', async () => {

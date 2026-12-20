@@ -40,7 +40,7 @@
     "@sentry/cloudflare": "^10.39.0",
     "cheerio": "^1.2.0",
     "docx": "^9.5.1",
-    "hono": "^4.13.13",
+    "hono": "^4.13.27",
     "mammoth": "^1.11.0",
     "pptxgenjs": "4.0.0",
     "qrcode": "^1.5.4",
@@ -48,8 +48,9 @@
   },
   "overrides": {
     "@mistralai/mistralai": {
-      "ws": "^8.22.0"
+      "ws": "^8.23.4"
     },
+    "css-what": "^8.1.0",
     "pptxgenjs": {
       "image-size": "^2.0.4"
     }

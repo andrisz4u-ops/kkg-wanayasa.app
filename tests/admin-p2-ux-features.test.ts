@@ -32,7 +32,7 @@ describe('P2 Audit Forensic Backend Helpers', () => {
         (11, 600, 'USER_APPROVE', 'user', '{"n":2}', datetime('now'));
     `);
 
-    const { logs, total } = await getAuditLogs(db as any, { page: 1, limit: 10 });
+    const { logs, total } = await getAuditLogs(db as any, { offset: 0, limit: 10 });
     expect(total).toBeGreaterThanOrEqual(2);
     expect(logs[0].id).toBe(11);
     expect(logs[1].id).toBe(10);

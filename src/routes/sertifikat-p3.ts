@@ -50,7 +50,8 @@ function canCreateSeriesProgram(user: any): boolean {
 
 function canIssueSeriesCerts(user: any): boolean {
   const role = getRole(user);
-  return ['super_admin', 'admin', 'ketua_kkg', 'pengawas'].includes(role);
+  // Separation of Duties: issuing dual-signed series certificates requires Pengawas or strict Admin authority
+  return ['super_admin', 'admin', 'pengawas'].includes(role);
 }
 
 function parsePositiveId(raw: unknown): number | null {

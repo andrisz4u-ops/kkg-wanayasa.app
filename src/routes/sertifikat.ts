@@ -326,9 +326,23 @@ sertifikat.put('/signers/:roleType', requireSession, async (c) => {
     let pinCleared = false;
 
     if (body?.clear_pin === true) {
+      // Separation of Duties: administrator cannot wipe another signer's active PIN (prevents PIN bypass before signing/magic-link)
+      if (existing?.pin_hash && userRole !== roleType) {
+        return Errors.forbidden(
+          c,
+          `PIN aktif milik ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} hanya dapat dihapus atau diganti oleh pemegang peran bersangkutan.`
+        );
+      }
       pinHash = '';
       pinCleared = true;
     } else if (body?.pin !== undefined && body?.pin !== null && String(body.pin).trim() !== '') {
+      // Prevent admin from silently overwriting an existing PIN belonging to another role
+      if (existing?.pin_hash && userRole !== roleType) {
+        return Errors.forbidden(
+          c,
+          `PIN aktif milik ${roleType === 'pengawas' ? 'Pengawas Pembina' : 'Ketua KKG'} hanya dapat diubah oleh pemegang peran bersangkutan.`
+        );
+      }
       const rawPin = String(body.pin).trim();
       if (!/^\d{6}$/.test(rawPin)) {
         return Errors.validation(c, 'PIN pengesahan harus terdiri dari tepat 6 digit angka');
@@ -1324,11 +1338,23 @@ sertifikat.post('/approve/:magicToken', verifyRateLimit, async (c) => {
     }
 
     const tokenHash = await hashMagicApprovalToken(rawToken);
-    const tokenRow: any = await c.env.DB.prepare(`
-      SELECT id, kegiatan_id, role_type, expires_at, used_at
-      FROM certificate_approval_tokens
-      WHERE token_hash = ?
-    `).bind(tokenHash).first();
+    let tokenRow: any;
+    let hasAttemptTracking = true;
+    try {
+      tokenRow = await c.env.DB.prepare(`
+        SELECT id, kegiatan_id, role_type, expires_at, used_at, failed_attempts, locked_until
+        FROM certificate_approval_tokens
+        WHERE token_hash = ?
+      `).bind(tokenHash).first();
+    } catch (err) {
+      if (!isMissingSchemaError(err)) throw err;
+      hasAttemptTracking = false;
+      tokenRow = await c.env.DB.prepare(`
+        SELECT id, kegiatan_id, role_type, expires_at, used_at
+        FROM certificate_approval_tokens
+        WHERE token_hash = ?
+      `).bind(tokenHash).first();
+    }
 
     if (!tokenRow) {
       return Errors.notFound(c, 'Link pengesahan tidak ditemukan atau tidak valid');
@@ -1344,6 +1370,15 @@ sertifikat.post('/approve/:magicToken', verifyRateLimit, async (c) => {
         success: false,
         error: { code: 'TOKEN_EXPIRED', message: 'Link pengesahan telah kedaluwarsa.' }
       }, 410);
+    }
+    if (hasAttemptTracking && (Number(tokenRow.failed_attempts || 0) >= 5 || (tokenRow.locked_until && !isExpiredTimestamp(tokenRow.locked_until)))) {
+      return c.json({
+        success: false,
+        error: {
+          code: 'TOKEN_LOCKED',
+          message: 'Link pengesahan dikunci karena terlalu banyak percobaan PIN yang salah. Minta panitia membuat link baru.'
+        }
+      }, 429);
     }
 
     const roleType = tokenRow.role_type as SignerRoleType;
@@ -1368,6 +1403,26 @@ sertifikat.post('/approve/:magicToken', verifyRateLimit, async (c) => {
       const providedPin = typeof body?.pin === 'string' ? body.pin.trim() : '';
       const pinOk = providedPin ? await verifySignerPin(providedPin, storedPinHash) : false;
       if (!pinOk) {
+        if (hasAttemptTracking) {
+          const nextAttempts = Number(tokenRow.failed_attempts || 0) + 1;
+          const shouldLock = nextAttempts >= 5;
+          await c.env.DB.prepare(`
+            UPDATE certificate_approval_tokens
+            SET failed_attempts = failed_attempts + 1,
+                used_at = CASE WHEN failed_attempts + 1 >= 5 THEN datetime('now') ELSE used_at END,
+                locked_until = CASE WHEN failed_attempts + 1 >= 5 THEN datetime('now', '+24 hours') ELSE locked_until END
+            WHERE id = ?
+          `).bind(tokenRow.id).run().catch(() => {});
+          if (shouldLock) {
+            return c.json({
+              success: false,
+              error: {
+                code: 'TOKEN_LOCKED',
+                message: 'PIN salah 5 kali. Demi keamanan, link pengesahan ini otomatis dibatalkan. Silakan minta link baru.'
+              }
+            }, 429);
+          }
+        }
         return Errors.forbidden(c, 'PIN pengesahan 6 digit tidak valid atau belum diisi');
       }
     }
@@ -1611,8 +1666,10 @@ sertifikat.post('/kegiatan/:id/sign-ketua', requireSession, async (c) => {
     }
 
     const kegiatan: any = await c.env.DB.prepare(`
-      SELECT id, nama_kegiatan, tanggal, nomor_surat_prefix, ttd_ketua_at, ttd_pengawas_at FROM kegiatan WHERE id = ?
-    `).bind(kegiatanId).first();
+      SELECT id, nama_kegiatan, tanggal, nomor_surat_prefix, ttd_ketua_at, ttd_pengawas_at, ttd_pengawas_by FROM kegiatan WHERE id = ?
+    `).bind(kegiatanId).first().catch(async () =>
+      c.env.DB.prepare(`SELECT id, nama_kegiatan, tanggal, nomor_surat_prefix, ttd_ketua_at, ttd_pengawas_at FROM kegiatan WHERE id = ?`).bind(kegiatanId).first()
+    );
 
     if (!kegiatan) {
       return Errors.notFound(c, 'Kegiatan');
@@ -1622,6 +1679,13 @@ sertifikat.post('/kegiatan/:id/sign-ketua', requireSession, async (c) => {
         success: false,
         error: { code: 'ALREADY_SIGNED', message: 'Tanda tangan Ketua KKG sudah dibubuhkan dan tidak dapat ditimpa ulang.' }
       }, 409);
+    }
+    // Separation of Duties: same user account cannot sign both Ketua KKG and Pengawas Pembina on the same activity
+    if (kegiatan.ttd_pengawas_by && Number(kegiatan.ttd_pengawas_by) === Number(user.id)) {
+      return Errors.forbidden(
+        c,
+        'Pemisahan wewenang (Separation of Duties): akun yang telah menandatangani sebagai Pengawas Pembina tidak dapat merangkap tanda tangan Ketua KKG pada kegiatan yang sama.'
+      );
     }
 
     let signRes: any;
@@ -1748,8 +1812,10 @@ sertifikat.post('/kegiatan/:id/sign-pengawas', requireSession, async (c) => {
     }
 
     const kegiatan: any = await c.env.DB.prepare(`
-      SELECT id, nama_kegiatan, tanggal, nomor_surat_prefix, ttd_ketua_at, ttd_pengawas_at FROM kegiatan WHERE id = ?
-    `).bind(kegiatanId).first();
+      SELECT id, nama_kegiatan, tanggal, nomor_surat_prefix, ttd_ketua_at, ttd_ketua_by, ttd_pengawas_at FROM kegiatan WHERE id = ?
+    `).bind(kegiatanId).first().catch(async () =>
+      c.env.DB.prepare(`SELECT id, nama_kegiatan, tanggal, nomor_surat_prefix, ttd_ketua_at, ttd_pengawas_at FROM kegiatan WHERE id = ?`).bind(kegiatanId).first()
+    );
 
     if (!kegiatan) {
       return Errors.notFound(c, 'Kegiatan');
@@ -1759,6 +1825,13 @@ sertifikat.post('/kegiatan/:id/sign-pengawas', requireSession, async (c) => {
         success: false,
         error: { code: 'ALREADY_SIGNED', message: 'Pengesahan Pengawas Pembina sudah dibubuhkan dan tidak dapat ditimpa ulang.' }
       }, 409);
+    }
+    // Separation of Duties: same user account cannot sign both Ketua KKG and Pengawas Pembina on the same activity
+    if (kegiatan.ttd_ketua_by && Number(kegiatan.ttd_ketua_by) === Number(user.id)) {
+      return Errors.forbidden(
+        c,
+        'Pemisahan wewenang (Separation of Duties): akun yang telah menandatangani sebagai Ketua KKG tidak dapat merangkap pengesahan Pengawas Pembina pada kegiatan yang sama.'
+      );
     }
 
     let signRes: any;

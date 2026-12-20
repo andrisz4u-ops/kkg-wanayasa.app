@@ -85,7 +85,7 @@ describe('Ruang Pengawas Mode Routes & Security Boundaries', () => {
 
     const pgwRes = await req('/api/pengawas/overview', 'sess-pengawas');
     expect(pgwRes.status).toBe(200);
-    const pgwData: any = (await pgwRes.json()).data;
+    const pgwData: any = ((await pgwRes.json()) as any).data;
     expect(pgwData.viewer_role).toBe('pengawas');
     expect(pgwData.can_sign_pengawas).toBe(true);
     expect(pgwData.summary.menunggu_ttd_pengawas).toBe(1);
@@ -106,7 +106,7 @@ describe('Ruang Pengawas Mode Routes & Security Boundaries', () => {
 
     const aiRes = await req('/api/pengawas/analytics/schools?month=all', 'sess-pengawas');
     expect(aiRes.status).toBe(200);
-    const aiData: any = (await aiRes.json()).data;
+    const aiData: any = ((await aiRes.json()) as any).data;
     expect(aiData.summary.total_generations).toBe(3);
     expect(aiData.summary.total_cp).toBe(1);
     expect(aiData.summary.total_program).toBe(1);
@@ -149,7 +149,7 @@ describe('Ruang Pengawas Mode Routes & Security Boundaries', () => {
     expect(signJson.data.sertifikat_issued).toBe(1);
 
     // Overview queue now shows 0 pending and 1 issued certificate
-    const ovAfter: any = (await (await req('/api/pengawas/overview', 'sess-pengawas')).json()).data;
+    const ovAfter: any = ((await (await req('/api/pengawas/overview', 'sess-pengawas')).json()) as any).data;
     expect(ovAfter.summary.menunggu_ttd_pengawas).toBe(0);
     expect(ovAfter.summary.disetujui_count).toBe(1);
     expect(ovAfter.summary.total_sertifikat_terbit).toBe(1);

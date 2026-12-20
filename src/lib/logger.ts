@@ -195,6 +195,16 @@ export function createRequestContext(c: any): LogContext {
 }
 
 /**
+ * Redact bearer/magic/reset tokens embedded inside URL paths before emitting request logs.
+ */
+function sanitizeLogPath(path: string): string {
+    return path
+        .replace(/(\/api\/auth\/verify-reset-token\/)[^/]+/i, '$1[REDACTED]')
+        .replace(/(\/api\/sertifikat\/approve\/)[^/]+/i, '$1[REDACTED]')
+        .replace(/(\/api\/sertifikat\/detail\/)[^/]+/i, '$1[REDACTED]');
+}
+
+/**
  * Logging middleware for Hono
  */
 export function loggingMiddleware() {
@@ -209,10 +219,15 @@ export function loggingMiddleware() {
         } finally {
             const duration = Date.now() - start;
             const status = c.res.status;
+            try {
+                c.res.headers.set('X-Request-Id', requestId);
+            } catch (_) {
+                // Immutable response headers (e.g., redirected/proxied responses)
+            }
 
             // Only log API requests
             if (c.req.path.startsWith('/api')) {
-                logger.request(c.req.method, c.req.path, status, duration, {
+                logger.request(c.req.method, sanitizeLogPath(c.req.path), status, duration, {
                     requestId,
                     userId: c.get('user')?.id,
                 });

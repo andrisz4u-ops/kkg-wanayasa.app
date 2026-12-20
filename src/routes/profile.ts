@@ -4,6 +4,7 @@ import { successResponse, Errors, validateRequired } from '../lib/response';
 import { logger } from '../lib/logger';
 import { createAuditLog } from '../lib/audit';
 import { resolveProfileSchool } from '../lib/profile-school-resolver';
+import { isSafeLogoOrKopUrl } from '../lib/url-safety';
 
 type Bindings = { DB: D1Database };
 
@@ -20,10 +21,18 @@ profile.get('/', async (c) => {
 
     // Get full user profile including fields not in session
     try {
-        const fullProfile = await c.env.DB.prepare(`
+        let fullProfile: any;
+        try {
+            fullProfile = await c.env.DB.prepare(`
+      SELECT id, nama, email, COALESCE(role_extended, role_label, role) as role, role_extended, role_label, nip, nik, mata_pelajaran, sekolah, no_hp, alamat, foto_url, created_at
+      FROM users WHERE id = ?
+    `).bind(user.id).first();
+        } catch {
+            fullProfile = await c.env.DB.prepare(`
       SELECT id, nama, email, COALESCE(role_label, role) as role, nip, nik, mata_pelajaran, sekolah, no_hp, alamat, foto_url, created_at
       FROM users WHERE id = ?
     `).bind(user.id).first();
+        }
 
         return successResponse(c, fullProfile);
     } catch (e: any) {
@@ -138,6 +147,15 @@ profile.put('/password', async (c) => {
         await c.env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = datetime("now") WHERE id = ?')
             .bind(newHash, user.id).run();
 
+        // Revoke all other active sessions for this user upon password change
+        if (sessionId) {
+            await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?')
+                .bind(user.id, sessionId).run().catch(() => {});
+        } else {
+            await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?')
+                .bind(user.id).run().catch(() => {});
+        }
+
         invalidateSessionUserCache(sessionId);
         logger.info('Password changed', { userId: user.id });
 
@@ -171,15 +189,19 @@ profile.post('/photo', async (c) => {
         const body = await c.req.json();
         const { photo_url } = body;
 
-        if (!photo_url) {
+        if (!photo_url || typeof photo_url !== 'string' || !photo_url.trim()) {
             return Errors.validation(c, 'URL foto tidak boleh kosong');
+        }
+        const safePhotoUrl = photo_url.trim();
+        if (!isSafeLogoOrKopUrl(safePhotoUrl)) {
+            return Errors.validation(c, 'URL foto profil tidak valid atau tidak diizinkan');
         }
 
         await c.env.DB.prepare('UPDATE users SET foto_url = ?, updated_at = datetime("now") WHERE id = ?')
-            .bind(photo_url, user.id).run();
+            .bind(safePhotoUrl, user.id).run();
 
         invalidateSessionUserCache(sessionId);
-        logger.info('Profile photo updated', { userId: user.id, photo_url });
+        logger.info('Profile photo updated', { userId: user.id, photo_url: safePhotoUrl });
 
         await createAuditLog(c.env.DB, {
             user_id: user.id,

@@ -171,7 +171,7 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
       headers: { Cookie: 'session=sess_pengawas' },
     }, envObj());
     expect(recapRes.status).toBe(200);
-    const recap: any = (await recapRes.json()).data;
+    const recap: any = ((await recapRes.json()) as any).data;
 
     expect(recap.stats).toEqual({
       total_hadir: 3,
@@ -225,7 +225,7 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
       headers: { Cookie: 'session=sess_admin' },
     }, envObj());
     expect(detailRes.status).toBe(200);
-    const detail: any = (await detailRes.json()).data;
+    const detail: any = ((await detailRes.json()) as any).data;
     expect(detail.nama_guru).toBe('Dr. Narasumber Eksternal, M.Pd');
     expect(detail.recipient_role).toBe('NARASUMBER');
     expect(detail.crypto_verified).toBe(true);
@@ -244,7 +244,7 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
       headers: { Cookie: 'session=sess_admin' },
     }, envObj());
     expect(listRes.status).toBe(200);
-    const manualList: any[] = (await listRes.json()).data;
+    const manualList: any[] = ((await listRes.json()) as any).data;
     expect(manualList.length).toBe(2);
 
     // Revoke manual cert: ketua_kkg cannot revoke (403); pengawas/admin can revoke using { source: 'manual', reason }
@@ -310,7 +310,7 @@ describe('Sertifikat Paket P3 — Portofolio Guru, Rekap Pengurus, Manual/Bulk, 
       headers: { Cookie: 'session=sess_pengawas' },
     }, envObj());
     expect(prevRes.status).toBe(200);
-    const prev: any = (await prevRes.json()).data;
+    const prev: any = ((await prevRes.json()) as any).data;
     expect(prev.total_program_jp).toBe(32);
     expect(prev.eligible_count).toBe(2);
     expect(prev.pending_issue_count).toBe(2);

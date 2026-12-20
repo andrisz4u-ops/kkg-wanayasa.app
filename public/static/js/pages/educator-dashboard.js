@@ -14,7 +14,7 @@ export function getWorkspaceAccess(role) {
   return {
     management: ['admin', 'super_admin', 'operator'].includes(r),
     approvals: ['admin', 'super_admin'].includes(r),
-    supervision: ['admin', 'super_admin', 'pengawas', 'ketua_kkg'].includes(r),
+    supervision: r === 'pengawas',
   };
 }
 
@@ -152,12 +152,9 @@ export function renderEducatorDashboard() {
 
     ${access.management ? `<section class="wk-management" aria-labelledby="workspace-management-title">
           <div><span class="wk-eyebrow">${role}</span><h2 id="workspace-management-title">Kelola kegiatan & organisasi</h2><p>${access.approvals ? 'Kelola anggota dan administrasi KKG.' : 'Akses pekerjaan operasional sesuai kewenangan Anda.'}</p></div>
-          <div class="wk-management-links">${link('surat', 'Buat surat')}${link('proker', 'Program kerja')}${access.supervision ? link('pengawas', 'Ruang pengawas') : ''}${link('admin', 'Panel kontrol')}</div>
+          <div class="wk-management-links">${link('surat', 'Buat surat')}${link('proker', 'Program kerja')}${link('admin', 'Panel kontrol')}</div>
           ${access.approvals ? `<div id="workspace-approvals" aria-live="polite" aria-busy="true">${placeholder('Memuat persetujuan anggota')}</div>` : ''}
-        </section>` : (access.supervision && !isPengawasRole ? `<section class="wk-management" aria-labelledby="workspace-supervision-title">
-          <div><span class="wk-eyebrow">${role}</span><h2 id="workspace-supervision-title">Supervisi &amp; pengesahan gugus</h2><p>Pantau adopsi AI sekolah binaan, kehadiran kegiatan, dan status pengesahan sertifikat.</p></div>
-          <div class="wk-management-links">${link('pengawas', 'Ruang pengawas')}${link('sertifikat', 'Sertifikat KKG')}</div>
-        </section>` : '')}
+        </section>` : ''}
     <footer class="wk-dashboard-footer"><span>${escapeHtml(state.settings?.nama_kkg || state.tenant?.nama || 'RuangKKG')}</span><button type="button" class="wk-text-link" onclick="window.togglePublicLanding()">Lihat situs publik ${icon('fa-arrow-up-right-from-square')}</button></footer>
   </div>`;
 }
@@ -185,7 +182,8 @@ export async function initEducatorDashboard() {
   const root = document.getElementById('educator-workspace');
   if (!root || !state.user) return;
   const userId = state.user.id;
-  const access = getWorkspaceAccess(state.user.role);
+  const effectiveRole = String(state.user.role_extended || state.user.role_label || state.user.role || '').trim().toLowerCase();
+  const access = getWorkspaceAccess(effectiveRole);
   const sources = [
     { id: 'workspace-agenda', path: '/absensi/kegiatan', label: 'Agenda', render: renderAgenda },
     { id: 'workspace-announcements', path: '/pengumuman?limit=3', label: 'Pengumuman', render: renderAnnouncements },

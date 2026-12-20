@@ -261,6 +261,13 @@ files.get('/:key{.+}', async (c) => {
         const key = c.req.param('key');
         if (!key) return Errors.validation(c, 'File key tidak valid');
 
+        // Hard fail-closed for all internal private namespaces (e.g., private/signatures/*, private/*)
+        // These must ONLY be served via dedicated authorized endpoints (e.g., /api/sertifikat/signers/:roleType/asset/:kind).
+        const normalizedKey = key.replace(/^\/+/, '');
+        if (normalizedKey.startsWith('private/') || normalizedKey.includes('..')) {
+            return Errors.notFound(c, 'File tidak ditemukan');
+        }
+
         // A cascaded ownership row can disappear while its object remains.
         // The managed namespace must never be treated as a legacy public key.
         let metadata: ManagedFileMetadata | null;

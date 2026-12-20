@@ -6,7 +6,7 @@ import { successResponse, Errors } from '../lib/response';
 import { UnsplashService } from '../services/unsplash';
 import { generateCrossword } from '../lib/crossword';
 import { getCookie, getCurrentUser } from '../lib/auth';
-import { recordAIGeneration } from '../lib/telemetry';
+import { recordAIGeneration, extractAiMetaTelemetry } from '../lib/telemetry';
 import { getOfficialCP, cpElementsData, getDynamicCP, getDynamicCPElements, getDynamicCPWithSource, getDynamicCPElementsWithSource, getFaseFromKelas } from '../lib/cp-data';
 import { generateVisualStimulus, detectStimulusFromSoalText, reconcileStimulusWithSoalText, getVisualCatalog, formatTopKVisualPromptBlock } from '../lib/visual-engine';
 import { ensureBankSoalTables } from './banksoal';
@@ -1797,6 +1797,8 @@ export async function saveAssessmentTelemetryAndBankSoal(
             topik: validated.topik,
             jenjang_kelas: validated.jenjangKelas,
             ai_provider: preferredSlug || undefined,
+            duration_ms: Number(finalData?._generationDurationMs) || 0,
+            ...extractAiMetaTelemetry(finalData),
         });
 
     } catch (e) {
@@ -2418,7 +2420,7 @@ kisi.post('/generate-stream', async (c) => {
             });
 
         const job = await createStreamJob(c, 'kisi', body);
-        if ('response' in job) {
+        if ('response' in job && job.response) {
             await endAssessmentGenerationRequest(c.env.DB, generationFence, 'failed', 'STREAM_JOB_REJECTED');
             if (job.response.status === 200) {
                 return c.json({ success: false, message: 'Identitas proses SSE sudah digunakan atau telah berakhir.' }, 409);

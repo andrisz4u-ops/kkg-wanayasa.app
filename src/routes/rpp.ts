@@ -7,7 +7,7 @@ import { successResponse, Errors } from '../lib/response';
 import { generateRppBuffer, type RppInputData, type RppContentData } from '../lib/docx-generator';
 import { cpData, getOfficialCP, getDynamicCP } from '../lib/cp-data';
 import { getCookie, getCurrentUser } from '../lib/auth';
-import { recordAIGeneration } from '../lib/telemetry';
+import { recordAIGeneration, extractAiMetaTelemetry } from '../lib/telemetry';
 import { replacePesertaDidik } from './analisis-cp';
 import { type AppBindings } from '../types/env';
 import { requireAIAdmission } from '../lib/ai-admission';
@@ -35,7 +35,7 @@ export function enrichRppLkpdVisuals(result: any, mataPelajaran?: string, topik?
     }
     let rendered = spec ? generateVisualStimulus(spec) : null;
     if (!rendered) {
-      const detected = detectStimulusFromSoalText(`${p.lkpd.masalah || ''} ${p.lkpd.aktivitas || ''} ${topik || ''}`, mataPelajaran);
+      const detected = detectStimulusFromSoalText(`${p.lkpd.masalah || ''} ${p.lkpd.aktivitas || ''} ${topik || ''}`, mataPelajaran || '');
       if (detected) {
         spec = detected;
         rendered = generateVisualStimulus(detected);
@@ -264,6 +264,7 @@ rpp.post('/generate', requireSession, requireAIAdmission, async (c) => {
       capaianPembelajaran, lampirkanLKPD, aiProvider
     } = body;
 
+    const genStartedAt = Date.now();
     const ai = new AIService(c.env);
     ai.setAbortSignal(c.req.raw.signal);
     try { ai.setExecutionContext(c.executionCtx); } catch {}
@@ -306,6 +307,8 @@ rpp.post('/generate', requireSession, requireAIAdmission, async (c) => {
         topik: topik,
         jenjang_kelas: jenjangKelas,
         ai_provider: preferredSlug,
+        duration_ms: Date.now() - genStartedAt,
+        ...extractAiMetaTelemetry(result),
       });
     } catch (_) {}
 
@@ -330,6 +333,7 @@ rpp.post('/generate-stream', async (c) => {
       return Errors.badRequest(c, 'Topik/Materi wajib diisi');
     }
 
+    const genStartedAt = Date.now();
     const ai = new AIService(c.env);
     ai.setAbortSignal(c.req.raw.signal);
     try { ai.setExecutionContext(c.executionCtx); } catch {}
@@ -537,6 +541,7 @@ rpp.post('/lampiran', requireSession, requireAIAdmission, async (c) => {
       return Errors.badRequest(c, 'mataPelajaran dan topik wajib diisi');
     }
 
+    const genStartedAt = Date.now();
     const ai = new AIService(c.env);
     ai.setAbortSignal(c.req.raw.signal);
     try { ai.setExecutionContext(c.executionCtx); } catch {}

@@ -3,6 +3,7 @@ import { getCurrentUser, getCookie, isAdminRole } from '../lib/auth';
 import { successResponse, Errors, validateRequired } from '../lib/response';
 import type { User, UserPublic } from '../types';
 
+import { validateUpload } from '../lib/file-ownership';
 import { uploadFile, deleteFile, StorageBindings } from '../lib/storage';
 import { resolveProfileSchool } from '../lib/profile-school-resolver';
 
@@ -133,18 +134,18 @@ guru.put('/profile', async (c) => {
     let fotoUrl = user.foto_url ?? null;
     const resolvedSchool = await resolveProfileSchool(c.env.DB, sekolah);
 
-    // Handle photo upload
+    // Handle photo upload (validated with magic-byte raster signature check)
     if (foto && typeof foto === 'object' && foto.name) {
-      console.log('Processing profile photo upload:', foto.name, foto.type, foto.size);
-
-      // Validate image type
-      if (!foto.type || !foto.type.startsWith('image/')) {
-        return Errors.validation(c, 'File harus berupa gambar valid');
+      if (!foto.type || !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(foto.type.toLowerCase())) {
+        return Errors.validation(c, 'File foto harus berupa gambar JPG, PNG, GIF, atau WebP yang valid');
       }
-
-      // Max size 5MB
       if (foto.size > 5 * 1024 * 1024) {
         return Errors.validation(c, 'Ukuran foto maksimal 5MB');
+      }
+      const fotoBytes = new Uint8Array(await foto.arrayBuffer());
+      const validationErr = validateUpload(foto, fotoBytes);
+      if (validationErr) {
+        return Errors.validation(c, validationErr);
       }
 
       const uploadResult = await uploadFile(c.env, foto, 'profiles');
@@ -183,51 +184,10 @@ guru.put('/profile', async (c) => {
   }
 });
 
-// Update user role (admin only)
+// Legacy role mutation route disabled — role changes MUST go through /api/admin/users/:id/role
+// (which enforces super_admin protection, last-admin guard, role_extended sync, and atomic audit logs).
 guru.put('/:id/role', async (c) => {
-  const sessionId = getCookie(c.req.header('Cookie'), 'session');
-  const currentUser: any = await getCurrentUser(c.env.DB, sessionId);
-
-  if (!currentUser || !isAdminRole(currentUser)) {
-    return Errors.forbidden(c);
-  }
-
-  try {
-    const id = c.req.param('id');
-    const { role } = await c.req.json();
-
-    if (!id || isNaN(Number(id))) {
-      return Errors.validation(c, 'ID user tidak valid');
-    }
-
-    if (!['admin', 'operator', 'user'].includes(role)) {
-      return Errors.validation(c, 'Role tidak valid');
-    }
-
-    // Prevent self-demotion
-    if (Number(id) === currentUser.id && role !== 'admin' && role !== 'super_admin') {
-      return Errors.validation(c, 'Anda tidak dapat menghapus role admin dari diri sendiri');
-    }
-
-    const existing: any = await c.env.DB.prepare(
-      'SELECT id FROM users WHERE id = ?'
-    ).bind(id).first();
-
-    if (!existing) {
-      return Errors.notFound(c, 'User');
-    }
-
-    const dbRole = role === 'operator' ? 'admin' : role;
-
-    await c.env.DB.prepare(`
-      UPDATE users SET role = ?, role_label = ?, updated_at = datetime('now') WHERE id = ?
-    `).bind(dbRole, role, id).run();
-
-    return successResponse(c, { id, role }, 'Role berhasil diubah');
-  } catch (e: any) {
-    console.error('Update role error:', e);
-    return Errors.internal(c);
-  }
+  return Errors.forbidden(c, 'Perubahan peran hanya dapat dilakukan melalui Panel Kontrol Admin (/api/admin/users/:id/role)');
 });
 
 export default guru;

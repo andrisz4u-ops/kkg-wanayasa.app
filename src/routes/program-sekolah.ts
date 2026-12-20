@@ -4,7 +4,7 @@ import { createStreamJob, requireSession } from '../lib/ai-stream-job';
 import { AIService } from '../services/ai';
 import { successResponse, Errors } from '../lib/response';
 import { getCookie, getCurrentUser } from '../lib/auth';
-import { recordAIGeneration } from '../lib/telemetry';
+import { recordAIGeneration, extractAiMetaTelemetry } from '../lib/telemetry';
 import { generateProgramDocxBuffer, generateProgramLampiranOnlyDocxBuffer, type ProgramSekolahData } from '../lib/docx/program-sekolah';
 import {
   mergeKaldikEvents,
@@ -1742,7 +1742,9 @@ programSekolah.post('/generate-stream', async (c) => {
       return Errors.badRequest(c, 'Template program kerja wajib dipilih');
     }
 
+    const genStartedAt = Date.now();
     const ai = new AIService(c.env);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const prompt = buildProgramPrompt({
@@ -1828,6 +1830,8 @@ programSekolah.post('/generate-stream', async (c) => {
             topik: result.metadata.judul_program,
             jenjang_kelas: identitas?.jenjang || 'SD',
             ai_provider: preferredSlug,
+            duration_ms: Date.now() - genStartedAt,
+            ...extractAiMetaTelemetry(rawResult),
           });
         } catch (_) {}
 
@@ -1873,7 +1877,9 @@ programSekolah.post('/generate', requireAIAdmission, rateLimitMiddleware(PROGRAM
       return Errors.badRequest(c, 'Template program kerja wajib dipilih');
     }
 
+    const genStartedAt = Date.now();
     const ai = new AIService(c.env);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
     ai.setAbortSignal(c.req.raw.signal);
 
@@ -1912,6 +1918,8 @@ programSekolah.post('/generate', requireAIAdmission, rateLimitMiddleware(PROGRAM
         topik: result.metadata.judul_program,
         jenjang_kelas: identitas?.jenjang || 'SD',
         ai_provider: preferredSlug,
+        duration_ms: Date.now() - genStartedAt,
+        ...extractAiMetaTelemetry(rawResult),
       });
     } catch (_) {}
 
@@ -1939,7 +1947,9 @@ const generateSection = async (c: Context<any>) => {
       return Errors.badRequest(c, 'Parameter section tidak valid (bab1, bab2, bab3, bab4_5)');
     }
 
+    const genStartedAt = Date.now();
     const ai = new AIService(c.env);
+    try { ai.setExecutionContext(c.executionCtx); } catch {}
     await ai.loadProviders(c.env.DB);
 
     const prompt = buildSectionPrompt(section, {
@@ -2108,6 +2118,8 @@ const generateSection = async (c: Context<any>) => {
         topik: `Generate ${section} ${identitas?.namaSekolah || ''}`,
         jenjang_kelas: identitas?.jenjang || 'SD',
         ai_provider: preferredSlug,
+        duration_ms: Date.now() - genStartedAt,
+        ...extractAiMetaTelemetry(rawResult),
       });
     } catch (_) {}
 

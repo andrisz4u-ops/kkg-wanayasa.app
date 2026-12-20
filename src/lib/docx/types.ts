@@ -92,9 +92,9 @@ export interface RppInputData {
     jenjangKelas: string;
     semester: string;
     alokasiWaktu: string;
-    strategi: string;
-    modelPembelajaran: string;
-    jumlahPertemuan: string;
+    strategi?: string;
+    modelPembelajaran?: string;
+    jumlahPertemuan?: string;
     aspekPerkembangan?: string; 
     profilLulusan?: string[];
     tanggal?: string;

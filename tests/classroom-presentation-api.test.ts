@@ -9,9 +9,10 @@ import { exampleDeck } from '../public/static/js/slides/examples.js';
 import { SqliteD1 } from './helpers/sqlite-d1';
 const ai = vi.hoisted(() => ({ calls: [] as any[], result: undefined as any, signal: undefined as AbortSignal | undefined, run: undefined as any }));
 vi.mock('../src/lib/auth', async original => ({ ...await original<any>(), getCurrentUser: vi.fn() }));
-vi.mock('../src/lib/telemetry', () => ({ recordAIGeneration: vi.fn() }));
+vi.mock('../src/lib/telemetry', () => ({ recordAIGeneration: vi.fn(), extractAiMetaTelemetry: vi.fn(() => ({})) }));
 vi.mock('../src/services/ai', () => ({ AIService: class {
   async loadProviders() {}
+  setExecutionContext() {}
   setAbortSignal(signal: AbortSignal) { ai.signal = signal; }
   async generateJSON(prompt: string, provider: string) { ai.calls.push({ prompt, provider }); return ai.run ? ai.run() : ai.result; }
   async generateJSONStream(prompt: string, provider: string, token: (text: string) => void) { ai.calls.push({ prompt, provider }); token('{"slides":'); return ai.run ? ai.run() : ai.result; }

@@ -19,13 +19,23 @@ export async function renderProfile() {
     profile = state.user || {};
   }
 
-  const roleLabel = profile.role === 'admin' 
-    ? 'Administrator KKG' 
-    : (profile.role === 'operator' ? 'Operator Gugus' : 'Pendidik Anggota KKG');
-  const roleBadgeStyle = profile.role === 'admin' 
-    ? 'bg-purple-100 text-purple-700 border-purple-200' 
-    : (profile.role === 'operator' ? 'bg-sky-100 text-sky-700 border-sky-200' : 'bg-teal-50 text-teal-700 border-teal-200');
-  const roleIcon = profile.role === 'admin' ? 'fa-shield-halved' : (profile.role === 'operator' ? 'fa-user-shield' : 'fa-chalkboard-user');
+  const effectiveRole = String(profile.role_extended || profile.role_label || profile.role || 'user').trim().toLowerCase();
+  const roleMetaMap = {
+    super_admin: { label: 'Super Administrator', style: 'bg-purple-100 text-purple-700 border-purple-200', icon: 'fa-shield-halved' },
+    admin: { label: 'Administrator KKG', style: 'bg-purple-100 text-purple-700 border-purple-200', icon: 'fa-shield-halved' },
+    operator: { label: 'Operator Gugus', style: 'bg-sky-100 text-sky-700 border-sky-200', icon: 'fa-sliders' },
+    pengawas: { label: 'Pengawas Pembina SD', style: 'bg-cyan-50 text-cyan-800 border-cyan-200', icon: 'fa-user-shield' },
+    ketua_kkg: { label: 'Ketua KKG Gugus', style: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: 'fa-award' },
+    kepala_sekolah: { label: 'Kepala Sekolah', style: 'bg-amber-50 text-amber-800 border-amber-200', icon: 'fa-school' },
+  };
+  const roleMeta = roleMetaMap[effectiveRole] || {
+    label: 'Pendidik Anggota KKG',
+    style: 'bg-teal-50 text-teal-700 border-teal-200',
+    icon: 'fa-chalkboard-user'
+  };
+  const roleLabel = roleMeta.label;
+  const roleBadgeStyle = roleMeta.style;
+  const roleIcon = roleMeta.icon;
 
   return `
     <div class="max-w-5xl mx-auto py-6 px-2 sm:px-4 space-y-8 animate-fade-in">

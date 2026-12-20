@@ -109,7 +109,7 @@ describe('Kisi-Kisi 9-column table (Elemen & CP + TP)', () => {
     expect(blob).toBeDefined();
     expect(capturedDocs).toHaveLength(1);
 
-    const sections = (capturedDocs[0] as FakeNode).options.sections as Array<{ children: FakeNode[] }>;
+    const sections = (capturedDocs[0] as unknown as FakeNode).options.sections as Array<{ children: FakeNode[] }>;
     const children = sections[0].children;
     const kisiTable = children.find((node) => {
       const rows = node?.options?.rows as FakeNode[] | undefined;

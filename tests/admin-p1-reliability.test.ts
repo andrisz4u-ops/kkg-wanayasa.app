@@ -183,13 +183,13 @@ describe('P1 D1 Analytics & CP Batching Integrity', () => {
 
     const dashRes = await req('/api/admin/dashboard?period=7');
     expect(dashRes.status).toBe(200);
-    const dashData: any = (await dashRes.json()).data;
+    const dashData: any = ((await dashRes.json()) as any).data;
     expect(dashData.analytics.error_logs_24h).toBe(1);
     expect(dashData.analytics.period_days).toBe(7);
 
     const analyticsRes = await req('/api/admin/analytics/schools?month=all');
     expect(analyticsRes.status).toBe(200);
-    const lb: any[] = (await analyticsRes.json()).data.leaderboard;
+    const lb: any[] = ((await analyticsRes.json()) as any).data.leaderboard;
     const sdn1Rows = lb.filter((r) => r.nama.toLowerCase() === 'sdn 1 p1 test');
     expect(sdn1Rows.length).toBe(1);
     expect(sdn1Rows[0].total_all).toBe(2);
@@ -219,7 +219,7 @@ describe('P1 D1 Analytics & CP Batching Integrity', () => {
 
     const res = await req('/api/admin/analytics/schools?month=all');
     expect(res.status).toBe(200);
-    const payload: any = (await res.json()).data;
+    const payload: any = ((await res.json()) as any).data;
     const row = payload.leaderboard.find((s: any) => s.nama === 'SDN Taringgul Uji');
     expect(row).toBeDefined();
     // 7kaih_bab2 is deduplicated -> total 8 processes, 0 in total_other

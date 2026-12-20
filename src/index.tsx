@@ -105,6 +105,7 @@ app.use('*', secureHeaders({
   xContentTypeOptions: 'nosniff',
   referrerPolicy: 'strict-origin-when-cross-origin',
   crossOriginResourcePolicy: 'cross-origin',
+  strictTransportSecurity: 'max-age=31536000; includeSubDomains',
 }));
 
 // CORS - with proper configuration

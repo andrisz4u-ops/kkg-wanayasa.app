@@ -32,7 +32,12 @@ describe('AI Generation Telemetry & School Analytics', () => {
             'Ekosistem',
             'Kelas 5',
             'mistral-medium-latest',
-            1200
+            1200,
+            0,
+            0,
+            0,
+            null,
+            null
         );
         expect(mockRun).toHaveBeenCalledTimes(1);
     });

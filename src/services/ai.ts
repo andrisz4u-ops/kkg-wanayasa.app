@@ -571,39 +571,20 @@ CRITICAL JSON RULES:
 
     // ─── generateText (Auto-Failover with Circuit Breaker) ─────────
 
-    async generateText(prompt: string, preferredSlug?: string, jsonMode = false): Promise<AIResponse> {
+    async generateText(prompt: string, preferredSlug?: string, jsonMode = false, strictProvider = false): Promise<AIResponse> {
         if (this.providers.length === 0) {
             throw new Error('Tidak ada provider AI aktif yang terdaftar di sistem. Hubungi administrator.');
         }
 
-        // If user specifically requested a chosen provider (e.g. Mistral, Gemini, etc.), lock strictly to it (Intra-Provider Key Pool only)
-        if (preferredSlug) {
-            const specificProvider = this.getProviderBySlug(preferredSlug);
-            if (specificProvider) {
-                try {
-                    const response = await this.callProvider(specificProvider, prompt, jsonMode);
+        // Preferred slug becomes priority #1 with automatic cross-provider failover unless strictProvider=true.
+        const ordered = (strictProvider && preferredSlug)
+            ? [this.getProviderBySlug(preferredSlug)].filter((p): p is DBProvider => Boolean(p))
+            : this.buildProviderOrder(preferredSlug);
 
-                    if (specificProvider.last_check_ok !== 1) {
-                        this.runBackground(this.recordRuntimeHealth(specificProvider, true));
-                    }
-
-                    // Asynchronously record token usage in background
-                    if (response.usage?.total_tokens && this.db) {
-                        this.runBackground(this.recordUsage(specificProvider.id, response.usage.total_tokens));
-                    }
-
-                    return response;
-                } catch (err: any) {
-                    const errMsg = err?.message || String(err);
-                    this.runBackground(this.recordRuntimeHealth(specificProvider, false, errMsg));
-                    console.error(`[AI-LOCKED] Provider "${specificProvider.name}" (${specificProvider.slug}) failed:`, errMsg);
-                    throw new Error(`Provider "${specificProvider.name}" tidak dapat merespons: ${errMsg}. Silakan ganti model AI yang lain di menu pilihan AI Engine.`);
-                }
-            }
+        if (ordered.length === 0) {
+            throw new Error(`Provider "${preferredSlug}" tidak ditemukan atau tidak aktif.`);
         }
 
-        // If no specific provider was requested, use the prioritized failover chain
-        const ordered = this.buildProviderOrder(preferredSlug);
         const failoverLog: string[] = [];
         let previousFailedSlug: string | undefined;
 
@@ -629,6 +610,7 @@ CRITICAL JSON RULES:
                 return response;
             } catch (e: any) {
                 const errMsg = e?.message || String(e);
+                this.abortSignal?.throwIfAborted();
                 console.error(`[AI-FAILOVER] ${provider.slug} FAILED:`, errMsg);
                 this.runBackground(this.recordRuntimeHealth(provider, false, errMsg));
                 failoverLog.push(`${provider.slug}: ${errMsg.substring(0, 200)}`);
@@ -641,34 +623,19 @@ CRITICAL JSON RULES:
 
     // ─── generateTextStream (Streaming with Auto-Failover) ─────────
 
-    async generateTextStream(prompt: string, preferredSlug?: string, jsonMode = false, onToken?: (token: string) => void): Promise<AIResponse> {
+    async generateTextStream(prompt: string, preferredSlug?: string, jsonMode = false, onToken?: (token: string) => void, strictProvider = false): Promise<AIResponse> {
         if (this.providers.length === 0) {
             throw new Error('Tidak ada provider AI aktif yang terdaftar di sistem. Hubungi administrator.');
         }
 
-        if (preferredSlug) {
-            const specificProvider = this.getProviderBySlug(preferredSlug);
-            if (specificProvider) {
-                try {
-                    const response = await this.callProviderStream(specificProvider, prompt, jsonMode, onToken);
-                    if (specificProvider.last_check_ok !== 1) {
-                        this.runBackground(this.recordRuntimeHealth(specificProvider, true));
-                    }
-                    if (response.usage?.total_tokens && this.db) {
-                        this.runBackground(this.recordUsage(specificProvider.id, response.usage.total_tokens));
-                    }
-                    return response;
-                } catch (err: any) {
-                    const errMsg = err?.message || String(err);
-                    this.abortSignal?.throwIfAborted();
-                    this.runBackground(this.recordRuntimeHealth(specificProvider, false, errMsg));
-                    console.error(`[AI-LOCKED] Provider "${specificProvider.name}" (${specificProvider.slug}) failed in stream:`, errMsg);
-                    throw new Error(`Provider "${specificProvider.name}" tidak dapat merespons: ${errMsg}. Silakan ganti model AI yang lain di menu pilihan AI Engine.`);
-                }
-            }
+        const ordered = (strictProvider && preferredSlug)
+            ? [this.getProviderBySlug(preferredSlug)].filter((p): p is DBProvider => Boolean(p))
+            : this.buildProviderOrder(preferredSlug);
+
+        if (ordered.length === 0) {
+            throw new Error(`Provider "${preferredSlug}" tidak ditemukan atau tidak aktif.`);
         }
 
-        const ordered = this.buildProviderOrder(preferredSlug);
         const failoverLog: string[] = [];
         let previousFailedSlug: string | undefined;
 
@@ -1058,6 +1025,9 @@ CRITICAL JSON RULES:
             messages,
             ...extraBody,
         };
+        if (body.stream_options === undefined && !isTestPing) {
+            body.stream_options = { include_usage: true };
+        }
 
         if (isReasoningModel) {
             const tokenLimit = Math.max(p.max_tokens || 16384, 16384);

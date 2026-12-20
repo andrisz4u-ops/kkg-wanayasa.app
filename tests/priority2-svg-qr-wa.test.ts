@@ -47,9 +47,9 @@ describe('Priority 2 (Points 3 & 4): 200 SD SVGs in Slide & LKPD, Offline ISO QR
       expect(slide.image?.svgSpec?.type).toBe('perbandingan_pecahan');
 
       const scene = buildScene(slide, 'matematika-visual', { aspectRatio: '16:9', index: 0, total: 1 });
-      const imgNode = scene.nodes.find((n: any) => n.kind === 'image');
+      const imgNode = scene.nodes.find((n): n is Extract<typeof n, { kind: 'image' }> => n.kind === 'image');
       expect(imgNode).toBeDefined();
-      expect(imgNode.fit).toBe('contain');
+      expect(imgNode?.fit).toBe('contain');
       const svgMarkup = sceneSvg(scene, slide.title);
       expect(svgMarkup).toContain('preserveAspectRatio="xMidYMid meet"');
     });
@@ -136,7 +136,7 @@ describe('Priority 2 (Points 3 & 4): 200 SD SVGs in Slide & LKPD, Offline ISO QR
       const verifyUrl = 'https://kkg-wanayasa.pages.dev/verifikasi?token=9f8e7d6c5b4a39281726354455667788';
       const ours = encodeQrMatrix(verifyUrl);
       const fmtBits = (ours.modules[8][2] << 2) | (ours.modules[8][3] << 1) | ours.modules[8][4];
-      const selectedMask = fmtBits ^ 0b101;
+      const selectedMask = (fmtBits ^ 0b101) as QRCode.QRCodeMaskPattern;
       const ref = QRCode.create([{ data: new TextEncoder().encode(verifyUrl), mode: 'byte' }], {
         errorCorrectionLevel: 'L',
         maskPattern: selectedMask

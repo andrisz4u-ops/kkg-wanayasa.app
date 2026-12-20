@@ -4,9 +4,7 @@ import { state } from '../public/static/js/state.js';
 import { renderHome } from '../public/static/js/pages/home.js';
 // @ts-expect-error Plain browser module.
 import { renderPrivacyPolicy, renderTermsOfService } from '../public/static/js/pages/legal.js';
-// @ts-expect-error Plain browser module.
 import { buildSertifikatPaperHTML } from '../public/static/js/pages/sertifikat.js';
-// @ts-expect-error Plain browser module.
 import { renderProgramCanvas } from '../public/static/js/pages/program-sekolah/renderers.js';
 // @ts-expect-error Plain browser module.
 import { renderFooter } from '../public/static/js/components.js';

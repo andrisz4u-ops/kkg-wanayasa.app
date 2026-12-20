@@ -8,7 +8,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = resolve(root, 'node_modules/wrangler/bin/wrangler.js');
 
 const shouldMigrate = process.argv.includes('--migrate');
-const strictMigrate = process.argv.includes('--strict-migrate');
+const allowFailedMigration = process.argv.includes('--allow-failed-migration');
+const strictMigrate = !allowFailedMigration;
 
 function runNpmScript(scriptName, label) {
   console.log(`\n🔎 ${label}...`);

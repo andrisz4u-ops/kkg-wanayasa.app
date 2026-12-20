@@ -3,7 +3,7 @@ export type SceneNode =
  | { kind: 'rect' | 'ellipse'; x: number; y: number; w: number; h: number; fill: string; radius?: number; stroke?: string }
  | { kind: 'triangle'; x: number; y: number; w: number; h: number; fill: string; rotation: number }
  | { kind: 'line'; x: number; y: number; x2: number; y2: number; color: string; thickness: number }
- | { kind: 'image'; x: number; y: number; w: number; h: number; url: string; alt: string; imageWidth?: number; imageHeight?: number }
+ | { kind: 'image'; x: number; y: number; w: number; h: number; url: string; alt: string; fit?: 'contain' | 'cover'; imageWidth?: number; imageHeight?: number }
  | { kind: 'text'; text: string; lines: string[]; x: number; y: number; w: number; h: number; size: number; font: string; color: string; bold: boolean; align: 'left' | 'center' | 'right'; prop?: string };
 export interface Scene { width: number; height: number; nodes: SceneNode[]; warnings: string[]; notes: string }
 export declare function escapeXml(value: unknown): string;

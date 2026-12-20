@@ -5,7 +5,7 @@ import { UnsplashService } from '../services/unsplash';
 import { successResponse, Errors, errorResponse, ErrorCodes } from '../lib/response';
 import { requireSession } from '../lib/session-middleware';
 import { createStreamJob } from '../lib/ai-stream-job';
-import { recordAIGeneration } from '../lib/telemetry';
+import { recordAIGeneration, extractAiMetaTelemetry } from '../lib/telemetry';
 import { presentationOutlineSchema, presentationOutlineResponseSchema, presentationGenerateSchema, presentationPatchSlideSchema, validate } from '../lib/validation';
 import { type AppBindings, type AppVariables } from '../types/env';
 import { requireAIAdmission } from '../lib/ai-admission';
@@ -91,7 +91,7 @@ function updateLayoutReview(deck: any, input: any) {
 function generationError(c: any, error: any) {
     return errorResponse(c, error.code || ErrorCodes.AI_ERROR, error.message, error.code === 'AI_OUTPUT_INVALID' ? 422 : 500, error.details);
 }
-async function service(c: any) { const ai = new AIService(c.env); await ai.loadProviders(c.env.DB); ai.setAbortSignal(c.req.raw.signal); return ai; }
+async function service(c: any) { const ai = new AIService(c.env); try { ai.setExecutionContext(c.executionCtx); } catch {} await ai.loadProviders(c.env.DB); ai.setAbortSignal(c.req.raw.signal); return ai; }
 const usableMaterialCount = (deck: any) => deck.slides.filter((slide: any) => !['title', 'thankyou'].includes(slide.layout) && slideIssues(slide).length === 0).length;
 export function hydrateSlideCatalogSvgs(deck: any, input: any): number {
     let attached = 0;
@@ -174,7 +174,7 @@ async function generate(ai: AIService, input: any, step: (index: number, message
         }
     }
     const svgAttachedCount = deck.slides.filter((s: any) => !!s.image?.svgSpec).length;
-    deck.meta = { ...deck.meta, version: 2, slideCount: deck.slides.length, requestedSlideCount: input.slideCount, durationMs: Date.now() - started, attachedImages: svgAttachedCount, imagePolicy: 'diagram_terstruktur', provider: raw?._aiMeta?.provider };
+    deck.meta = { ...deck.meta, version: 2, slideCount: deck.slides.length, requestedSlideCount: input.slideCount, durationMs: Date.now() - started, attachedImages: svgAttachedCount, imagePolicy: 'diagram_terstruktur', provider: raw?._ai_meta?.provider || raw?._aiMeta?.provider, _ai_meta: raw?._ai_meta };
     updateLayoutReview(deck, input);
     await step(4, deck.meta.quality?.partial ? 'Materi yang sudah tersedia disimpan sebagai draf sebagian. Lengkapi slide yang ditandai di editor.' : deck.meta.quality?.layoutWarnings?.length ? 'Draf materi tersedia. Beberapa bidang teks perlu dirapikan di editor sebelum diekspor.' : 'Menyiapkan slide dan catatan untuk ditinjau guru.');
     return deck;
@@ -281,7 +281,18 @@ async function attachPhotos(c: any, deck: any, input: any) {
 }
 async function telemetry(c: any, deck: any, input: any) {
     const user = c.get('user');
-    await recordAIGeneration(c.env.DB, { user_id: user.id, user_nama: user.nama, sekolah: user.sekolah || '', feature_type: 'SLIDE', topik: input.topik, mata_pelajaran: input.mataPelajaran, jenjang_kelas: input.jenjangKelas, ai_provider: input.aiProvider, duration_ms: deck.meta.durationMs });
+    await recordAIGeneration(c.env.DB, {
+        user_id: user.id,
+        user_nama: user.nama,
+        sekolah: user.sekolah || '',
+        feature_type: 'SLIDE',
+        topik: input.topik,
+        mata_pelajaran: input.mataPelajaran,
+        jenjang_kelas: input.jenjangKelas,
+        ai_provider: deck.meta?.provider || input.aiProvider,
+        duration_ms: deck.meta.durationMs,
+        ...extractAiMetaTelemetry(deck.meta),
+    });
 }
 presentation.post('/patch-slide', requireAIAdmission, async c => {
     try {

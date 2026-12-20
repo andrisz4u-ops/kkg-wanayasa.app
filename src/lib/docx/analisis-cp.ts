@@ -20,8 +20,9 @@ export interface AnalisisCpSubItem {
   kode_tp: string;
   materi_pokok: string;
   tp: string;
-  atp: string;
+  atp?: string;
   alokasi_waktu?: string;
+  kktp_scale?: number | string;
 }
 
 export interface AnalisisCpBab {

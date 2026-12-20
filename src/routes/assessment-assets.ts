@@ -3,7 +3,7 @@ import { getCookie, getCurrentUser } from '../lib/auth';
 import { TrustedImageIngestError, persistAssessmentAsset, readOwnedAssessmentAsset, ASSESSMENT_ASSET_MAX_BYTES } from '../lib/assessment-assets';
 import { Errors, successResponse } from '../lib/response';
 
-const assets = new Hono<{ Bindings: { DB: D1Database }; Variables: { user: any } }>();
+const assets = new Hono<{ Bindings: { DB: D1Database; STORAGE?: R2Bucket }; Variables: { user: any } }>();
 assets.use('*', async (c, next) => {
   const session = getCookie(c.req.header('Cookie'), 'session') || c.req.header('x-session-id') || c.req.header('authorization')?.replace(/^Bearer\s+/i, '');
   const user = await getCurrentUser(c.env.DB, session);
@@ -35,8 +35,9 @@ assets.post('/', async (c) => {
   const bytes = new Uint8Array(total); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   try {
-    const result = await persistAssessmentAsset(c.env.DB, c.get('user').id, bytes, mime!, { assetId: rawId || undefined });
-    return successResponse(c, result, undefined, 201);
+    const result = await persistAssessmentAsset(c.env.DB, c.get('user').id, bytes, mime!, { assetId: rawId || undefined, storage: c.env.STORAGE });
+    const { storageKey: _internalKey, ...publicResult } = result;
+    return successResponse(c, publicResult, undefined, 201);
   } catch (error) {
     if (error instanceof TrustedImageIngestError) {
       if (error.reason === 'identity_conflict') return Errors.conflict(c, 'ID aset telah digunakan dengan konten berbeda.');
@@ -48,13 +49,20 @@ assets.post('/', async (c) => {
 });
 
 assets.get('/:id', async (c) => {
-  const asset = await readOwnedAssessmentAsset(c.env.DB, c.get('user').id, c.req.param('id'));
-  if (!asset) return Errors.notFound(c, 'Aset');
-  c.header('Content-Type', asset.mime);
-  c.header('Content-Length', String(asset.byteLength));
-  c.header('X-Content-Type-Options', 'nosniff');
-  c.header('Cache-Control', 'private, no-store');
-  return c.body(asset.bytes as any);
+  try {
+    const asset = await readOwnedAssessmentAsset(c.env.DB, c.get('user').id, c.req.param('id'), c.env.STORAGE);
+    if (!asset) return Errors.notFound(c, 'Aset');
+    c.header('Content-Type', asset.mime);
+    c.header('Content-Length', String(asset.byteLength));
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Cache-Control', 'private, no-store');
+    return c.body(asset.bytes as any);
+  } catch (error) {
+    if (error instanceof TrustedImageIngestError && error.reason === 'storage_read_failed') {
+      return c.json({ success: false, error: { code: 'STORAGE_UNAVAILABLE', message: 'Penyimpanan gambar sedang tidak tersedia.' } }, 503);
+    }
+    return Errors.internal(c);
+  }
 });
 
 export default assets;

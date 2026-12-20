@@ -4,6 +4,7 @@ import { formatDate, formatDateTime, escapeHtml, showToast, promptDialog, saniti
 import { renderLoadFailure, renderEmptyState } from '../ui-load-state.js';
 import { generateQrSvgDataUri } from '../lib/qrcode-svg.js';
 import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
+import { ensureExternalLib } from '../lib/cdn-loader.js';
 import { setPortfolioSummaryData, renderPortfolioTabsShell } from './sertifikat-p3.js';
 
 const CERT_PAGE_WIDTH = 1123;
@@ -411,8 +412,8 @@ export async function renderVerifikasi() {
 
         <div class="mt-6 p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs text-slate-500">
           ${isRevoked
-            ? 'Sertifikat ini dinyatakan tidak berlaku oleh pengurus KKG / Pengawas Pembina.'
-            : 'Dokumen ini mungkin belum disahkan oleh Pengawas Pembina dan Ketua KKG, atau nomor/token telah dimodifikasi.'}
+        ? 'Sertifikat ini dinyatakan tidak berlaku oleh pengurus KKG / Pengawas Pembina.'
+        : 'Dokumen ini mungkin belum disahkan oleh Pengawas Pembina dan Ketua KKG, atau nomor/token telah dimodifikasi.'}
         </div>
         <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
           <a href="/verifikasi" class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-semibold text-sm transition">Periksa Sertifikat Lain</a>
@@ -996,7 +997,7 @@ export async function submitMagicApproval(event, action) {
 
 function disconnectPreviewObserver() {
   if (previewResizeObserver) {
-    try { previewResizeObserver.disconnect(); } catch (_) {}
+    try { previewResizeObserver.disconnect(); } catch (_) { }
     previewResizeObserver = null;
   }
 }
@@ -1152,13 +1153,17 @@ function ensurePreviewModal() {
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-download-pdf-sertifikat" type="button" onclick="window.downloadSertifikatPdf()" class="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-teal-600/20 flex items-center gap-1.5 transition cursor-pointer">
+            <i class="fas fa-file-pdf"></i>
+            <span>Unduh PDF</span>
+          </button>
           <button id="btn-download-png-sertifikat" type="button" onclick="window.downloadSertifikatPng()" class="px-3 py-2 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-1.5 transition cursor-pointer">
             <i class="fas fa-image"></i>
-            <span class="hidden sm:inline">Unduh PNG</span>
+            <span class="hidden sm:inline">PNG</span>
           </button>
-          <button id="btn-print-sertifikat" type="button" onclick="window.printSertifikat()" class="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-teal-600/20 flex items-center gap-1.5 transition cursor-pointer">
+          <button id="btn-print-sertifikat" type="button" onclick="window.printSertifikat()" class="px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5 transition cursor-pointer">
             <i class="fas fa-print"></i>
-            <span>Cetak / Simpan PDF</span>
+            <span class="hidden md:inline">Cetak</span>
           </button>
           <button type="button" onclick="window.closeSertifikatModal()" aria-label="Tutup pratinjau sertifikat" class="w-9 h-9 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 flex items-center justify-center transition cursor-pointer">
             <i class="fas fa-times"></i>
@@ -1286,7 +1291,7 @@ export function printSertifikat() {
   iframe.style.visibility = 'hidden';
 
   const cleanup = () => {
-    try { iframe.remove(); } catch (_) {}
+    try { iframe.remove(); } catch (_) { }
   };
 
   let printed = false;
@@ -1298,7 +1303,7 @@ export function printSertifikat() {
       if (!win) { cleanup(); return; }
       if (win.document?.fonts?.ready) {
         await Promise.race([
-          win.document.fonts.ready.catch(() => {}),
+          win.document.fonts.ready.catch(() => { }),
           new Promise((resolve) => setTimeout(resolve, 900)),
         ]);
       }
@@ -1414,6 +1419,100 @@ async function inlineImagesForSvgExport(rootEl) {
   }));
 }
 
+async function renderCertificatePageToCanvas(pageEl, theme, scale = 2) {
+  const clone = pageEl.cloneNode(true);
+  clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  await inlineImagesForSvgExport(clone);
+
+  const serialized = new XMLSerializer().serializeToString(clone);
+  const svgString = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${CERT_PAGE_WIDTH}" height="${CERT_PAGE_HEIGHT}" viewBox="0 0 ${CERT_PAGE_WIDTH} ${CERT_PAGE_HEIGHT}">
+      <foreignObject x="0" y="0" width="100%" height="100%">
+        <div xmlns="http://www.w3.org/1999/xhtml" style="width:${CERT_PAGE_WIDTH}px;height:${CERT_PAGE_HEIGHT}px;font-family:'Plus Jakarta Sans',Arial,sans-serif;">
+          ${serialized}
+        </div>
+      </foreignObject>
+    </svg>
+  `.trim();
+
+  const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
+  const img = new Image();
+  img.decoding = 'async';
+
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error('SVG_FOREIGN_OBJECT_BLOCKED'));
+    img.src = svgDataUrl;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = CERT_PAGE_WIDTH * scale;
+  canvas.height = CERT_PAGE_HEIGHT * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('CANVAS_UNAVAILABLE');
+
+  ctx.fillStyle = theme.paperBg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0, CERT_PAGE_WIDTH, CERT_PAGE_HEIGHT);
+  return canvas;
+}
+
+/**
+ * Unduh sertifikat lengkap (Hal. 1 Piagam + Hal. 2 Lampiran JP) langsung sebagai PDF A4 Landscape 1-klik.
+ * Menggunakan jsPDF yang dimuat on-demand via CDN, dengan fallback aman ke jendela Cetak bila browser/jaringan membatasi.
+ */
+export async function downloadSertifikatPdf() {
+  if (!lastPreviewCertData) {
+    showToast('Dokumen sertifikat belum siap untuk diunduh.', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('btn-download-pdf-sertifikat');
+  const prevHtml = btn?.innerHTML || '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Membuat PDF...</span>';
+  }
+
+  try {
+    await ensureExternalLib('jspdf');
+    const jsPDFCtor = window.jspdf?.jsPDF;
+    if (!jsPDFCtor) throw new Error('JSPDF_UNAVAILABLE');
+
+    const pages = Array.from(document.querySelectorAll('#sertifikat-paper-content .cert-page-1, #sertifikat-paper-content .cert-page-2'));
+    if (!pages.length) throw new Error('CERT_PAGES_MISSING');
+
+    const theme = resolveTheme(previewThemeId, lastPreviewCertData.cert_theme);
+    const pdf = new jsPDFCtor({
+      orientation: 'landscape',
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+    });
+
+    for (let i = 0; i < pages.length; i++) {
+      const canvas = await renderCertificatePageToCanvas(pages[i], theme, 2);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+      if (i > 0) pdf.addPage('a4', 'landscape');
+      pdf.addImage(dataUrl, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+    }
+
+    const safeNomor = String(lastPreviewCertData.nomor_sertifikat || 'KKG').replace(/[^a-zA-Z0-9_-]+/g, '-');
+    pdf.save(`Sertifikat-${safeNomor}.pdf`);
+    showToast(`PDF Sertifikat (${pages.length} halaman A4 Landscape) berhasil diunduh!`, 'success');
+  } catch (err) {
+    console.warn('Direct PDF export fallback to print:', err);
+    showToast('Mengalihkan ke jendela Cetak / Simpan PDF bawaan browser...', 'info');
+    await printSertifikat();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = prevHtml;
+    }
+  }
+}
+
 /**
  * Unduh halaman aktif sertifikat sebagai PNG beresolusi tinggi (2x / 2246x1588px)
  * via SVG foreignObject -> Canvas, dengan fallback aman ke Cetak PDF bila dibatasi browser.
@@ -1440,42 +1539,8 @@ export async function downloadSertifikatPng() {
 
   try {
     const theme = resolveTheme(previewThemeId, lastPreviewCertData.cert_theme);
-    const clone = pageEl.cloneNode(true);
-    clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-    await inlineImagesForSvgExport(clone);
-
-    const serialized = new XMLSerializer().serializeToString(clone);
-    const svgString = `
-      <svg xmlns="http://www.w3.org/2000/svg" width="${CERT_PAGE_WIDTH}" height="${CERT_PAGE_HEIGHT}" viewBox="0 0 ${CERT_PAGE_WIDTH} ${CERT_PAGE_HEIGHT}">
-        <foreignObject x="0" y="0" width="100%" height="100%">
-          <div xmlns="http://www.w3.org/1999/xhtml" style="width:${CERT_PAGE_WIDTH}px;height:${CERT_PAGE_HEIGHT}px;font-family:'Plus Jakarta Sans',Arial,sans-serif;">
-            ${serialized}
-          </div>
-        </foreignObject>
-      </svg>
-    `.trim();
-
-    const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
-    const img = new Image();
-    img.decoding = 'async';
-
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = () => reject(new Error('SVG_FOREIGN_OBJECT_BLOCKED'));
-      img.src = svgDataUrl;
-    });
-
     const scale = 2;
-    const canvas = document.createElement('canvas');
-    canvas.width = CERT_PAGE_WIDTH * scale;
-    canvas.height = CERT_PAGE_HEIGHT * scale;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('CANVAS_UNAVAILABLE');
-
-    ctx.fillStyle = theme.paperBg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0, CERT_PAGE_WIDTH, CERT_PAGE_HEIGHT);
+    const canvas = await renderCertificatePageToCanvas(pageEl, theme, scale);
 
     const pngBlob = await new Promise((resolve, reject) => {
       try {
@@ -1501,7 +1566,7 @@ export async function downloadSertifikatPng() {
 
     showToast(`PNG Halaman ${activePageNum} (${CERT_PAGE_WIDTH * scale}×${CERT_PAGE_HEIGHT * scale}px) berhasil diunduh!`, 'success');
   } catch (_) {
-    showToast('Browser membatasi ekspor PNG langsung. Gunakan tombol "Cetak / Simpan PDF" untuk hasil dokumen penuh.', 'warning');
+    showToast('Browser membatasi ekspor PNG langsung. Gunakan tombol "Unduh PDF" atau "Cetak".', 'warning');
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -1537,7 +1602,7 @@ function fallbackCopyText(text) {
       showToast('Tautan verifikasi publik berhasil disalin ke clipboard!', 'success');
       return;
     }
-  } catch (_) {}
+  } catch (_) { }
   promptDialog({
     title: 'Salin Tautan Verifikasi',
     message: 'Salin tautan verifikasi sertifikat di bawah ini:',
@@ -1558,6 +1623,7 @@ window.handleCertAction = function (btn) {
 window.previewSertifikat = previewSertifikat;
 window.closeSertifikatModal = closeSertifikatModal;
 window.printSertifikat = printSertifikat;
+window.downloadSertifikatPdf = downloadSertifikatPdf;
 window.downloadSertifikatPng = downloadSertifikatPng;
 window.copyVerifyLink = copyVerifyLink;
 window.setCertPreviewZoom = setCertPreviewZoom;
@@ -1756,8 +1822,8 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
 
             <div style="position: relative; height: 68px; width: 220px; display: flex; align-items: center; justify-content: center; margin: 4px 0;">
               ${safePengawasTtd
-                ? `<img src="${escapeHtml(safePengawasTtd)}" data-hide-on-error="1" class="max-h-16 max-w-[160px] object-contain" style="max-height: 64px; max-width: 160px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Pengawas">`
-                : buildTteFallbackBadge(theme, pengawasNama, data.ttd_pengawas_at, false)}
+      ? `<img src="${escapeHtml(safePengawasTtd)}" data-hide-on-error="1" class="max-h-16 max-w-[160px] object-contain" style="max-height: 64px; max-width: 160px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Pengawas">`
+      : buildTteFallbackBadge(theme, pengawasNama, data.ttd_pengawas_at, false)}
             </div>
 
             <div>
@@ -1783,8 +1849,8 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
               </div>
               <div style="position: relative; z-index: 2;">
                 ${safeKetuaTtd
-                  ? `<img src="${escapeHtml(safeKetuaTtd)}" data-hide-on-error="1" class="max-h-16 max-w-[160px] object-contain" style="max-height: 64px; max-width: 160px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Ketua KKG">`
-                  : buildTteFallbackBadge(theme, ketuaNama, data.ttd_ketua_at, false)}
+      ? `<img src="${escapeHtml(safeKetuaTtd)}" data-hide-on-error="1" class="max-h-16 max-w-[160px] object-contain" style="max-height: 64px; max-width: 160px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Ketua KKG">`
+      : buildTteFallbackBadge(theme, ketuaNama, data.ttd_ketua_at, false)}
               </div>
             </div>
 
@@ -1890,9 +1956,9 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
               </thead>
               <tbody>
                 ${materiList.map((m, idx) => {
-                  const itemJp = Math.max(1, Math.round(Number(m?.jp) || 1));
-                  const itemNarasumber = (m?.narasumber && String(m.narasumber).trim()) || defaultNarasumber;
-                  return `
+        const itemJp = Math.max(1, Math.round(Number(m?.jp) || 1));
+        const itemNarasumber = (m?.narasumber && String(m.narasumber).trim()) || defaultNarasumber;
+        return `
                     <tr style="background: ${idx % 2 === 1 ? theme.paperSubBg : '#ffffff'};">
                       <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 8px' : '6.5px 10px'}; text-align: center; color: ${theme.textSecondary};">${idx + 1}</td>
                       <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 10px' : '6.5px 12px'}; font-weight: 500; color: ${theme.textPrimary};">${escapeHtml(m?.materi || '')}</td>
@@ -1900,7 +1966,7 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
                       <td style="border: 1px solid #cbd5e1; padding: ${isDenseTable ? '5px 8px' : '6.5px 10px'}; text-align: center; font-weight: 700; color: ${theme.textPrimary};">${itemJp} JP</td>
                     </tr>
                   `;
-                }).join('')}
+      }).join('')}
                 <tr style="background: ${theme.tableHeadBg}; font-weight: 800;">
                   <td colspan="3" style="border: 1px solid #cbd5e1; padding: 7px 12px; text-align: right; text-transform: uppercase; letter-spacing: 0.05em; color: ${theme.primaryDark};">
                     Total Alokasi Waktu
@@ -1933,8 +1999,8 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
             </div>
             <div style="height: 54px; width: 200px; display: flex; align-items: center; justify-content: center; margin: 3px 0;">
               ${safePengawasTtd
-                ? `<img src="${escapeHtml(safePengawasTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: 52px; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Pengawas">`
-                : buildTteFallbackBadge(theme, pengawasNama, data.ttd_pengawas_at, true)}
+      ? `<img src="${escapeHtml(safePengawasTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: 52px; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Pengawas">`
+      : buildTteFallbackBadge(theme, pengawasNama, data.ttd_pengawas_at, true)}
             </div>
             <div style="font-size: 12px; font-weight: 800; color: ${theme.textPrimary}; border-bottom: 1.5px solid ${theme.textPrimary}; display: inline-block; padding-bottom: 1px; min-width: 184px;">
               ${escapeHtml(pengawasNama)}
@@ -1955,8 +2021,8 @@ export function buildSertifikatPaperHTML(data, themeOverride) {
               </div>
               <div style="position: relative; z-index: 2;">
                 ${safeKetuaTtd
-                  ? `<img src="${escapeHtml(safeKetuaTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: 52px; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Ketua KKG">`
-                  : buildTteFallbackBadge(theme, ketuaNama, data.ttd_ketua_at, true)}
+      ? `<img src="${escapeHtml(safeKetuaTtd)}" data-hide-on-error="1" class="max-h-14 max-w-[145px] object-contain" style="max-height: 52px; max-width: 145px; object-fit: contain; mix-blend-mode: multiply;" alt="TTD Ketua KKG">`
+      : buildTteFallbackBadge(theme, ketuaNama, data.ttd_ketua_at, true)}
               </div>
             </div>
             <div style="font-size: 12px; font-weight: 800; color: ${theme.textPrimary}; border-bottom: 1.5px solid ${theme.textPrimary}; display: inline-block; padding-bottom: 1px; min-width: 184px;">

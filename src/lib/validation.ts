@@ -427,6 +427,7 @@ export const updateSettingsSchema = z.object({
     app_url: z.string().url().max(255).refine(value => /^https?:\/\//.test(value)).or(z.literal('')).optional(),
     jenjang: z.string().max(30).optional(),
     region_profile: z.enum(['purwakarta', 'custom']).optional(),
+    muatan_lokal_list: z.string().max(500).optional(),
     mistral_api_key: z.string().max(200).optional(),
     z_ai_api_key: z.string().max(200).optional(),
     gemini_api_key: z.string().max(200).optional(),

@@ -1057,3 +1057,183 @@ window.printLeaderboardReport = function() {
   });
 };
 
+// ============================================
+// Enterprise Wave 2: FinOps AI, Quotas, R2 Storage & D1 Backup Panel
+// ============================================
+
+function formatBytesShort(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+let cachedFinopsQuotas = [];
+
+function applyQuotaFormForTarget(targetKey) {
+  const normalized = targetKey === '*' ? '*' : String(targetKey || '*').trim().toLowerCase().replace(/\s+/g, ' ');
+  const found = cachedFinopsQuotas.find(q => q.school_key === normalized)
+    || cachedFinopsQuotas.find(q => q.school_key === '*')
+    || { daily_request_limit: 150, monthly_request_limit: 3000, monthly_token_limit: 6000000, monthly_budget_usd: 15, is_enabled: 0 };
+
+  const cb = document.getElementById('finops-quota-enabled');
+  const daily = document.getElementById('finops-quota-daily');
+  const monthly = document.getElementById('finops-quota-monthly');
+  const tokens = document.getElementById('finops-quota-tokens');
+  const budget = document.getElementById('finops-quota-budget');
+  if (cb) cb.checked = Boolean(found.is_enabled);
+  if (daily) daily.value = String(found.daily_request_limit ?? 150);
+  if (monthly) monthly.value = String(found.monthly_request_limit ?? 3000);
+  if (tokens) tokens.value = String(found.monthly_token_limit ?? 6000000);
+  if (budget) budget.value = String(found.monthly_budget_usd ?? 15);
+}
+
+window.onSelectFinopsQuotaTarget = function onSelectFinopsQuotaTarget(value) {
+  applyQuotaFormForTarget(value);
+};
+
+window.loadEnterpriseOpsPanel = async function loadEnterpriseOpsPanel(force = false) {
+  if (isOperatorMode()) return;
+  const panelEl = document.getElementById('admin-enterprise-ops-section');
+  if (!panelEl) return;
+  if (panelEl.dataset.loaded === '1' && !force) return;
+  panelEl.dataset.loaded = '1';
+
+  try {
+    const [finopsRes, storageRes, backupRes] = await Promise.all([
+      api('/admin/ai/finops?days=30').catch(() => null),
+      api('/admin/storage/summary').catch(() => null),
+      api('/admin/backup/history?limit=5').catch(() => null),
+    ]);
+
+    const finops = finopsRes?.data;
+    if (finops?.totals) {
+      const t = finops.totals;
+      const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+      setEl('finops-total-requests', Number(t.requests || 0).toLocaleString('id-ID'));
+      setEl('finops-avg-duration', `Rata-rata ${Number(t.avg_duration_ms || 0).toLocaleString('id-ID')} ms`);
+      setEl('finops-total-tokens', Number(t.total_tokens || 0).toLocaleString('id-ID'));
+      setEl('finops-token-split', `In: ${Number(t.prompt_tokens || 0).toLocaleString('id-ID')} · Out: ${Number(t.completion_tokens || 0).toLocaleString('id-ID')}`);
+      setEl('finops-cost-idr', `Rp ${Number(t.estimated_cost_idr || 0).toLocaleString('id-ID')}`);
+      setEl('finops-cost-usd', `$${Number(t.estimated_cost_usd || 0).toFixed(4)} USD`);
+      setEl('finops-failover-count', Number(t.failover_count || 0).toLocaleString('id-ID'));
+      setEl('finops-failover-rate', `${Number(t.failover_rate_pct || 0)}% dari total`);
+
+      cachedFinopsQuotas = Array.isArray(finops.quotas) ? finops.quotas : [];
+      const targetSelect = document.getElementById('finops-quota-target');
+      if (targetSelect) {
+        const currentSelected = targetSelect.value || '*';
+        const schoolOptions = new Map([['*', 'Default Semua Sekolah (Gugus)']]);
+        for (const q of cachedFinopsQuotas) {
+          if (q.school_key && q.school_key !== '*') schoolOptions.set(q.school_key, `${q.school_label} (Override)`);
+        }
+        for (const s of finops.by_school || []) {
+          const k = String(s.sekolah || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          if (k && k !== 'belum diatur' && !schoolOptions.has(k)) schoolOptions.set(k, s.sekolah);
+        }
+        targetSelect.innerHTML = [...schoolOptions.entries()]
+          .map(([k, label]) => `<option value="${escapeHtml(k)}"${k === currentSelected ? ' selected' : ''}>${escapeHtml(label)}</option>`)
+          .join('');
+        applyQuotaFormForTarget(targetSelect.value || '*');
+      }
+    }
+
+    const storageBox = document.getElementById('storage-summary-box');
+    const st = storageRes?.data;
+    if (storageBox && st) {
+      storageBox.innerHTML = `
+        <div class="flex justify-between"><span>Di R2 (Hemat D1):</span><strong class="text-sky-700">${st.r2_assets} aset (${formatBytesShort(st.r2_bytes)})</strong></div>
+        <div class="flex justify-between"><span>BLOB Lama di D1:</span><strong class="${st.d1_blob_assets > 0 ? 'text-amber-700' : 'text-emerald-700'}">${st.d1_blob_assets} aset (${formatBytesShort(st.d1_blob_bytes)})</strong></div>
+        <div class="flex justify-between"><span>Aset Yatim (GC):</span><strong>${st.orphan_assets} aset (${formatBytesShort(st.orphan_bytes)})</strong></div>
+      `;
+    }
+
+    const backupBox = document.getElementById('backup-history-box');
+    const bk = backupRes?.data;
+    if (backupBox && bk) {
+      const runs = bk.runs || [];
+      if (!runs.length) {
+        backupBox.innerHTML = '<p class="text-slate-400 italic">Belum ada snapshot tercatat. Backup mingguan otomatis berjalan tiap Minggu 02.00 WIB.</p>';
+      } else {
+        backupBox.innerHTML = runs.map(r => `
+          <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-100 last:border-0">
+            <span class="truncate text-slate-700" title="${escapeHtml(r.r2_key)}">${escapeHtml(formatDateTime(r.created_at))}</span>
+            <span class="shrink-0 font-mono text-[11px] ${r.status === 'failed' ? 'text-rose-600' : 'text-emerald-700'}">${r.status === 'failed' ? 'GAGAL' : formatBytesShort(r.size_bytes)}</span>
+          </div>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    panelEl.dataset.loaded = '0';
+    console.error('Failed to load Enterprise Ops panel:', err);
+  }
+};
+
+window.saveDefaultAiQuota = async function saveDefaultAiQuota() {
+  try {
+    const targetEl = document.getElementById('finops-quota-target');
+    const schoolKey = targetEl?.value || '*';
+    const selectedLabel = targetEl?.options?.[targetEl.selectedIndex]?.textContent?.replace(/\s*\(Override\)$/, '') || 'Default Semua Sekolah (Gugus)';
+    const payload = {
+      school_key: schoolKey,
+      school_label: schoolKey === '*' ? 'Default Semua Sekolah (Gugus)' : selectedLabel,
+      is_enabled: Boolean(document.getElementById('finops-quota-enabled')?.checked),
+      daily_request_limit: Number(document.getElementById('finops-quota-daily')?.value || 150),
+      monthly_request_limit: Number(document.getElementById('finops-quota-monthly')?.value || 3000),
+      monthly_token_limit: Number(document.getElementById('finops-quota-tokens')?.value || 6000000),
+      monthly_budget_usd: Number(document.getElementById('finops-quota-budget')?.value || 15),
+    };
+    await api('/admin/ai/quotas', { method: 'PUT', body: payload });
+    moduleToast('finops', `Kebijakan kuota AI (${payload.school_label}) berhasil disimpan`, 'success');
+    await window.loadEnterpriseOpsPanel(true);
+  } catch (err) {
+    moduleToast('finops', err?.message || 'Gagal menyimpan kuota AI', 'error');
+  }
+};
+
+window.triggerMigrateBlobsToR2 = async function triggerMigrateBlobsToR2() {
+  const btn = document.getElementById('btn-migrate-r2');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/admin/storage/migrate-r2', { method: 'POST', body: { limit: 25 } });
+    const d = res?.data || {};
+    moduleToast('storage', `Migrasi R2 selesai: ${d.migrated || 0} aset (${formatBytesShort(d.bytes_offloaded || 0)})`, 'success');
+    await window.loadEnterpriseOpsPanel(true);
+  } catch (err) {
+    moduleToast('storage', err?.message || 'Gagal memigrasikan aset ke R2', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.triggerStorageGc = async function triggerStorageGc() {
+  const btn = document.getElementById('btn-gc-orphans');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/admin/storage/gc', { method: 'POST', body: { older_than_hours: 24, limit: 100 } });
+    const d = res?.data || {};
+    moduleToast('storage', `GC selesai: ${d.deleted_rows || 0} aset yatim dihapus (${formatBytesShort(d.freed_logical_bytes || 0)})`, 'success');
+    await window.loadEnterpriseOpsPanel(true);
+  } catch (err) {
+    moduleToast('storage', err?.message || 'Gagal menjalankan pembersihan aset yatim', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.triggerCreateBackupSnapshot = async function triggerCreateBackupSnapshot() {
+  const btn = document.getElementById('btn-create-backup');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/admin/backup/snapshot', { method: 'POST', body: {} });
+    const d = res?.data || {};
+    moduleToast('backup', `Snapshot D1 tersimpan ke R2 (${formatBytesShort(d.size_bytes || 0)}, ${d.row_count || 0} baris)`, 'success');
+    await window.loadEnterpriseOpsPanel(true);
+  } catch (err) {
+    moduleToast('backup', err?.message || 'Gagal membuat snapshot backup D1', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+

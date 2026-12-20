@@ -1,4 +1,4 @@
-import { ASSESSMENT_ASSET_OWNER_MAX_BYTES, ASSESSMENT_ASSET_OWNER_MAX_COUNT, prepareAssessmentAsset } from './assessment-assets';
+import { ASSESSMENT_ASSET_OWNER_MAX_BYTES, ASSESSMENT_ASSET_OWNER_MAX_COUNT, buildR2ReferenceAssetInsert, isValidAssessmentAssetR2Key, prepareAssessmentAsset, type AssessmentImageMime } from './assessment-assets';
 import { assessmentSvgDataUri, decodeAssessmentSvgDataUri, sanitizeAssessmentSvg, UnsafeAssessmentSvgError } from './assessment-package-svg';
 import { generateVisualStimulus } from './visual-engine';
 import { validatedAssessmentVisualSpec } from './assessment-visual-spec';
@@ -378,15 +378,25 @@ export async function copyAccessibleAssessmentPackage(
   if (metadataRows.length > PACKAGE_MAX_ASSETS || metadataBytes > PACKAGE_MAX_ASSET_BYTES) throw new AssessmentPackageWriteError('package_assets_too_large');
   // Do not issue a BLOB query until unique reference count and authoritative byte
   // lengths have passed the package budget.
-  const blobRows: any[] = expectedSourceIds.length
-    ? (await db.prepare(`SELECT a.id,a.owner_id,a.mime,a.byte_length,a.sha256,a.bytes FROM bank_soal_assets ba
+  let blobRows: any[] = [];
+  if (expectedSourceIds.length) {
+    try {
+      blobRows = (await db.prepare(`SELECT a.id,a.owner_id,a.mime,a.byte_length,a.sha256,a.bytes,a.storage_key FROM bank_soal_assets ba
         JOIN assessment_image_assets a ON a.id=ba.asset_id WHERE ba.bank_soal_id=? AND a.owner_id=? AND a.id IN (${expectedSourceIds.map(() => '?').join(',')})`)
-        .bind(sourcePackageId, source.user_id, ...expectedSourceIds).all()).results as any[]
-    : [];
+        .bind(sourcePackageId, source.user_id, ...expectedSourceIds).all()).results as any[];
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (!msg.includes('no such column') && !msg.includes('has no column named')) throw err;
+      blobRows = (await db.prepare(`SELECT a.id,a.owner_id,a.mime,a.byte_length,a.sha256,a.bytes FROM bank_soal_assets ba
+        JOIN assessment_image_assets a ON a.id=ba.asset_id WHERE ba.bank_soal_id=? AND a.owner_id=? AND a.id IN (${expectedSourceIds.map(() => '?').join(',')})`)
+        .bind(sourcePackageId, source.user_id, ...expectedSourceIds).all()).results as any[];
+    }
+  }
   const blobsById = new Map<string, any>(blobRows.map(row => [String(row.id), row]));
   if (blobRows.length !== metadataRows.length) throw new AssessmentPackageWriteError('source_unavailable');
   const cloneBySource = new Map<string, string>();
   const clones: StagedAssessmentAsset[] = [];
+  const r2Clones: Array<{ id: string; ownerId: number; mime: AssessmentImageMime; byteLength: number; sha256: string; storageKey: string }> = [];
   const warnings: string[] = [];
   for (const sourceId of references) {
     const metadata = metadataById.get(sourceId);
@@ -394,6 +404,19 @@ export async function copyAccessibleAssessmentPackage(
     const row = blobsById.get(sourceId);
     if (!row) throw new AssessmentPackageWriteError('source_unavailable');
     if (Number(row.owner_id) !== Number(metadata.owner_id) || row.mime !== metadata.mime || Number(row.byte_length) !== Number(metadata.byte_length) || row.sha256 !== metadata.sha256) throw new AssessmentPackageWriteError('source_unavailable');
+    if (row.storage_key && isValidAssessmentAssetR2Key(String(row.storage_key), String(row.sha256), row.mime as AssessmentImageMime)) {
+      const cloneId = crypto.randomUUID();
+      cloneBySource.set(sourceId, cloneId);
+      r2Clones.push({
+        id: cloneId,
+        ownerId,
+        mime: row.mime as AssessmentImageMime,
+        byteLength: Number(row.byte_length),
+        sha256: String(row.sha256),
+        storageKey: String(row.storage_key),
+      });
+      continue;
+    }
     const raw = row.bytes;
     let bytes: Uint8Array;
     if (raw instanceof ArrayBuffer) bytes = new Uint8Array(raw.slice(0));
@@ -418,7 +441,7 @@ export async function copyAccessibleAssessmentPackage(
   }
   const prepared = preparePackageContent(content);
   const destinationIds = findAssetIds(prepared.json);
-  const bytesTotal = clones.reduce((sum, asset) => sum + asset.byteLength, 0);
+  const bytesTotal = clones.reduce((sum, asset) => sum + asset.byteLength, 0) + r2Clones.reduce((sum, asset) => sum + asset.byteLength, 0);
   if (bytesTotal > PACKAGE_MAX_ASSET_BYTES) throw new AssessmentPackageWriteError('package_assets_too_large');
   const sourceHash = await hashContent(String(source.content));
   const destHash = await hashContent(prepared.json);
@@ -429,8 +452,12 @@ export async function copyAccessibleAssessmentPackage(
   const attachedList = attachedIds.length ? attachedIds.map(() => '?').join(',') : "''";
   const attachedGuard = `(SELECT COUNT(*) FROM bank_soal_assets WHERE bank_soal_id=? AND asset_id IN (${attachedList}))=? AND NOT EXISTS(SELECT 1 FROM bank_soal_assets WHERE bank_soal_id=? AND asset_id NOT IN (${attachedList}))`;
   const stage = new Map(clones.map(asset => [asset.id, asset]));
-  const stagedGuardSql = [...stage.values()].map(() => 'EXISTS(SELECT 1 FROM assessment_image_assets WHERE id=? AND owner_id=? AND mime=? AND byte_length=? AND sha256=?)').join(' AND ') || '1=1';
-  const stagedGuardBindings = [...stage.values()].flatMap(asset => [asset.id, ownerId, asset.mime, asset.byteLength, asset.sha256]);
+  const allClonedMeta = [
+    ...[...stage.values()].map(a => ({ id: a.id, mime: a.mime, byteLength: a.byteLength, sha256: a.sha256 })),
+    ...r2Clones.map(a => ({ id: a.id, mime: a.mime, byteLength: a.byteLength, sha256: a.sha256 })),
+  ];
+  const stagedGuardSql = allClonedMeta.map(() => 'EXISTS(SELECT 1 FROM assessment_image_assets WHERE id=? AND owner_id=? AND mime=? AND byte_length=? AND sha256=?)').join(' AND ') || '1=1';
+  const stagedGuardBindings = allClonedMeta.flatMap(asset => [asset.id, ownerId, asset.mime, asset.byteLength, asset.sha256]);
   const metadata = source;
   const insertPackage = db.prepare(`INSERT INTO bank_soal(user_id,user_nama,sekolah,mata_pelajaran,topik,jenjang_kelas,semester,jenis_ujian,capaian_pembelajaran,
       jumlah_pg,jumlah_isian,jumlah_uraian,isian_type,hots_ratio,content,ai_provider,is_public,moderation_status,legacy_compat,is_hidden,content_hash,client_document_id,content_write_token,
@@ -446,6 +473,7 @@ export async function copyAccessibleAssessmentPackage(
       ownerId, ...destinationIds, destinationIds.length, ...stagedGuardBindings);
   const statements: D1PreparedStatement[] = [];
   statements.push(...stagedInsertStatements(db, ownerId, destinationIds, stage));
+  statements.push(...r2Clones.filter(a => destinationIds.includes(a.id)).map(a => buildR2ReferenceAssetInsert(db, a)));
   statements.push(insertPackage,
     ...destinationIds.map(assetId => db.prepare(`INSERT INTO bank_soal_assets(bank_soal_id,asset_id)
       SELECT bs.id,a.id FROM bank_soal bs JOIN assessment_image_assets a ON a.id=? AND a.owner_id=? WHERE bs.content_write_token=? AND bs.user_id=?`)
@@ -467,7 +495,7 @@ export async function copyAccessibleAssessmentPackage(
         const currentSourceAssociations: any[] = (await db.prepare('SELECT asset_id FROM bank_soal_assets WHERE bank_soal_id=? ORDER BY asset_id').bind(sourcePackageId).all()).results as any[];
         if (currentSourceAssociations.length !== sourceAssociationIds.length || currentSourceAssociations.some((row, i) => String(row.asset_id) !== sourceAssociationIds[i])) throw new AssessmentPackageWriteError('source_unavailable');
         const quota: any = await db.prepare('SELECT COUNT(*) AS count,COALESCE(SUM(byte_length),0) AS bytes FROM assessment_image_assets WHERE owner_id=?').bind(ownerId).first();
-        if (Number(quota?.count) + clones.length > ASSESSMENT_ASSET_OWNER_MAX_COUNT) throw new AssessmentPackageWriteError('quota_count');
+        if (Number(quota?.count) + clones.length + r2Clones.length > ASSESSMENT_ASSET_OWNER_MAX_COUNT) throw new AssessmentPackageWriteError('quota_count');
         if (Number(quota?.bytes) + bytesTotal > ASSESSMENT_ASSET_OWNER_MAX_BYTES) throw new AssessmentPackageWriteError('quota_bytes');
         if (clientDocumentId) {
           const collision: any = await db.prepare('SELECT 1 FROM bank_soal WHERE user_id=? AND client_document_id=?').bind(ownerId, clientDocumentId).first();
@@ -485,7 +513,7 @@ export async function copyAccessibleAssessmentPackage(
     const stillVisible: any = await db.prepare(`SELECT 1 FROM bank_soal bs WHERE bs.id=? AND ${access}`).bind(sourcePackageId, ownerId).first();
     if (!stillVisible) throw new AssessmentPackageWriteError('source_unavailable');
     const quota: any = await db.prepare('SELECT COUNT(*) AS count,COALESCE(SUM(byte_length),0) AS bytes FROM assessment_image_assets WHERE owner_id=?').bind(ownerId).first();
-    if (Number(quota?.count) + clones.length > ASSESSMENT_ASSET_OWNER_MAX_COUNT) throw new AssessmentPackageWriteError('quota_count');
+    if (Number(quota?.count) + clones.length + r2Clones.length > ASSESSMENT_ASSET_OWNER_MAX_COUNT) throw new AssessmentPackageWriteError('quota_count');
     if (Number(quota?.bytes) + bytesTotal > ASSESSMENT_ASSET_OWNER_MAX_BYTES) throw new AssessmentPackageWriteError('quota_bytes');
     throw new AssessmentPackageWriteError('creation_failed');
   }

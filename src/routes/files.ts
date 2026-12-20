@@ -264,7 +264,11 @@ files.get('/:key{.+}', async (c) => {
         // Hard fail-closed for all internal private namespaces (e.g., private/signatures/*, private/*)
         // These must ONLY be served via dedicated authorized endpoints (e.g., /api/sertifikat/signers/:roleType/asset/:kind).
         const normalizedKey = key.replace(/^\/+/, '');
-        if (normalizedKey.startsWith('private/') || normalizedKey.includes('..')) {
+        if (
+            normalizedKey.startsWith('private/') ||
+            normalizedKey.startsWith('assessment-assets/') ||
+            normalizedKey.includes('..')
+        ) {
             return Errors.notFound(c, 'File tidak ditemukan');
         }
 

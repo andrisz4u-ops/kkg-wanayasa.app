@@ -359,10 +359,66 @@ export function getAnimationDuration(normalDuration) {
 }
 
 // ============================================
+// Mode Teks Besar (Aksesibilitas Guru 40+)
+// ============================================
+
+const FONT_SCALE_STORAGE_KEY = 'kkg_font_scale';
+const FONT_SCALES = ['normal', 'large', 'xlarge'];
+const FONT_SCALE_LABELS = {
+    normal: 'Normal (100%)',
+    large: 'Besar (115%)',
+    xlarge: 'Sangat Besar (125%)',
+};
+
+export function getFontScale() {
+    try {
+        const stored = localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+        return FONT_SCALES.includes(stored) ? stored : 'normal';
+    } catch {
+        return 'normal';
+    }
+}
+
+export function setFontScale(scale) {
+    const valid = FONT_SCALES.includes(scale) ? scale : 'normal';
+    if (typeof document !== 'undefined') {
+        if (valid === 'normal') {
+            document.documentElement.removeAttribute('data-font-scale');
+        } else {
+            document.documentElement.setAttribute('data-font-scale', valid);
+        }
+        document.querySelectorAll('[data-font-scale-badge]').forEach((el) => {
+            el.textContent = valid === 'normal' ? 'A' : (valid === 'large' ? 'A+' : 'A++');
+        });
+        document.querySelectorAll('[data-font-scale-label]').forEach((el) => {
+            el.textContent = FONT_SCALE_LABELS[valid];
+        });
+    }
+    try {
+        localStorage.setItem(FONT_SCALE_STORAGE_KEY, valid);
+    } catch {}
+    return valid;
+}
+
+export function cycleFontScale() {
+    const current = getFontScale();
+    const next = FONT_SCALES[(FONT_SCALES.indexOf(current) + 1) % FONT_SCALES.length];
+    setFontScale(next);
+    announce(`Ukuran teks diubah ke ${FONT_SCALE_LABELS[next]}`);
+    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+        window.showToast(`Ukuran teks: ${FONT_SCALE_LABELS[next]}`, 'info');
+    }
+    return next;
+}
+
+// ============================================
 // Initialize Accessibility Features
 // ============================================
 
 export function initA11y() {
+    // Restore persisted font scale for 40+ readability
+    setFontScale(getFontScale());
+
     // Initialize live region
     initLiveRegion();
 
@@ -384,3 +440,5 @@ export function initA11y() {
 // Export to global scope for inline handlers
 window.announce = announce;
 window.announceAssertive = announceAssertive;
+window.setFontScale = setFontScale;
+window.cycleFontScale = cycleFontScale;

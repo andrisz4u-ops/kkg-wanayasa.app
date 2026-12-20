@@ -53,6 +53,8 @@ window.loadAdminSettings = async function loadAdminSettings() {
     setVal('profil-app_url', s.app_url || '');
     setVal('profil-gugus', s.gugus || '');
     setVal('profil-kode_surat_kkg', s.kode_surat_kkg || '');
+    setVal('profil-region_profile', s.region_profile || 'custom');
+    setVal('profil-muatan_lokal_list', s.muatan_lokal_list || '');
 
     const logoContainer = document.getElementById('logo-preview');
     const safeLogo = sanitizeSafeUrl(s.logo_url);
@@ -201,6 +203,8 @@ window.saveProfilKKG = async function () {
       tahun_ajaran: document.getElementById('profil-tahun_ajaran')?.value || '',
       npsn_sekolah_induk: document.getElementById('profil-npsn_sekolah_induk')?.value || '',
       nama_sekolah_induk: document.getElementById('profil-nama_sekolah_induk')?.value || '',
+      region_profile: document.getElementById('profil-region_profile')?.value || undefined,
+      muatan_lokal_list: document.getElementById('profil-muatan_lokal_list')?.value || '',
       alamat_sekretariat: document.getElementById('profil-alamat_sekretariat')?.value || '',
       kecamatan: document.getElementById('profil-kecamatan')?.value || '',
       kabupaten: document.getElementById('profil-kabupaten')?.value || '',

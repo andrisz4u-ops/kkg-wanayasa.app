@@ -7,7 +7,7 @@ export const PUBLIC_ORGANIZATION_KEYS = [
     'logo_url', 'kop_surat_url', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
     'tahun_ajaran', 'nama_sekolah_induk', 'npsn_sekolah_induk', 'nama_instansi',
     'nama_ketua', 'nip_ketua', 'nama_sekretaris', 'nama_bendahara',
-    'email_kkg', 'telepon_kkg', 'website_kkg', 'app_name', 'app_url', 'region_profile', 'installation_slug',
+    'email_kkg', 'telepon_kkg', 'website_kkg', 'app_name', 'app_url', 'region_profile', 'muatan_lokal_list', 'installation_slug',
     'hero_title', 'hero_deskripsi', 'visi', 'misi', 'visi_misi',
     'pengawas_nama', 'pengawas_nip', 'pengawas_instansi', 'kutipan_pengawas',
     'kutipan_ketua', 'theme_color',

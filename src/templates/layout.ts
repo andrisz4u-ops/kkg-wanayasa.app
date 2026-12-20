@@ -591,6 +591,10 @@ export function renderHTML(initialTheme: string = 'teal', profile: Record<string
         } else if (!localTheme) {
           localStorage.setItem('kkg_theme_color', '${theme.id}');
         }
+        var fontScale = localStorage.getItem('kkg_font_scale');
+        if (fontScale === 'large' || fontScale === 'xlarge') {
+          document.documentElement.setAttribute('data-font-scale', fontScale);
+        }
       } catch (e) {}
     })();
   </script>

@@ -20,6 +20,10 @@ const CDN_SPECS = {
     url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
     check: () => typeof window !== 'undefined' && Boolean(window.Chart),
   },
+  jspdf: {
+    url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+    check: () => typeof window !== 'undefined' && Boolean(window.jspdf?.jsPDF),
+  },
 };
 
 const inFlight = new Map();
@@ -36,7 +40,11 @@ export function ensureExternalLib(name) {
     if (existing) {
       if (spec.check()) { resolve(); return; }
       existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error(`Gagal memuat library ${name}`)), { once: true });
+      existing.addEventListener('error', () => {
+        existing.remove();
+        inFlight.delete(name);
+        reject(new Error(`Gagal memuat library ${name}`));
+      }, { once: true });
       return;
     }
     const script = document.createElement('script');
@@ -44,6 +52,7 @@ export function ensureExternalLib(name) {
     script.async = true;
     script.onload = () => resolve();
     script.onerror = () => {
+      script.remove();
       inFlight.delete(name);
       reject(new Error(`Gagal memuat library ${name}. Periksa koneksi internet Anda.`));
     };

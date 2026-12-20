@@ -11,8 +11,9 @@ import { AssessmentPackageWriteError, canonicalContent, copyAccessibleAssessment
 import { readBoundedJson } from '../lib/document-drafts';
 import { ASSESSMENT_ASSET_MAX_BYTES, ASSESSMENT_ASSET_OWNER_MAX_BYTES, ASSESSMENT_ASSET_OWNER_MAX_COUNT, fetchTrustedAssessmentImage, TrustedImageIngestError } from '../lib/assessment-assets';
 import { assessmentSvgDataUri } from '../lib/assessment-package-svg';
+import { cleanupOrphanAssetsForPackage } from '../lib/assessment-asset-gc';
 
-type Bindings = { DB: D1Database };
+type Bindings = { DB: D1Database; STORAGE?: R2Bucket };
 
 function blobBytes(blob: unknown): Uint8Array {
     if (blob instanceof Uint8Array) return blob;
@@ -315,11 +316,59 @@ banksoal.get('/:id/assets/:assetId', async (c) => {
     if (!user) return Errors.unauthorized(c);
     await ensureBankSoalTables(c.env.DB);
     const { id, assetId } = c.req.param();
-    const row: any = await c.env.DB.prepare(`SELECT a.mime, a.bytes FROM assessment_image_assets a JOIN bank_soal_assets bsa ON bsa.asset_id = a.id JOIN bank_soal bs ON bs.id = bsa.bank_soal_id WHERE bs.id = ? AND a.id = ? AND ${BANK_SOAL_ACCESS_PREDICATE}`)
-        .bind(id, assetId, user.id).first();
+    let row: any;
+    try {
+        row = await c.env.DB.prepare(`SELECT a.mime, a.bytes, a.storage_key, a.byte_length FROM assessment_image_assets a JOIN bank_soal_assets bsa ON bsa.asset_id = a.id JOIN bank_soal bs ON bs.id = bsa.bank_soal_id WHERE bs.id = ? AND a.id = ? AND ${BANK_SOAL_ACCESS_PREDICATE}`)
+            .bind(id, assetId, user.id).first();
+    } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (!msg.includes('no such column') && !msg.includes('has no column named')) throw err;
+        row = await c.env.DB.prepare(`SELECT a.mime, a.bytes, a.byte_length FROM assessment_image_assets a JOIN bank_soal_assets bsa ON bsa.asset_id = a.id JOIN bank_soal bs ON bs.id = bsa.bank_soal_id WHERE bs.id = ? AND a.id = ? AND ${BANK_SOAL_ACCESS_PREDICATE}`)
+            .bind(id, assetId, user.id).first();
+    }
     if (!row) return Errors.notFound(c, 'Gambar tidak ditemukan');
+    const isEmptyBytes = !row.bytes
+        || (row.bytes instanceof ArrayBuffer && row.bytes.byteLength === 0)
+        || (ArrayBuffer.isView(row.bytes) && row.bytes.byteLength === 0)
+        || (Array.isArray(row.bytes) && row.bytes.length === 0);
+    if (row.storage_key) {
+        if (!c.env.STORAGE) {
+            if (isEmptyBytes) {
+                return c.json({ success: false, error: { code: 'STORAGE_UNAVAILABLE', message: 'Penyimpanan gambar sedang tidak tersedia.' } }, 503);
+            }
+        } else {
+            let obj: any = null;
+            try { obj = await c.env.STORAGE.get(String(row.storage_key)); }
+            catch {
+                return c.json({ success: false, error: { code: 'STORAGE_UNAVAILABLE', message: 'Gagal membaca gambar dari penyimpanan.' } }, 503);
+            }
+            if (obj) {
+                const buf = await obj.arrayBuffer();
+                if (row.byte_length && buf.byteLength !== Number(row.byte_length)) {
+                    return Errors.notFound(c, 'Gambar tidak ditemukan');
+                }
+                return new Response(buf, {
+                    headers: {
+                        'Content-Type': row.mime,
+                        'Content-Length': String(buf.byteLength),
+                        'X-Content-Type-Options': 'nosniff',
+                        'Cache-Control': 'private, no-store',
+                    },
+                });
+            }
+            if (isEmptyBytes) return Errors.notFound(c, 'Gambar tidak ditemukan');
+        }
+    }
+    if (isEmptyBytes) return Errors.notFound(c, 'Gambar tidak ditemukan');
     const bytes = blobBytes(row.bytes);
-    return new Response(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, { headers: { 'Content-Type': row.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' } });
+    return new Response(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, {
+        headers: {
+            'Content-Type': row.mime,
+            'Content-Length': String(bytes.byteLength),
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, no-store',
+        },
+    });
 });
 
 banksoal.post('/:id/copy', async (c) => {
@@ -662,7 +711,14 @@ banksoal.delete('/:id', async (c) => {
             return Errors.forbidden(c, 'Anda hanya bisa menghapus soal milik sendiri');
         }
 
+        const linkedAssets = await c.env.DB.prepare(
+            'SELECT asset_id FROM bank_soal_assets WHERE bank_soal_id = ?'
+        ).bind(id).all().then(r => (r.results || []).map((x: any) => String(x.asset_id))).catch(() => [] as string[]);
+
         await c.env.DB.prepare('DELETE FROM bank_soal WHERE id = ?').bind(id).run();
+        if (linkedAssets.length) {
+            await cleanupOrphanAssetsForPackage(c.env.DB, linkedAssets, c.env.STORAGE).catch(() => {});
+        }
         return successResponse(c, { deleted: true });
     } catch (e: any) {
         console.error('Bank Soal delete error:', e);

@@ -1,0 +1,51 @@
+name: Weekly D1 Backup to R2
+
+on:
+  schedule:
+    # 02:00 WIB setiap hari Minggu (19:00 UTC hari Sabtu)
+    - cron: '0 19 * * 6'
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: 'Optional cluster slug (leave blank for all clusters)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Run dry-run without exporting or uploading'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup-d1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Export D1 databases & upload gzipped dumps to private R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          INPUT_CLUSTER: ${{ inputs.cluster }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "${INPUT_DRY_RUN:-}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ -n "${INPUT_CLUSTER:-}" ]; then
+            if ! [[ "$INPUT_CLUSTER" =~ ^[a-z0-9-]+$ ]]; then
+              echo "Invalid cluster slug: $INPUT_CLUSTER" >&2
+              exit 1
+            fi
+            ARGS+=(--cluster "$INPUT_CLUSTER")
+          fi
+          node ./scripts/backup-d1-fleet.mjs "${ARGS[@]}"

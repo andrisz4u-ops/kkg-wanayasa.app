@@ -19600,6 +19600,23 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
     -moz-column-break-inside: avoid;
          break-inside: avoid;
   }
+
+  html[data-font-scale="large"],
+    html[data-font-scale="xlarge"] {
+    font-size: 16px !important;
+  }
+}
+
+/* ============================================
+   Mode Teks Besar (Aksesibilitas Guru Senior 40+)
+   ============================================ */
+
+html[data-font-scale="large"] {
+  font-size: 115%;
+}
+
+html[data-font-scale="xlarge"] {
+  font-size: 125%;
 }
 
 .group[open] .group-open\:hidden[id^="panel-"] {
@@ -20351,6 +20368,10 @@ body.is-ifp-fullscreen #ifp-game-stage #game-active-container {
 
 .hover\:bg-slate-100\/70:hover {
   background-color: rgb(241 245 249 / 0.7);
+}
+
+.hover\:bg-slate-100\/80:hover {
+  background-color: rgb(241 245 249 / 0.8);
 }
 
 .hover\:bg-slate-200:hover {

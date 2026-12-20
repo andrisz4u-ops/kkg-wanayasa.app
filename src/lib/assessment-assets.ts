@@ -7,6 +7,13 @@ export const ASSESSMENT_IMAGE_MAX_PIXELS = 8_000_000;
 export type UUID = string;
 export type AssessmentImageMime = 'image/png' | 'image/jpeg' | 'image/webp';
 
+export type R2StorageLike = {
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; httpMetadata?: { contentType?: string } } | null>;
+  head(key: string): Promise<unknown | null>;
+  put(key: string, value: ArrayBuffer | ArrayBufferView | ReadableStream | string, options?: any): Promise<any>;
+  delete(keys: string | string[]): Promise<void>;
+};
+
 export type AssessmentAssetMetadata = {
   id: string;
   assetId: string;
@@ -14,7 +21,45 @@ export type AssessmentAssetMetadata = {
   byteLength: number;
   sha256: string;
   url: string;
+  storageKey?: string | null;
 };
+
+export function assessmentAssetR2Key(hash: string, mime: AssessmentImageMime): string {
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  return `private/assessment-assets/${hash}.${ext}`;
+}
+
+export function isValidAssessmentAssetR2Key(key: string, hash?: string, mime?: AssessmentImageMime): boolean {
+  if (!key || (!key.startsWith('private/assessment-assets/') && !key.startsWith('assessment-assets/'))) return false;
+  if (hash && mime) {
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    return key === `private/assessment-assets/${hash}.${ext}` || key === `assessment-assets/${hash}.${ext}`;
+  }
+  return /^(?:private\/)?assessment-assets\/[0-9a-f]{64}\.(?:png|jpg|webp)$/.test(key);
+}
+
+export function buildR2ReferenceAssetInsert(
+  db: D1Database,
+  ref: { id: string; ownerId: number; mime: AssessmentImageMime; byteLength: number; sha256: string; storageKey: string },
+): D1PreparedStatement {
+  if (
+    !uuidV4(ref.id) ||
+    !Number.isSafeInteger(ref.ownerId) ||
+    ref.ownerId < 1 ||
+    !['image/png', 'image/jpeg', 'image/webp'].includes(ref.mime) ||
+    ref.byteLength < 1 ||
+    ref.byteLength > ASSESSMENT_ASSET_MAX_BYTES ||
+    !/^[0-9a-f]{64}$/.test(ref.sha256) ||
+    !isValidAssessmentAssetR2Key(ref.storageKey, ref.sha256, ref.mime)
+  ) {
+    throw new TrustedImageIngestError('invalid_storage');
+  }
+  return db.prepare(`INSERT INTO assessment_image_assets(id, owner_id, mime, byte_length, sha256, bytes, storage_key)
+    SELECT ?, ?, ?, ?, ?, X'', ? WHERE NOT EXISTS (SELECT 1 FROM assessment_image_assets WHERE id = ?)
+    AND (SELECT COUNT(*) FROM assessment_image_assets WHERE owner_id = ?) < ?
+    AND (SELECT COALESCE(SUM(byte_length),0) FROM assessment_image_assets WHERE owner_id = ?) + ? <= ?`)
+    .bind(ref.id, ref.ownerId, ref.mime, ref.byteLength, ref.sha256, ref.storageKey, ref.id, ref.ownerId, ASSESSMENT_ASSET_OWNER_MAX_COUNT, ref.ownerId, ref.byteLength, ASSESSMENT_ASSET_OWNER_MAX_BYTES);
+}
 export type OwnedAssessmentAsset = AssessmentAssetMetadata & { bytes: Uint8Array };
 export type StagedAssessmentAsset = Readonly<{ ownerId: number; id: UUID; mime: AssessmentImageMime; byteLength: number; sha256: string; bytes: ArrayBuffer }>;
 export type AssessmentAssetStage = ReadonlyMap<string, StagedAssessmentAsset>;
@@ -80,7 +125,7 @@ function pngCrc32(bytes: Uint8Array, start: number, end: number): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 function pngDimensions(bytes: Uint8Array): [number, number] | null {
-  const sig = [137,80,78,71,13,10,26,10];
+  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
   if (bytes.length < 57 || !sig.every((value, i) => bytes[i] === value)) return null;
   let offset = 8, width = 0, height = 0, seenHeader = false, seenData = false;
   while (offset + 12 <= bytes.length) {
@@ -99,7 +144,7 @@ function pngDimensions(bytes: Uint8Array): [number, number] | null {
   }
   return null;
 }
-const jpegSof = new Set([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf]);
+const jpegSof = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 function jpegDimensions(bytes: Uint8Array): [number, number] | null {
   if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let i = 2, width = 0, height = 0, seenSof = false, seenSos = false;
@@ -135,24 +180,24 @@ function jpegDimensions(bytes: Uint8Array): [number, number] | null {
   return null;
 }
 function webpDimensions(bytes: Uint8Array): [number, number] | null {
-  if (bytes.length < 20 || text(bytes,0,4) !== 'RIFF' || text(bytes,8,12) !== 'WEBP') return null;
+  if (bytes.length < 20 || text(bytes, 0, 4) !== 'RIFF' || text(bytes, 8, 12) !== 'WEBP') return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(4, true) + 8 !== bytes.length) return null;
-  let offset = 12, canvas: [number,number] | null = null, image: [number,number] | null = null;
+  let offset = 12, canvas: [number, number] | null = null, image: [number, number] | null = null;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return null;
-    const kind = text(bytes,offset,offset+4), length = view.getUint32(offset+4,true);
+    const kind = text(bytes, offset, offset + 4), length = view.getUint32(offset + 4, true);
     const payload = offset + 8, end = payload + length, paddedEnd = end + (length & 1);
     if (end > bytes.length || paddedEnd > bytes.length) return null;
     if (kind === 'VP8X') {
       if (length !== 10 || bytes[payload] & 0xc1) return null;
-      canvas = [1 + bytes[payload+4] + (bytes[payload+5]<<8) + (bytes[payload+6]<<16), 1 + bytes[payload+7] + (bytes[payload+8]<<8) + (bytes[payload+9]<<16)];
+      canvas = [1 + bytes[payload + 4] + (bytes[payload + 5] << 8) + (bytes[payload + 6] << 16), 1 + bytes[payload + 7] + (bytes[payload + 8] << 8) + (bytes[payload + 9] << 16)];
     } else if (kind === 'VP8 ') {
-      if (length < 10 || bytes[payload+3] !== 0x9d || bytes[payload+4] !== 0x01 || bytes[payload+5] !== 0x2a) return null;
-      image = [((bytes[payload+7]&0x3f)<<8)|bytes[payload+6], ((bytes[payload+9]&0x3f)<<8)|bytes[payload+8]];
+      if (length < 10 || bytes[payload + 3] !== 0x9d || bytes[payload + 4] !== 0x01 || bytes[payload + 5] !== 0x2a) return null;
+      image = [((bytes[payload + 7] & 0x3f) << 8) | bytes[payload + 6], ((bytes[payload + 9] & 0x3f) << 8) | bytes[payload + 8]];
     } else if (kind === 'VP8L') {
       if (length < 5 || bytes[payload] !== 0x2f) return null;
-      image = [1 + bytes[payload+1] + ((bytes[payload+2]&0x3f)<<8), 1 + (bytes[payload+2]>>6) + (bytes[payload+3]<<2) + ((bytes[payload+4]&0x0f)<<10)];
+      image = [1 + bytes[payload + 1] + ((bytes[payload + 2] & 0x3f) << 8), 1 + (bytes[payload + 2] >> 6) + (bytes[payload + 3] << 2) + ((bytes[payload + 4] & 0x0f) << 10)];
     }
     offset = paddedEnd;
   }
@@ -166,7 +211,7 @@ function dimensions(bytes: Uint8Array, mime: AssessmentImageMime): [number, numb
   return webpDimensions(bytes);
 }
 export function validateAssessmentImage(bytes: Uint8Array, mime: string): asserts mime is AssessmentImageMime {
-  if (!bytes.length || bytes.length > ASSESSMENT_ASSET_MAX_BYTES || !['image/png','image/jpeg','image/webp'].includes(mime)) throw new TrustedImageIngestError(bytes.length > ASSESSMENT_ASSET_MAX_BYTES ? 'too_large' : 'invalid_image');
+  if (!bytes.length || bytes.length > ASSESSMENT_ASSET_MAX_BYTES || !['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw new TrustedImageIngestError(bytes.length > ASSESSMENT_ASSET_MAX_BYTES ? 'too_large' : 'invalid_image');
   const size = dimensions(bytes, mime as AssessmentImageMime);
   if (!size || size[0] < 1 || size[1] < 1 || size[0] * size[1] > ASSESSMENT_IMAGE_MAX_PIXELS) throw new TrustedImageIngestError('invalid_image');
 }
@@ -184,41 +229,116 @@ function normalizeStoredBytes(value: unknown, expectedLength: unknown): Uint8Arr
   return bytes;
 }
 function sniff(bytes: Uint8Array): AssessmentImageMime | null {
-  if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)) return 'image/png';
+  if (bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v)) return 'image/png';
   if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'image/jpeg';
-  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8,12)) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') return 'image/webp';
   return null;
 }
 function meta(row: any): AssessmentAssetMetadata {
-  return { id: row.id, assetId: row.id, mime: row.mime, byteLength: Number(row.byte_length), sha256: row.sha256, url: `/api/assessment-assets/${row.id}` };
+  return {
+    id: row.id,
+    assetId: row.id,
+    mime: row.mime,
+    byteLength: Number(row.byte_length),
+    sha256: row.sha256,
+    url: `/api/assessment-assets/${row.id}`,
+    ...(row.storage_key ? { storageKey: String(row.storage_key) } : {}),
+  };
 }
-export async function persistAssessmentAsset(db: D1Database, ownerId: number | string, bytes: Uint8Array, mime: string, options: { assetId?: string } = {}): Promise<AssessmentAssetMetadata> {
+function isMissingStorageKeyCol(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  return msg.includes('no such column') || msg.includes('has no column named');
+}
+function isEmptyD1Blob(value: unknown): boolean {
+  if (value == null) return true;
+  if (value instanceof ArrayBuffer) return value.byteLength === 0;
+  if (ArrayBuffer.isView(value)) return value.byteLength === 0;
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+export async function persistAssessmentAsset(db: D1Database, ownerId: number | string, bytes: Uint8Array, mime: string, options: { assetId?: string; storage?: R2StorageLike } = {}): Promise<AssessmentAssetMetadata> {
   validateAssessmentImage(bytes, mime);
   let hash: string;
-  try { hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', copyBytesToArrayBuffer(bytes)))).map(v => v.toString(16).padStart(2,'0')).join(''); }
+  try { hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', copyBytesToArrayBuffer(bytes)))).map(v => v.toString(16).padStart(2, '0')).join(''); }
   catch { throw new TrustedImageIngestError('storage_hash_failed'); }
   const id = options.assetId || crypto.randomUUID();
   if (!uuidV4(id)) throw new TrustedImageIngestError('invalid_image');
   let prior: unknown;
-  try { prior = await db.prepare('SELECT id, mime, byte_length, sha256 FROM assessment_image_assets WHERE id = ? AND owner_id = ?').bind(id, ownerId).first(); }
+  try { prior = await db.prepare('SELECT id, owner_id, mime, byte_length, sha256 FROM assessment_image_assets WHERE id = ?').bind(id).first(); }
   catch { throw new TrustedImageIngestError('storage_read_failed'); }
   if (prior) {
-    if ((prior as any).mime === mime && Number((prior as any).byte_length) === bytes.length && (prior as any).sha256 === hash) return meta(prior);
+    if (String((prior as any).owner_id) === String(ownerId) && (prior as any).mime === mime && Number((prior as any).byte_length) === bytes.length && (prior as any).sha256 === hash) return meta(prior);
     throw new TrustedImageIngestError('identity_conflict');
   }
+
+  // Enforce owner quota BEFORE writing bytes to R2 to prevent unreferenced R2 bloat
+  let preQuota: any;
+  try { preQuota = await db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(byte_length), 0) AS bytes FROM assessment_image_assets WHERE owner_id = ?').bind(ownerId).first(); }
+  catch { throw new TrustedImageIngestError('storage_read_failed'); }
+  if (Number(preQuota?.count) >= ASSESSMENT_ASSET_OWNER_MAX_COUNT) throw new TrustedImageIngestError('quota_count');
+  if (Number(preQuota?.bytes) + bytes.length > ASSESSMENT_ASSET_OWNER_MAX_BYTES) throw new TrustedImageIngestError('quota_bytes');
+
+  let r2Key: string | null = null;
+  let wroteNewR2Object = false;
+  if (options.storage) {
+    const candidateKey = assessmentAssetR2Key(hash, mime as AssessmentImageMime);
+    try {
+      // Remove from deferred GC queue first so concurrent sweep cannot delete this key
+      await db.prepare('DELETE FROM r2_gc_queue WHERE storage_key = ?').bind(candidateKey).run().catch(() => { });
+      const existing = await options.storage.head(candidateKey).catch(() => null);
+      if (!existing) {
+        await options.storage.put(candidateKey, copyBytesToArrayBuffer(bytes), {
+          httpMetadata: { contentType: mime },
+          customMetadata: { sha256: hash },
+        });
+        wroteNewR2Object = true;
+      }
+      r2Key = candidateKey;
+    } catch {
+      // Fallback to D1 BLOB if R2 binding is unavailable in a local/test context
+      r2Key = null;
+    }
+  }
+
   let result: D1Result;
   try {
-    result = await db.prepare(`INSERT INTO assessment_image_assets(id, owner_id, mime, byte_length, sha256, bytes)
-      SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM assessment_image_assets WHERE owner_id = ?) < ?
-      AND (SELECT COALESCE(SUM(byte_length),0) FROM assessment_image_assets WHERE owner_id = ?) + ? <= ?
-      AND NOT EXISTS (SELECT 1 FROM assessment_image_assets WHERE id = ?)`)
-      .bind(id, ownerId, mime, bytes.length, hash, copyBytesToArrayBuffer(bytes), ownerId, ASSESSMENT_ASSET_OWNER_MAX_COUNT, ownerId, bytes.length, ASSESSMENT_ASSET_OWNER_MAX_BYTES, id).run();
-  } catch { throw new TrustedImageIngestError('storage_write_failed'); }
+    if (r2Key) {
+      try {
+        result = await db.prepare(`INSERT INTO assessment_image_assets(id, owner_id, mime, byte_length, sha256, bytes, storage_key)
+          SELECT ?, ?, ?, ?, ?, X'', ? WHERE (SELECT COUNT(*) FROM assessment_image_assets WHERE owner_id = ?) < ?
+          AND (SELECT COALESCE(SUM(byte_length),0) FROM assessment_image_assets WHERE owner_id = ?) + ? <= ?
+          AND NOT EXISTS (SELECT 1 FROM assessment_image_assets WHERE id = ?)`)
+          .bind(id, ownerId, mime, bytes.length, hash, r2Key, ownerId, ASSESSMENT_ASSET_OWNER_MAX_COUNT, ownerId, bytes.length, ASSESSMENT_ASSET_OWNER_MAX_BYTES, id).run();
+      } catch (err) {
+        if (!isMissingStorageKeyCol(err)) throw err;
+        r2Key = null;
+        result = await db.prepare(`INSERT INTO assessment_image_assets(id, owner_id, mime, byte_length, sha256, bytes)
+          SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM assessment_image_assets WHERE owner_id = ?) < ?
+          AND (SELECT COALESCE(SUM(byte_length),0) FROM assessment_image_assets WHERE owner_id = ?) + ? <= ?
+          AND NOT EXISTS (SELECT 1 FROM assessment_image_assets WHERE id = ?)`)
+          .bind(id, ownerId, mime, bytes.length, hash, copyBytesToArrayBuffer(bytes), ownerId, ASSESSMENT_ASSET_OWNER_MAX_COUNT, ownerId, bytes.length, ASSESSMENT_ASSET_OWNER_MAX_BYTES, id).run();
+      }
+    } else {
+      result = await db.prepare(`INSERT INTO assessment_image_assets(id, owner_id, mime, byte_length, sha256, bytes)
+        SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM assessment_image_assets WHERE owner_id = ?) < ?
+        AND (SELECT COALESCE(SUM(byte_length),0) FROM assessment_image_assets WHERE owner_id = ?) + ? <= ?
+        AND NOT EXISTS (SELECT 1 FROM assessment_image_assets WHERE id = ?)`)
+        .bind(id, ownerId, mime, bytes.length, hash, copyBytesToArrayBuffer(bytes), ownerId, ASSESSMENT_ASSET_OWNER_MAX_COUNT, ownerId, bytes.length, ASSESSMENT_ASSET_OWNER_MAX_BYTES, id).run();
+    }
+  } catch {
+    if (r2Key && wroteNewR2Object) {
+      await db.prepare('INSERT OR IGNORE INTO r2_gc_queue (storage_key) VALUES (?)').bind(r2Key).run().catch(() => { });
+    }
+    throw new TrustedImageIngestError('storage_write_failed');
+  }
   if (!result.success || !result.meta?.changes) {
+    if (r2Key && wroteNewR2Object) {
+      await db.prepare('INSERT OR IGNORE INTO r2_gc_queue (storage_key) VALUES (?)').bind(r2Key).run().catch(() => { });
+    }
     let raced: any;
     try { raced = await db.prepare('SELECT id, owner_id, mime, byte_length, sha256 FROM assessment_image_assets WHERE id = ?').bind(id).first(); }
     catch { throw new TrustedImageIngestError('storage_read_failed'); }
-    if (raced && (raced as any).owner_id !== ownerId) throw new TrustedImageIngestError('identity_conflict');
+    if (raced && String((raced as any).owner_id) !== String(ownerId)) throw new TrustedImageIngestError('identity_conflict');
     if (raced && (raced as any).mime === mime && Number((raced as any).byte_length) === bytes.length && (raced as any).sha256 === hash) return meta(raced);
     if (raced) throw new TrustedImageIngestError('identity_conflict');
     let quota: any;
@@ -228,11 +348,33 @@ export async function persistAssessmentAsset(db: D1Database, ownerId: number | s
     if (Number(quota?.bytes) + bytes.length > ASSESSMENT_ASSET_OWNER_MAX_BYTES) throw new TrustedImageIngestError('quota_bytes');
     throw new TrustedImageIngestError('identity_conflict');
   }
-  return { id, assetId: id, mime: mime as AssessmentImageMime, byteLength: bytes.length, sha256: hash, url: `/api/assessment-assets/${id}` };
+  return { id, assetId: id, mime: mime as AssessmentImageMime, byteLength: bytes.length, sha256: hash, url: `/api/assessment-assets/${id}`, ...(r2Key ? { storageKey: r2Key } : {}) };
 }
-export async function readOwnedAssessmentAsset(db: D1Database, ownerId: number | string, id: string): Promise<OwnedAssessmentAsset | null> {
-  const row: any = await db.prepare('SELECT id, mime, byte_length, sha256, bytes FROM assessment_image_assets WHERE id = ? AND owner_id = ?').bind(id, ownerId).first();
+export async function readOwnedAssessmentAsset(db: D1Database, ownerId: number | string, id: string, storage?: R2StorageLike): Promise<OwnedAssessmentAsset | null> {
+  let row: any;
+  try {
+    row = await db.prepare('SELECT id, mime, byte_length, sha256, bytes, storage_key FROM assessment_image_assets WHERE id = ? AND owner_id = ?').bind(id, ownerId).first();
+  } catch (err) {
+    if (!isMissingStorageKeyCol(err)) throw err;
+    row = await db.prepare('SELECT id, mime, byte_length, sha256, bytes FROM assessment_image_assets WHERE id = ? AND owner_id = ?').bind(id, ownerId).first();
+  }
   if (!row) return null;
+  if (row.storage_key) {
+    if (!storage) {
+      if (isEmptyD1Blob(row.bytes)) throw new TrustedImageIngestError('storage_read_failed');
+    } else {
+      let obj: any;
+      try { obj = await storage.get(String(row.storage_key)); }
+      catch { throw new TrustedImageIngestError('storage_read_failed'); }
+      if (obj) {
+        const buf = await obj.arrayBuffer();
+        const bytes = normalizeStoredBytes(buf, row.byte_length);
+        return { ...meta(row), bytes };
+      }
+      if (isEmptyD1Blob(row.bytes)) return null;
+    }
+  }
+  if (isEmptyD1Blob(row.bytes)) return null;
   const bytes = normalizeStoredBytes(row.bytes, row.byte_length);
   return { ...meta(row), bytes };
 }
@@ -292,7 +434,7 @@ export async function fetchTrustedAssessmentImage(ownerId: number, sourceUrl: st
     if (!response.body) throw new TrustedImageIngestError('body_read_failed');
     const rawDeclared = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
     const declared = rawDeclared === 'image/jpg' ? 'image/jpeg' : rawDeclared;
-    if (!['image/png','image/jpeg','image/webp'].includes(declared || '')) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(declared || '')) {
       try { await response.body.cancel(); } catch { /* best-effort response cleanup */ }
       throw new TrustedImageIngestError('invalid_image');
     }
@@ -312,7 +454,7 @@ export async function fetchTrustedAssessmentImage(ownerId: number, sourceUrl: st
       if (!streamComplete) { try { await reader.cancel(); } catch { /* best-effort reader cleanup */ } }
       reader.releaseLock();
     }
-    const bytes = new Uint8Array(total); let offset = 0; for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
+    const bytes = new Uint8Array(total); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
     chunks.length = 0;
     const detected = sniff(bytes); if (!detected || detected !== declared) throw new TrustedImageIngestError('invalid_image');
     return prepareOwnedAssessmentAsset(ownerId, bytes, detected, { id: options.id }, true);

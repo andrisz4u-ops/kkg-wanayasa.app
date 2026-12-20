@@ -52,6 +52,9 @@ export async function recordAIGeneration(db: D1Database, opts: LogAIOptions): Pr
         const completionTokens = Math.max(0, Math.round(Number(opts.completion_tokens) || 0));
         const totalTokens = Math.max(0, Math.round(Number(opts.total_tokens) || (promptTokens + completionTokens)));
 
+        const normalizedSekolah = opts.sekolah ? String(opts.sekolah).trim().replace(/\s+/g, ' ') : '';
+        const sekolahValue = normalizedSekolah || 'Belum Diatur';
+
         try {
             await db.prepare(`
                 INSERT INTO ai_generation_logs (
@@ -62,7 +65,7 @@ export async function recordAIGeneration(db: D1Database, opts: LogAIOptions): Pr
             `).bind(
                 opts.user_id,
                 opts.user_nama || 'Guru',
-                opts.sekolah || 'SD Negeri Binaan',
+                sekolahValue,
                 opts.feature_type,
                 opts.mata_pelajaran || null,
                 opts.topik || null,
@@ -86,7 +89,7 @@ export async function recordAIGeneration(db: D1Database, opts: LogAIOptions): Pr
             `).bind(
                 opts.user_id,
                 opts.user_nama || 'Guru',
-                opts.sekolah || 'SD Negeri Binaan',
+                sekolahValue,
                 opts.feature_type,
                 opts.mata_pelajaran || null,
                 opts.topik || null,

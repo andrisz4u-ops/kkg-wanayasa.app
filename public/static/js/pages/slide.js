@@ -11,6 +11,7 @@ import { readDraft, writeDraft } from '../slides/draft.js';
 import { createDraftSync, createDraftDocumentId } from '../slides/draft-sync.js';
 import { fetchTeacherReview, fetchTeacherReviewHistory, submitTeacherReview } from '../slides/teacher-review.js';
 import { exportPptx, htmlPresentation, download, safeName } from '../slides/export.js';
+import { getRegionalMuatanLokal } from '../lib/region-profile.js';
 export { slideTemplates, slideLayouts };
 
 let S, timer, syncClient;
@@ -42,11 +43,14 @@ function slideCanvasImageBadge(scene, image) {
   return `<span class="ss-image-provider-badge" title="${esc(meta.label)}" style="position:absolute;left:${leftPct}%;bottom:${bottomPct}%;z-index:5;pointer-events:none;user-select:none;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:0.02em;color:#fff;background:${meta.bg};box-shadow:0 2px 6px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.45);line-height:1.3;">${esc(meta.tag)}</span>`;
 }
 const selected = (a, b) => a === b ? ' selected' : '';
-const slideSubjects = [
+const BASE_SLIDE_SUBJECTS = [
   'Pendidikan Agama dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Matematika',
   'Ilmu Pengetahuan Alam dan Sosial (IPAS)', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
-  'Bahasa Inggris', 'Seni Rupa', 'Koding dan Kecerdasan Artifisial', 'B.Sunda', 'Tatanen di Bale Atikan', 'AKPK',
+  'Bahasa Inggris', 'Seni Rupa', 'Koding dan Kecerdasan Artifisial',
 ];
+function getSlideSubjects() {
+  return [...BASE_SLIDE_SUBJECTS, ...getRegionalMuatanLokal().map(m => m.value)];
+}
 const slideSubjectAliases = {
   'Pendidikan Agama': 'Pendidikan Agama dan Budi Pekerti',
   IPAS: 'Ilmu Pengetahuan Alam dan Sosial (IPAS)',
@@ -277,7 +281,7 @@ function modelSelect() {
 function briefView() {
   return `${header('Studio Kelas Hidup', 'Mulai dari topik atau materi. Susun konsep, contoh konkret dan aktivitas dalam slide yang dapat dibaca di kelas.')}
     <div class="ss-brief"><form id="sg-brief-form" class="ss-panel" style="padding:24px;border-radius:18px;"><h2>Pelajaran yang akan diajarkan</h2>
-      <div class="ss-fields"><label>Kelas<select name="jenjangKelas">${[1, 2, 3, 4, 5, 6].map(i => `<option${selected(`Kelas ${i}`, S.config.jenjangKelas)}>Kelas ${i}</option>`).join('')}</select></label><label>Mata pelajaran<select name="mataPelajaran">${slideSubjects.map(v => `<option${selected(v, canonicalSlideSubject(S.config.mataPelajaran))}>${v}</option>`).join('')}</select></label></div>
+      <div class="ss-fields"><label>Kelas<select name="jenjangKelas">${[1, 2, 3, 4, 5, 6].map(i => `<option${selected(`Kelas ${i}`, S.config.jenjangKelas)}>Kelas ${i}</option>`).join('')}</select></label><label>Mata pelajaran<select name="mataPelajaran">${getSlideSubjects().map(v => `<option${selected(v, canonicalSlideSubject(S.config.mataPelajaran))}>${v}</option>`).join('')}</select></label></div>
       <label>Topik / materi<textarea id="sg-main-prompt" name="topik" rows="4" required maxlength="2000" placeholder="Contoh: pecahan sederhana dengan membagi kertas menjadi bagian sama besar">${esc(S.config.topik)}</textarea></label>
       <div class="ss-fields"><label>Jumlah slide<select name="slideCount">${[4, 6, 8, 10, 12, 15, 20].map(n => `<option value="${n}"${selected(n, Number(S.config.slideCount))}>${n} slide</option>`).join('')}</select></label><label>Format layar<select name="aspectRatio"><option value="16:9"${selected('16:9', S.config.aspectRatio)}>Lebar 16:9</option><option value="4:3"${selected('4:3', S.config.aspectRatio)}>Klasik 4:3</option></select></label></div>
       <label style="margin-top:12px;">Pilihan Tema & Desain Slide
@@ -348,17 +352,17 @@ function editorFields(slide) {
     const fieldLabel = isTimeline
       ? 'Tahap, format judul | penjelasan per baris'
       : isStats
-      ? 'Angka, format nilai | label | penjelasan'
-      : isCards
-      ? 'Kartu konsep, format judul | penjelasan | badge per baris'
-      : 'Kartu, format istilah | jawaban per baris';
+        ? 'Angka, format nilai | label | penjelasan'
+        : isCards
+          ? 'Kartu konsep, format judul | penjelasan | badge per baris'
+          : 'Kartu, format istilah | jawaban per baris';
     const val = isTimeline
       ? slide.timeline.map(r => `${r.title} | ${r.desc}`).join('\n')
       : isStats
-      ? slide.stats.map(r => `${r.value} | ${r.label} | ${r.desc}`).join('\n')
-      : isCards
-      ? (slide.cards || []).map(r => [r.title, r.desc, r.badge].filter(Boolean).join(' | ')).join('\n')
-      : slide.flipcards.map(r => `${r.front} | ${r.back}`).join('\n');
+        ? slide.stats.map(r => `${r.value} | ${r.label} | ${r.desc}`).join('\n')
+        : isCards
+          ? (slide.cards || []).map(r => [r.title, r.desc, r.badge].filter(Boolean).join(' | ')).join('\n')
+          : slide.flipcards.map(r => `${r.front} | ${r.back}`).join('\n');
     result += field(fieldName, fieldLabel, val, true);
   }
   result += `<details${slide.visual ? ' open' : ''}><summary>Diagram pembelajaran</summary><label>Jenis diagram<select id="sg-visual-type">${[['', 'Tanpa diagram'], ['fraction', 'Pecahan'], ['numberLine', 'Garis bilangan'], ['process', 'Urutan proses'], ['cycle', 'Siklus'], ['concept', 'Konsep terkait']].map(([id, name]) => `<option value="${id}"${selected(id, slide.visual?.type || '')}>${name}</option>`).join('')}</select></label>${field('visual-label', 'Label diagram', slide.visual?.label || '')}${slide.visual?.type === 'fraction' ? field('visual-numerator', 'Pembilang', slide.visual.numerator) + field('visual-denominator', 'Penyebut (2 sampai 12)', slide.visual.denominator) : slide.visual?.type === 'numberLine' ? field('visual-min', 'Nilai awal', slide.visual.min) + field('visual-max', 'Nilai akhir', slide.visual.max) + field('visual-value', 'Posisi nilai', slide.visual.value) : slide.visual ? field('visual-nodes', 'Label tahap (satu baris per tahap)', slide.visual.nodes.map(n => n.label).join('\n'), true) : ''}</details>`;
@@ -493,7 +497,7 @@ function presenter() {
       gain.gain.setValueAtTime(0.2, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
       osc.start(); osc.stop(ctx.currentTime + 0.35);
-    } catch {}
+    } catch { }
   };
   const toggleTimer = () => {
     if (timerRunning) {
@@ -580,15 +584,17 @@ function presenter() {
       event.preventDefault(); toggleTimer();
     }
   }, { signal: listeners.signal });
-  openUiDialog(root, { labelledBy: 'ss-presenter-title', initialFocus: '#ss-close', onClose: () => {
-    clearInterval(timerInterval);
-    listeners.abort();
-    if (document.fullscreenElement === root) document.exitFullscreen?.();
-    root.remove();
-  } });
+  openUiDialog(root, {
+    labelledBy: 'ss-presenter-title', initialFocus: '#ss-close', onClose: () => {
+      clearInterval(timerInterval);
+      listeners.abort();
+      if (document.fullscreenElement === root) document.exitFullscreen?.();
+      root.remove();
+    }
+  });
   draw();
   updateTimerDisplay();
-  root.requestFullscreen?.().catch(() => {});
+  root.requestFullscreen?.().catch(() => { });
 }
 function showConflictActions() {
   if (!syncClient?.conflict || syncClient.conflict.documentId !== syncClient.documentId || document.querySelector('#sg-conflict-actions')) return;
@@ -652,7 +658,8 @@ export function initSlide() {
   const subjectSelect = document.querySelector('#sg-brief-form [name="mataPelajaran"]');
   if (subjectSelect) {
     const subject = canonicalSlideSubject(S.config.mataPelajaran);
-    subjectSelect.value = slideSubjects.includes(subject) ? subject : slideSubjects[4];
+    const availableSubjects = getSlideSubjects();
+    subjectSelect.value = availableSubjects.includes(subject) ? subject : availableSubjects[4];
   }
   document.querySelector('.ss-slide-strip')?.setAttribute('role', 'group');
   if (syncClient?.conflict) showConflictActions();
@@ -671,7 +678,7 @@ export function initSlide() {
     save();
     render();
   });
-    document.querySelector('#sg-brief-form')?.addEventListener('submit', event => { event.preventDefault(); outline(); });
+  document.querySelector('#sg-brief-form')?.addEventListener('submit', event => { event.preventDefault(); outline(); });
   document.querySelector('#sg-brief-form')?.addEventListener('input', readBriefChange);
   on('sg-direct-generate', async () => { if (!readBrief()) return; await generate(); });
   on('sg-aside-direct-generate', async () => { if (!readBrief()) return; await generate(); });
@@ -686,9 +693,9 @@ export function initSlide() {
     render();
   }));
   on('sg-back', () => { S.view = 'brief'; render(); });
-   on('sg-edit-outline', () => { S.view = 'outline'; render(); });
-   on('sg-back-to-design', () => { S.view = 'templates'; render(); });
-   document.querySelector('#sg-outline-form')?.addEventListener('submit', event => { event.preventDefault(); const form = event.currentTarget; if (!form.reportValidity()) return; S.outline = [...form.querySelectorAll('[data-outline]')].map((row, i) => ({ index: i + 1, title: row.querySelector('[name=title]').value, layout: row.querySelector('[name=layout]').value, focus: row.querySelector('[name=focus]').value, visualConcept: row.querySelector('[name=visualConcept]').value })); S.view = 'templates'; changed(); render(); });
+  on('sg-edit-outline', () => { S.view = 'outline'; render(); });
+  on('sg-back-to-design', () => { S.view = 'templates'; render(); });
+  document.querySelector('#sg-outline-form')?.addEventListener('submit', event => { event.preventDefault(); const form = event.currentTarget; if (!form.reportValidity()) return; S.outline = [...form.querySelectorAll('[data-outline]')].map((row, i) => ({ index: i + 1, title: row.querySelector('[name=title]').value, layout: row.querySelector('[name=layout]').value, focus: row.querySelector('[name=focus]').value, visualConcept: row.querySelector('[name=visualConcept]').value })); S.view = 'templates'; changed(); render(); });
   document.querySelectorAll('[data-template]').forEach(button => button.addEventListener('click', () => { S.template = button.dataset.template; if (S.deck.slides.length) { S.view = 'editor'; save(); render(); } else { document.querySelectorAll('[data-template]').forEach(b => b.setAttribute('aria-pressed', String(b === button))); document.querySelector('#sg-design-summary').textContent = `${S.config.slideCount} slide • ${getTemplate(S.template).name}`; changed(); } }));
   document.querySelector('#sg-model-select')?.addEventListener('change', event => { S.config.aiProvider = event.target.value; S.ready = !!S.config.aiProvider; changed(); actionsReady(); });
   on('sg-reload-model', models); if (document.querySelector('#sg-model-select')) models(); actionsReady();
@@ -777,7 +784,7 @@ export function initSlide() {
       }
     });
   }
-  [['sg-move-left', -1], ['sg-move-right', 1]].forEach(([id, delta]) => on(id, () => { const target = S.index + delta; [S.deck.slides[S.index], S.deck.slides[target]] = [S.deck.slides[target], S.deck.slides[S.index]]; S.index = target; changed(); render(); }));
+  [['sg-move-left', -1], ['sg-move-right', 1]].forEach(([id, delta]) => on(id, () => { const target = S.index + delta;[S.deck.slides[S.index], S.deck.slides[target]] = [S.deck.slides[target], S.deck.slides[S.index]]; S.index = target; changed(); render(); }));
   on('sg-add-slide', () => { S.deck.slides.splice(S.index + 1, 0, normalizeSlide({ title: 'Gagasan baru', content: [], layout: 'content' })); S.index++; changed(); render(); });
   on('sg-delete-slide', () => { S.deck.slides.splice(S.index, 1); S.index = Math.min(S.index, S.deck.slides.length - 1); changed(); render(); });
   on('sg-save-archive', () => { save(); const saved = archiveDeck(S.deck, S.config, S.template, S.outline); showToast(saved ? 'Versi slide disimpan ke Riwayat perangkat ini.' : 'Riwayat belum tersimpan. Unduh hasil untuk menyimpan salinan.', saved ? 'success' : 'error'); });

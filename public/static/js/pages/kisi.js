@@ -16,6 +16,7 @@ import {
   buildPedomanPenskoran,
   toRomanNumeral,
 } from '../lib/asesmen-scoring.js';
+import { renderMuatanLokalOptions } from '../lib/region-profile.js';
 
 function getPendingAssessmentBackupKey(owner = state.user?.id) {
   return owner == null ? null : `kkg_kisi_pending_${String(owner)}`;
@@ -199,9 +200,7 @@ export async function renderKisi() {
               <option>Bahasa Inggris</option>
               <option>Seni Rupa</option>
               <option>Koding dan Kecerdasan Artifisial</option>
-              <option>B.Sunda</option>
-              <option>Tatanen di Bale Atikan</option>
-              <option>AKPK</option>
+              ${renderMuatanLokalOptions()}
             </select>
 
             <div class="flex items-center justify-between mb-1">

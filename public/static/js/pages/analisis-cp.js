@@ -4,6 +4,7 @@ import { state } from '../state.js';
 import { navigate } from '../router.js';
 import { renderLockedFeature } from '../components.js';
 import { saveDocArchive } from '../storage-archive.js';
+import { renderMuatanLokalOptions } from '../lib/region-profile.js';
 
 // Modul Terpisah Analisis CP
 import { fetchStandardChapters, fetchBookProfiles, saveBookProfile, deleteBookProfile, loadPdfJsScript, parseChaptersHeuristically } from './analisis-cp/helpers.js';
@@ -151,9 +152,7 @@ export async function renderAnalisisCp() {
                       <option value="Bahasa Inggris" ${defaultMapel === 'Bahasa Inggris' ? 'selected' : ''}>Bahasa Inggris</option>
                       <option value="Seni Rupa" ${defaultMapel === 'Seni Rupa' ? 'selected' : ''}>Seni Rupa</option>
                       <option value="Koding dan Kecerdasan Artifisial" ${defaultMapel === 'Koding dan Kecerdasan Artifisial' ? 'selected' : ''} ${defaultK < 5 ? 'disabled class="hidden"' : ''}>Koding dan Kecerdasan Artifisial ${defaultK < 5 ? '(Mulai Kls 5)' : ''}</option>
-                      <option value="B.Sunda" ${defaultMapel === 'B.Sunda' ? 'selected' : ''}>Bahasa Sunda (Mulok)</option>
-                      <option value="Tatanen di Bale Atikan" ${defaultMapel === 'Tatanen di Bale Atikan' ? 'selected' : ''}>Tatanen di Bale Atikan (TdBA)</option>
-                      <option value="AKPK" ${defaultMapel === 'AKPK' ? 'selected' : ''}>AKPK Purwakarta</option>
+                      ${renderMuatanLokalOptions(defaultMapel)}
                     </select>
                   </div>
 

@@ -1,5 +1,5 @@
-import { mountWorkspaceLayout, renderWorkspaceNavigation, renderWorkspaceBottomNav, renderWorkspaceTopNavigation, renderWorkspaceSidebarNavigation, revealWorkspaceSidebarActive } from './layouts/workspace.js?v=20261218';
-import { mountFeatureDesign } from './feature-design.js?v=20261218';
+import { mountWorkspaceLayout, renderWorkspaceNavigation, renderWorkspaceBottomNav, renderWorkspaceTopNavigation, renderWorkspaceSidebarNavigation, revealWorkspaceSidebarActive } from './layouts/workspace.js';
+import { mountFeatureDesign } from './feature-design.js';
 import { openUiDialog, closeUiDialog } from './ui-dialog.js';
 
 // Main Entry Point - KKG Portal Digital
@@ -1092,6 +1092,10 @@ window.logout = async function () {
         localStorage.removeItem(k);
       }
     });
+  } catch (_) {}
+
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' });
   } catch (_) {}
 
   // Redirect

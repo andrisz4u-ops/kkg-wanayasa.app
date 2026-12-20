@@ -19,6 +19,7 @@ import { type AppBindings, type AppVariables } from '../types/env';
 import { requireAIAdmission } from '../lib/ai-admission';
 import { rateLimitMiddleware, RATE_LIMITS } from '../lib/ratelimit';
 import { getOrganizationSettings } from '../lib/organization';
+import { resolveRegionalProfile } from '../lib/region-profile';
 import { isSafeLogoOrKopUrl } from '../lib/url-safety';
 
 function sanitizeDownloadFilename(name: string, fallback: string): string {
@@ -1666,10 +1667,16 @@ export function validateAndRepairProgramResult(raw: any, input: any): ProgramSek
 
   if (templateId === 'kalender-sekolah') {
     const rawCustomEvents = input.spesifik?.kegiatanKustomList || parsed.kaldik_events || input.kaldik_events || [];
-    kaldik_events = mergeKaldikEvents(rawCustomEvents, true);
+    const kotaText = String(metadata.kota || '').toLowerCase();
+    const regionProfile: 'purwakarta' | 'custom' = kotaText.includes('purwakarta') ? 'purwakarta' : 'custom';
+    kaldik_events = mergeKaldikEvents(rawCustomEvents, true, regionProfile);
     const sistemHariSekolah = input.spesifik?.sistemHariSekolah || '5-hari';
     kaldik_grid = generate12MonthGrid(kaldik_events, { sistemHariSekolah });
-    kaldik_stats = calculateKaldikStats(kaldik_grid, { sistemHariSekolah });
+    kaldik_stats = calculateKaldikStats(kaldik_grid, {
+      sistemHariSekolah,
+      regionProfile,
+      kabupatenLabel: String(metadata.kota || '').trim(),
+    });
     lampiran = {
       ...lampiran,
       kaldik_events,
@@ -2240,10 +2247,16 @@ programSekolah.post('/kaldik-matrix', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const customEvents = body.customEvents || [];
     const sistemHariSekolah = body.sistemHariSekolah || '5-hari';
-    const allEvents = mergeKaldikEvents(customEvents, true);
+    const org = await getOrganizationSettings(c.env.DB).catch(() => ({} as Record<string, string>));
+    const regional = resolveRegionalProfile(org);
+    const allEvents = mergeKaldikEvents(customEvents, true, regional.profile);
     const grid = generate12MonthGrid(allEvents, { sistemHariSekolah });
-    const stats = calculateKaldikStats(grid, { sistemHariSekolah });
-    return successResponse(c, { events: allEvents, grid, stats });
+    const stats = calculateKaldikStats(grid, {
+      sistemHariSekolah,
+      regionProfile: regional.profile,
+      kabupatenLabel: regional.kabupaten,
+    });
+    return successResponse(c, { events: allEvents, grid, stats, region_profile: regional.profile });
   } catch (e: any) {
     return Errors.internal(c, e.message);
   }

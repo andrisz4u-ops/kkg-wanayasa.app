@@ -7,6 +7,7 @@ import { openUiDialog, closeUiDialog } from '../ui-dialog.js';
 import { PROGRAM_TEMPLATES } from './program-sekolah/templates.js';
 import { renderProgramCanvas, syncCanvasToProgramData } from './program-sekolah/renderers.js';
 import { downloadProgramDocx, downloadProgramLampiranOnlyDocx, downloadKaldikExcel, saveProgramToArchive, openProgramArchiveDrawer } from './program-sekolah/downloaders.js';
+import { getDefaultOrganizationCity } from '../lib/region-profile.js';
 
 let currentProgramData = null;
 let currentProgramInput = null;
@@ -212,7 +213,7 @@ export function renderProgramSekolah() {
                 <div class="grid grid-cols-2 gap-3">
                   <div class="min-w-0">
                     <label for="inp-kota" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Kabupaten / Kota</label>
-                    <input type="text" id="inp-kota" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" value="Purwakarta" placeholder="Purwakarta">
+                    <input type="text" id="inp-kota" class="w-full min-w-0 px-3 py-2 text-xs rounded-lg border-slate-300 focus:border-teal-500 focus:ring-teal-500" value="${escapeHtml(getDefaultOrganizationCity())}" placeholder="Kabupaten / Kota">
                   </div>
                   <div class="min-w-0">
                     <label for="inp-tanggal-pengesahan" class="block text-xs font-semibold text-slate-700 mb-1 truncate">Tgl Pengesahan</label>

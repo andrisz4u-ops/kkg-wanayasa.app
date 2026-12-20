@@ -152,16 +152,24 @@ app.use('/api/*', rateLimitMiddleware(RATE_LIMITS.api));
 // CSRF Protection Middleware (validates token on POST/PUT/DELETE)
 app.use('/api/*', csrfMiddleware());
 
+// Prevent caching of authenticated/dynamic API JSON responses by browsers/SW unless overridden (e.g. public /api/files/*)
+app.use('/api/*', async (c, next) => {
+  await next();
+  if (!c.res.headers.has('Cache-Control')) {
+    c.header('Cache-Control', 'no-store');
+  }
+});
+
 // Cache-Control headers for static files
 // Prevent browser from aggressively caching JS/CSS files
 app.use('/static/*', async (c, next) => {
   await next();
-  const url = c.req.url;
-  if (url.endsWith('.js') || url.endsWith('.css')) {
+  const path = c.req.path;
+  if (path.endsWith('.js') || path.endsWith('.css')) {
     // JS and CSS: must revalidate every time
     c.header('Cache-Control', 'no-cache, must-revalidate');
     c.header('Pragma', 'no-cache');
-  } else if (/\.(png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf)/.test(url)) {
+  } else if (/\.(png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf)$/.test(path)) {
     // Images and fonts: cache for 1 day
     c.header('Cache-Control', 'public, max-age=86400');
   }

@@ -4,7 +4,7 @@
   "scripts": {
     "installation": "node ./scripts/installation.mjs",
     "dev": "node ./scripts/dev.mjs",
-    "build": "npm run build:slides && vite build && npm run build:css:dist",
+    "build": "npm run build:slides && vite build && npm run build:css:dist && node ./scripts/stamp-static-assets.mjs",
     "build:slides": "node ./scripts/build-slide-vendor.mjs",
     "build:css": "tailwindcss -i ./src/styles/input.css -o ./public/static/style.css --minify",
     "build:css:dist": "tailwindcss -i ./src/styles/input.css -o ./dist/static/style.css --minify",
@@ -30,6 +30,7 @@
     "test:assessment-images:browser": "node ./scripts/check-assessment-image-browser.mjs",
     "deploy:fleet": "node ./scripts/fleet-deploy.mjs",
     "deploy:fleet:migrate": "node ./scripts/fleet-deploy.mjs --migrate",
+    "backup:d1:fleet": "node ./scripts/backup-d1-fleet.mjs",
     "sync:curriculum": "node ./scripts/sync-curriculum.mjs",
     "sync:ai": "node ./scripts/sync-ai-providers.mjs"
   },

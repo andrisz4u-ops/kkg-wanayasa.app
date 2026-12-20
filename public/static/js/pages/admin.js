@@ -372,6 +372,130 @@ export async function renderAdmin() {
             <span>Klik kartu podium atau nama sekolah pada tabel untuk melihat rincian guru dan fitur yang digunakan.</span>
           </p>
         </div>
+
+        <!-- Enterprise Wave 2: FinOps AI, Kuota, Storage R2 & Backup D1 (collapsed by default) -->
+        <details id="admin-enterprise-ops-section" data-admin-only="true" class="group rounded-3xl border border-slate-200/80 bg-white shadow-xs overflow-hidden" ontoggle="if (this.open && window.loadEnterpriseOpsPanel) window.loadEnterpriseOpsPanel()">
+          <summary class="px-6 py-4 bg-slate-50/80 hover:bg-slate-100/80 cursor-pointer flex items-center justify-between gap-4 list-none select-none transition-colors">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-9 h-9 rounded-2xl flex items-center justify-center text-sm shrink-0" style="background: var(--color-primary-light); color: var(--color-primary);">
+                <i class="fas fa-gauge-high" aria-hidden="true"></i>
+              </span>
+              <div class="min-w-0">
+                <h3 class="text-sm font-bold text-slate-900 truncate">FinOps AI, Kuota Sekolah, Penyimpanan R2 &amp; Backup D1</h3>
+                <p class="text-xs text-slate-500 truncate">Pantau token &amp; estimasi biaya AI, atur kuota sekolah, migrasikan gambar D1 ke R2, dan buat snapshot backup.</p>
+              </div>
+            </div>
+            <span class="text-xs font-semibold text-slate-500 flex items-center gap-1.5 shrink-0">
+              <span class="group-open:hidden">Buka</span>
+              <span class="hidden group-open:inline">Tutup</span>
+              <i class="fas fa-chevron-down transition-transform group-open:rotate-180" aria-hidden="true"></i>
+            </span>
+          </summary>
+
+          <div class="p-6 space-y-6 border-t border-slate-200/70">
+            <!-- Row 1: FinOps Summary Cards -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 class="text-sm font-bold text-slate-900">Ringkasan FinOps AI (30 Hari Terakhir)</h4>
+                <p class="text-xs text-slate-500">Estimasi konsumsi token, biaya operasional, dan kesehatan failover lintas provider.</p>
+              </div>
+              <button type="button" onclick="window.loadEnterpriseOpsPanel && window.loadEnterpriseOpsPanel(true)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                <i class="fas fa-rotate" aria-hidden="true"></i><span>Segarkan</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Generasi</p>
+                <p id="finops-total-requests" class="text-xl font-bold text-slate-900 mt-1">-</p>
+                <p id="finops-avg-duration" class="text-[11px] text-slate-500 mt-0.5">Rata-rata - ms</p>
+              </div>
+              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Token</p>
+                <p id="finops-total-tokens" class="text-xl font-bold text-slate-900 mt-1">-</p>
+                <p id="finops-token-split" class="text-[11px] text-slate-500 mt-0.5">In: - · Out: -</p>
+              </div>
+              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estimasi Biaya</p>
+                <p id="finops-cost-idr" class="text-xl font-bold text-emerald-700 mt-1">Rp 0</p>
+                <p id="finops-cost-usd" class="text-[11px] text-slate-500 mt-0.5">$0.0000 USD</p>
+              </div>
+              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Auto-Failover</p>
+                <p id="finops-failover-count" class="text-xl font-bold text-slate-900 mt-1">0</p>
+                <p id="finops-failover-rate" class="text-[11px] text-slate-500 mt-0.5">0% dari total</p>
+              </div>
+            </div>
+
+            <!-- Row 2: Quota Policy + R2 Storage + Backup D1 -->
+            <div class="grid lg:grid-cols-3 gap-4">
+              <!-- Kuota AI Gugus & Per-Sekolah -->
+              <div class="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white">
+                <div class="flex items-center justify-between gap-2">
+                  <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-sliders mr-1.5" style="color: var(--color-primary);" aria-hidden="true"></i>Kuota AI Sekolah</h5>
+                  <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="finops-quota-enabled" class="rounded border-slate-300">
+                    <span>Aktifkan Batas</span>
+                  </label>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                  <div class="col-span-2">
+                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-target">Target Kebijakan</label>
+                    <select id="finops-quota-target" onchange="window.onSelectFinopsQuotaTarget && window.onSelectFinopsQuotaTarget(this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800">
+                      <option value="*">Default Semua Sekolah (Gugus)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-daily">Maks/Hari</label>
+                    <input type="number" id="finops-quota-daily" min="0" max="100000" value="150" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-monthly">Maks/Bulan</label>
+                    <input type="number" id="finops-quota-monthly" min="0" max="1000000" value="3000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-tokens">Token/Bulan</label>
+                    <input type="number" id="finops-quota-tokens" min="0" max="1000000000" step="100000" value="6000000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-500 mb-1" for="finops-quota-budget">Anggaran (USD)</label>
+                    <input type="number" id="finops-quota-budget" min="0" max="10000" step="0.5" value="15" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-800">
+                  </div>
+                </div>
+                <button type="button" onclick="window.saveDefaultAiQuota && window.saveDefaultAiQuota()" class="w-full py-2 rounded-xl text-xs font-semibold text-white transition-opacity hover:opacity-90" style="background: var(--color-primary);">
+                  Simpan Kebijakan Kuota
+                </button>
+              </div>
+
+              <!-- Penyimpanan Gambar Asesmen (D1 -> R2 & GC) -->
+              <div class="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white">
+                <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-database mr-1.5 text-sky-600" aria-hidden="true"></i>Penyimpanan Gambar Asesmen</h5>
+                <div id="storage-summary-box" class="text-xs text-slate-600 space-y-1.5">
+                  <p class="text-slate-400">Memuat ringkasan penyimpanan...</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button type="button" id="btn-migrate-r2" onclick="window.triggerMigrateBlobsToR2 && window.triggerMigrateBlobsToR2()" class="px-2.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors">
+                    Migrasikan ke R2
+                  </button>
+                  <button type="button" id="btn-gc-orphans" onclick="window.triggerStorageGc && window.triggerStorageGc()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors">
+                    Bersihkan Yatim
+                  </button>
+                </div>
+              </div>
+
+              <!-- Backup D1 ke R2 -->
+              <div class="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white">
+                <h5 class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-shield-halved mr-1.5 text-emerald-600" aria-hidden="true"></i>Backup D1 ke R2 Privat</h5>
+                <div id="backup-history-box" class="text-xs text-slate-600 space-y-1.5 max-h-28 overflow-y-auto">
+                  <p class="text-slate-400">Memuat riwayat backup...</p>
+                </div>
+                <button type="button" id="btn-create-backup" onclick="window.triggerCreateBackupSnapshot && window.triggerCreateBackupSnapshot()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors">
+                  <i class="fas fa-cloud-arrow-up mr-1.5" aria-hidden="true"></i>Buat Snapshot Sekarang
+                </button>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
 
     <!-- ============================================
@@ -443,6 +567,19 @@ export async function renderAdmin() {
             <div>
               <label class="label">Nama Sekolah Induk</label>
               <input type="text" id="profil-nama_sekolah_induk" class="input-field" placeholder="Contoh: SDN 1 Binaan" autocomplete="off" data-lpignore="true">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <label class="label" for="profil-region_profile">Profil Kurikulum Wilayah</label>
+                <select id="profil-region_profile" class="input-field">
+                  <option value="purwakarta">Kabupaten Purwakarta (B. Sunda, TdBA, AKPK)</option>
+                  <option value="custom">Nasional Umum / Daerah Lain</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="profil-muatan_lokal_list">Muatan Lokal Kustom (pisahkan koma)</label>
+                <input type="text" id="profil-muatan_lokal_list" class="input-field" placeholder="Contoh: Bahasa Jawa, Batik Daerah" autocomplete="off" data-lpignore="true">
+              </div>
             </div>
           </div>
         </div>

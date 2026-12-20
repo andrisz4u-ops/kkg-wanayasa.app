@@ -439,9 +439,12 @@ export const MONTH_CONFIGS = [
  */
 export function mergeKaldikEvents(
   customEvents: KaldikEventItem[] = [],
-  includeDefaults: boolean = true
+  includeDefaults: boolean = true,
+  regionProfile: 'purwakarta' | 'custom' = 'purwakarta'
 ): KaldikEventItem[] {
-  const base = includeDefaults ? [...OFFICIAL_KALDIK_EVENTS_2026_2027] : [];
+  const base = includeDefaults
+    ? OFFICIAL_KALDIK_EVENTS_2026_2027.filter(ev => regionProfile === 'purwakarta' || ev.kategori !== 'purwakarta' || ev.badgeLabel === 'MPLS')
+    : [];
   if (!Array.isArray(customEvents) || customEvents.length === 0) return base;
 
   // Gabungkan dan urutkan berdasarkan tanggal mulai
@@ -619,9 +622,10 @@ export function generate12MonthGrid(
  */
 export function calculateKaldikStats(
   gridData: MonthGridData[],
-  options: { sistemHariSekolah?: '5-hari' | '6-hari' } = {}
+  options: { sistemHariSekolah?: '5-hari' | '6-hari'; regionProfile?: 'purwakarta' | 'custom'; kabupatenLabel?: string } = {}
 ): KaldikStatistics {
   const sistemHariSekolah = options.sistemHariSekolah || '5-hari';
+  const isPurwakartaProfile = options.regionProfile !== 'custom';
 
   let totalHariEfektifKbm = 0;
   let totalHariLibur = 0;
@@ -668,10 +672,12 @@ export function calculateKaldikStats(
       'Permendikdasmen Nomor 13 Tahun 2025 tentang Pedoman Kurikulum dan Alokasi Waktu Belajar (Minimal 36 Pekan Efektif/Tahun)',
       'Keputusan Bersama Menag, Menaker, dan MenPAN-RB (SKB 3 Menteri) tentang Hari Libur Nasional dan Cuti Bersama'
     ],
-    dasarHukumPurwakarta: [
+    dasarHukumPurwakarta: isPurwakartaProfile ? [
       'Surat Edaran Kepala Dinas Pendidikan Kabupaten Purwakarta Nomor 400.3.5/2367-Dikdas/2026 tentang Pedoman Penyusunan Kalender Pendidikan',
       'Peraturan Bupati Purwakarta Nomor 69 Tahun 2015 tentang Pendidikan Berkarakter (7 Poé Atikan Purwakarta Istimewa)',
       'Peraturan Bupati Purwakarta Nomor 103 Tahun 2021 tentang Tatanen di Bale Atikan (TdBA)'
-    ]
+    ] : (options.kabupatenLabel
+      ? [`Pedoman Kalender Pendidikan Dinas Pendidikan ${options.kabupatenLabel} Tahun Ajaran 2026/2027`]
+      : [])
   };
 }

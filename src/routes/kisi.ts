@@ -2879,7 +2879,7 @@ kisi.post('/regenerate-batch', requireSession, requireAIAdmission, async (c) => 
             if (Number(quota?.count) + staged.length > ASSESSMENT_ASSET_OWNER_MAX_COUNT || Number(quota?.bytes) + staged.reduce((sum, asset) => sum + asset.byteLength, 0) > ASSESSMENT_ASSET_OWNER_MAX_BYTES) {
                 throw new Error('assessment_asset_owner_quota_exceeded');
             }
-            for (const asset of staged) await persistAssessmentAsset(c.env.DB, user.id, new Uint8Array(asset.bytes), asset.mime, { assetId: asset.id });
+            for (const asset of staged) await persistAssessmentAsset(c.env.DB, user.id, new Uint8Array(asset.bytes), asset.mime, { assetId: asset.id, storage: c.env.STORAGE });
         }
         return successResponse(c, {
             items: normalized.content.pg,

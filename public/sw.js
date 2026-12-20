@@ -43,20 +43,18 @@ const CACHE_FIRST_PATTERNS = [
     /cdnjs\.cloudflare\.com/,
 ];
 
-// Network-first resources (JS, CSS, API calls, dynamic content)
-// These MUST always check the network first for updates
+// Network-first resources (JS, CSS, dynamic HTML)
+// Always check the network first; /api/* is intentionally bypassed so auth data is never cached or aborted by SW timeouts
 const NETWORK_FIRST_PATTERNS = [
-    /\/api\//,
     /\/static\/js\//,       // All JS files - always check for updates
     /\/static\/style\.css/, // CSS - always check for updates
     /\/static\/landing-redesign\.css/,
-];
-
-// Stale-while-revalidate resources (HTML pages)
-const STALE_REVALIDATE_PATTERNS = [
     /\/$/,
     /\.html$/,
 ];
+
+// Stale-while-revalidate resources (reserved for non-critical static assets)
+const STALE_REVALIDATE_PATTERNS = [];
 
 /**
  * Install event - precache resources
@@ -136,8 +134,8 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Skip non-GET requests
-    if (event.request.method !== 'GET') {
+    // Skip non-GET requests and ALL /api/* requests (never cache authenticated API responses or abort slow exports)
+    if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) {
         return;
     }
 
@@ -208,25 +206,40 @@ async function cacheFirst(request) {
 function normalizeStaticCacheKey(request) {
     try {
         const u = new URL(request.url);
-        if (u.origin === self.location.origin && u.pathname.startsWith('/static/') && u.searchParams.has('v')) {
+        if (u.origin === self.location.origin && u.pathname.startsWith('/static/') && (u.searchParams.has('v') || u.searchParams.has('h'))) {
             u.searchParams.delete('v');
+            u.searchParams.delete('h');
             return new Request(u.toString(), { method: 'GET' });
         }
     } catch {}
     return request;
 }
 
+const NETWORK_TIMEOUT_MS = 4500;
+
+async function fetchWithTimeout(request, timeoutMs = NETWORK_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(request, { signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function networkFirst(request) {
     const cacheKey = normalizeStaticCacheKey(request);
     try {
-        const response = await fetch(request);
-        if (response.ok) {
+        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+        const cacheControl = (response.headers.get('cache-control') || '').toLowerCase();
+        const shouldCache = response.ok && !cacheControl.includes('no-store') && !cacheControl.includes('private');
+        if (shouldCache) {
             const cache = await caches.open(CACHE_NAME);
             cache.put(cacheKey, response.clone());
         }
         return response;
     } catch (error) {
-        console.log('[SW] Network failed, trying cache for:', request.url);
+        console.log('[SW] Network failed or timed out, trying cache for:', request.url);
 
         const cached = await caches.match(cacheKey) || await caches.match(request);
         if (cached) {
@@ -359,6 +372,18 @@ self.addEventListener('message', (event) => {
             names.forEach(name => caches.delete(name));
         });
         console.log('[SW] All caches cleared');
+    }
+
+    if (event.data.type === 'CLEAR_API_CACHE') {
+        caches.open(CACHE_NAME).then(async (cache) => {
+            const keys = await cache.keys();
+            await Promise.all(
+                keys
+                    .filter((req) => req.url.includes('/api/'))
+                    .map((req) => cache.delete(req))
+            );
+        }).catch(() => {});
+        console.log('[SW] API cache cleared on logout');
     }
 
     if (event.data.type === 'GET_VERSION') {

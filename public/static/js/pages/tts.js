@@ -4,6 +4,7 @@ import { state } from '../state.js';
 import { generateTtsDocx } from '../tts-docx.js';
 import { saveDocArchive, openArchiveDrawer } from '../storage-archive.js';
 import { renderLockedFeature } from '../components.js';
+import { renderMuatanLokalOptions } from '../lib/region-profile.js';
 
 let _lastTtsData = null;
 let _lastTtsFormData = {};
@@ -73,7 +74,7 @@ export function renderTts() {
                   <option value="Matematika">Matematika</option>
                   <option value="Pendidikan Pancasila">Pendidikan Pancasila</option>
                   <option value="Seni Budaya">Seni Budaya</option>
-                  <option value="Bahasa Sunda">Bahasa Sunda</option>
+                  ${renderMuatanLokalOptions()}
                   <option value="Bahasa Inggris">Bahasa Inggris</option>
                   <option value="PJOK">PJOK</option>
                   <option value="Pendidikan Agama Islam">Pendidikan Agama Islam</option>

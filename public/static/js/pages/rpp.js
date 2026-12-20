@@ -4,6 +4,7 @@ import { state } from '../state.js';
 import { navigate } from '../router.js';
 import { renderLockedFeature } from '../components.js';
 import { saveDocArchive, openArchiveDrawer } from '../storage-archive.js';
+import { renderMuatanLokalOptions } from '../lib/region-profile.js';
 
 export async function renderRpp() {
   if (!state.user) {
@@ -112,9 +113,7 @@ export async function renderRpp() {
               <option>Bahasa Inggris</option>
               <option>Seni Rupa</option>
               <option>Koding dan Kecerdasan Artifisial</option>
-              <option>B.Sunda</option>
-              <option>Tatanen di Bale Atikan</option>
-              <option>AKPK</option>
+              ${renderMuatanLokalOptions()}
             </select>
 
             <label class="rpp-label">TOPIK / MATERI POKOK</label>

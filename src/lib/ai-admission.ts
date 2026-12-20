@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import { Errors } from './response';
+import { checkSchoolAiQuota } from './ai-finops';
 
 type AdmissionBindings = {
   DB: D1Database;
@@ -7,7 +8,7 @@ type AdmissionBindings = {
   AI_ADMISSION_WINDOW_SECONDS?: string;
 };
 
-/** Atomically admits one AI operation per user and fixed time window using D1. */
+/** Atomically admits one AI operation per user and fixed time window using D1, then enforces enabled school/cluster FinOps quotas. */
 export const requireAIAdmission: MiddlewareHandler<{
   Bindings: AdmissionBindings;
   Variables: { user: any };
@@ -19,6 +20,19 @@ export const requireAIAdmission: MiddlewareHandler<{
   const windowSeconds = positiveInteger(c.env.AI_ADMISSION_WINDOW_SECONDS, 60);
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / windowSeconds) * windowSeconds;
+
+  const schoolQuota = await checkSchoolAiQuota(c.env.DB, user);
+  if (!schoolQuota.allowed) {
+    c.header('Retry-After', String(schoolQuota.retryAfterSeconds || 3600));
+    return c.json({
+      success: false,
+      error: {
+        code: 'AI_QUOTA_EXCEEDED',
+        message: schoolQuota.reason || 'Kuota AI sekolah telah mencapai batas.',
+        details: schoolQuota.usage,
+      },
+    }, 429);
+  }
 
   try {
     const admitted = await c.env.DB.prepare(`
@@ -41,6 +55,7 @@ export const requireAIAdmission: MiddlewareHandler<{
     c.header('Retry-After', '30');
     return c.json({ success: false, error: { code: 'ADMISSION_UNAVAILABLE', message: 'Layanan AI belum siap. Silakan coba lagi nanti.' } }, 503);
   }
+
   await next();
 };
 

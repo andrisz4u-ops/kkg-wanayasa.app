@@ -19,7 +19,10 @@ export const OUTPUT_SURFACES = [
   '.sg-editable', '[contenteditable="true"]', 'svg',
   'canvas:not(#activity-chart):not(#member-chart):not([id*="sig-canvas"]):not([data-signature-canvas])',
   'iframe',
-  '#game-active-container:not(:has(#tts-ai-form))'
+  '#ifp-game-header',
+  '#ifp-game-stage:not(:has(#tts-ai-form))',
+  '#game-active-container:not(:has(#tts-ai-form))',
+  '#game-hub-arcade'
 ].join(',');
 
 const STUDIO_CHROME_SELECTORS = [

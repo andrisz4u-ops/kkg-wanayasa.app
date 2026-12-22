@@ -142,12 +142,16 @@ describe('Priority 1 Quick Wins — Security, Privacy, Performance & CI Gate', (
   it('uses dynamic import() loaders in games.js instead of eager static imports of heavy game banks', () => {
     const gamesSource = readFileSync(resolve(process.cwd(), 'public/static/js/pages/games.js'), 'utf8');
     // Must not eagerly static-import heavy game engines at top level
-    expect(gamesSource).not.toMatch(/^\s*import\s+\{[^}]+\}\s+from\s+['"]\.\/games\/(?:math-duel|snake-ladder|puzzle-race|tug-of-war|word-search|pinisi-duel)\.js['"]/m);
+    expect(gamesSource).not.toMatch(/^\s*import\s+\{[^}]+\}\s+from\s+['"]\.\/games\/(?:math-duel|snake-ladder|puzzle-race|tug-of-war|word-search|pinisi-duel|meteor-tap|conveyor-sort|jeopardy-quiz|robot-maze)\.js['"]/m);
     expect(gamesSource).not.toMatch(/^\s*import\s+\{[^}]+\}\s+from\s+['"]\.\/tts\.js['"]/m);
-    // Must dynamically import all 7 games on demand
+    // Must dynamically import all 11 games on demand
     expect(gamesSource).toContain("import('./tts.js')");
     expect(gamesSource).toContain("import('./games/math-duel.js')");
     expect(gamesSource).toContain("import('./games/snake-ladder.js')");
     expect(gamesSource).toContain("import('./games/pinisi-duel.js')");
+    expect(gamesSource).toContain("import('./games/meteor-tap.js')");
+    expect(gamesSource).toContain("import('./games/conveyor-sort.js')");
+    expect(gamesSource).toContain("import('./games/jeopardy-quiz.js')");
+    expect(gamesSource).toContain("import('./games/robot-maze.js')");
   });
 });

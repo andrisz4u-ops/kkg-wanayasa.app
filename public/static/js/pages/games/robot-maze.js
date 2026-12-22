@@ -1131,7 +1131,7 @@ function renderDuelTeamPanel(level, laneKey) {
 
           <div
             id="robot-status-${laneKey}"
-            class="w-full px-2 py-1 rounded-xl border text-xs font-bold leading-snug text-center shrink-0 truncate ${STATUS_TONE_CLASSES[lane.statusTone] || STATUS_TONE_CLASSES.neutral}"
+            class="w-full px-2.5 py-1.5 rounded-xl border text-xs font-bold leading-snug text-center shrink-0 whitespace-normal ${STATUS_TONE_CLASSES[lane.statusTone] || STATUS_TONE_CLASSES.neutral}"
             title="${escapeHtml(lane.statusText)}"
           >
             ${escapeHtml(lane.statusText)}
@@ -1180,8 +1180,9 @@ function renderDuelTeamPanel(level, laneKey) {
               style="min-height: 34px; padding: 0.3rem 0.25rem;"
               class="col-span-3 arcade-btn arcade-btn-sm min-h-0 arcade-btn-orange text-xs whitespace-nowrap select-none touch-none"
               title="Hapus semua blok"
+              aria-label="Hapus semua blok"
             >
-              🧹
+              <i class="fas fa-trash-can" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -1265,7 +1266,7 @@ export function renderRobotMaze() {
           <select
             id="robot-level-select"
             aria-label="Pilih Level Labirin"
-            style="max-width: 165px;"
+            style="max-width: clamp(155px, 16vw, 225px);"
             class="bg-white hover:bg-slate-50 text-slate-900 text-xs px-2 py-1 rounded-xl border border-slate-300 font-extrabold cursor-pointer shadow-sm"
           >
             ${buildLevelOptionsHtml(gameState.fase, level.id)}
@@ -1303,80 +1304,78 @@ export function renderRobotMaze() {
         </div>
       </div>
 
-      <!-- 2. MISSION BANNER & HUD (1 strip ringkas ~34px agar arena lega di 518px) -->
+      <!-- 2. MISSION BANNER & HUD (Misi tampil utuh tanpa terpotong "..." di IFP 72") -->
       <div
-        class="bg-white/85 backdrop-blur-sm px-2 sm:px-3 py-1 border-b border-slate-200/90 shrink-0 z-20 flex items-center justify-between gap-2 overflow-x-auto"
-        style="flex-wrap: nowrap;"
+        class="bg-white/95 backdrop-blur-sm px-2.5 sm:px-3.5 py-1.5 border-b border-slate-200/90 shrink-0 z-20 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5"
       >
-        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        <div class="flex items-start sm:items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             id="btn-robot-speak"
             class="arcade-speak-btn shrink-0"
-            style="width: 28px; height: 28px;"
+            style="width: 32px; height: 32px;"
             aria-label="Bacakan cerita misi"
             title="Bacakan cerita misi untuk murid"
           >
-            <span class="text-xs leading-none" aria-hidden="true">🔊</span>
+            <span class="text-sm leading-none" aria-hidden="true">🔊</span>
           </button>
 
-          <span
-            id="robot-concept-badge"
-            style="padding: 0.12rem 0.45rem; font-size: 0.68rem;"
-            class="arcade-pill bg-violet-100 text-violet-900 border-violet-300 uppercase tracking-wider shrink-0 hidden xl:inline whitespace-nowrap"
-          >
-            🧩 ${escapeHtml(level.conceptTag)}
-          </span>
-
-          <div class="min-w-0 flex-1">
-            <h3
-              id="robot-level-title"
-              class="arcade-display text-xs sm:text-sm font-black text-slate-900 tracking-tight leading-tight truncate"
-              title="${escapeHtml(`${levelBadgeLabel}: ${level.title} — ${level.story}`)}"
-            >
-              ${escapeHtml(levelBadgeLabel)}: ${escapeHtml(level.title)} — <span id="robot-level-story" class="font-bold text-slate-700">${escapeHtml(level.story)}</span>
-            </h3>
-          </div>
-
-          <div
-            id="robot-par-badge"
-            style="padding: 0.12rem 0.5rem; font-size: 0.7rem;"
-            class="arcade-pill bg-emerald-100 border-emerald-400 text-emerald-900 font-black shrink-0 whitespace-nowrap"
-            title="Jumlah blok optimal untuk meraih 3 Bintang"
-          >
-            🎯 Par: ${level.optimalBlocks} blok
+          <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span
+                id="robot-concept-badge"
+                style="padding: 0.1rem 0.45rem; font-size: 0.68rem;"
+                class="arcade-pill bg-violet-100 text-violet-900 border-violet-300 uppercase tracking-wider shrink-0 whitespace-nowrap"
+              >
+                🧩 ${escapeHtml(level.conceptTag)}
+              </span>
+              <span
+                id="robot-par-badge"
+                style="padding: 0.1rem 0.45rem; font-size: 0.68rem;"
+                class="arcade-pill bg-emerald-100 border-emerald-400 text-emerald-900 font-black shrink-0 whitespace-nowrap"
+                title="Jumlah blok optimal untuk meraih 3 Bintang"
+              >
+                🎯 Par: ${level.optimalBlocks} blok
+              </span>
+              <h3
+                id="robot-level-title"
+                class="arcade-display text-xs sm:text-sm font-black text-slate-900 tracking-tight leading-snug whitespace-normal"
+              >
+                ${escapeHtml(levelBadgeLabel)}: ${escapeHtml(level.title)} — <span id="robot-level-story" class="font-bold text-slate-700">${escapeHtml(level.story)}</span>
+              </h3>
+            </div>
           </div>
         </div>
 
-        <!-- HUD Kolaborasi Kelas (terintegrasi sebaris) -->
+        <!-- HUD Kolaborasi Kelas (ringkas di kanan) -->
         <div id="robot-coop-hud" class="${isCoop ? 'flex' : 'hidden'} items-center gap-1.5 text-xs font-bold shrink-0">
-          <span id="robot-stars-coop" style="padding: 0.12rem 0.5rem; font-size: 0.7rem;" class="arcade-pill bg-amber-100 border-amber-400 text-amber-950 font-black tabular-nums whitespace-nowrap">
+          <span id="robot-stars-coop" style="padding: 0.12rem 0.5rem; font-size: 0.72rem;" class="arcade-pill bg-amber-100 border-amber-400 text-amber-950 font-black tabular-nums whitespace-nowrap">
             ⭐ ${coopLane.collectedStars.size}/${totalStars}
           </span>
-          <span id="robot-dir-badge-coop" style="padding: 0.12rem 0.5rem; font-size: 0.7rem;" class="arcade-pill bg-emerald-100 border-emerald-400 text-emerald-950 font-black hidden lg:inline whitespace-nowrap">
+          <span id="robot-dir-badge-coop" style="padding: 0.12rem 0.5rem; font-size: 0.72rem;" class="arcade-pill bg-emerald-100 border-emerald-400 text-emerald-950 font-black hidden lg:inline whitespace-nowrap">
             🧭 ${escapeHtml(DIR_LABELS[coopLane.robotPos.dir] || 'Kanan (→)')}
           </span>
-          <span id="robot-fase-progress" style="padding: 0.12rem 0.5rem; font-size: 0.7rem;" class="arcade-pill bg-slate-100 border-slate-300 text-slate-700 font-bold tabular-nums hidden xl:inline whitespace-nowrap">
+          <span id="robot-fase-progress" style="padding: 0.12rem 0.5rem; font-size: 0.72rem;" class="arcade-pill bg-slate-100 border-slate-300 text-slate-700 font-bold tabular-nums hidden xl:inline whitespace-nowrap">
             ${escapeHtml(gameState.fase.toUpperCase())}: ${faseProgress.done}/${faseProgress.total}
           </span>
           <span id="robot-legend-water" class="hidden" aria-hidden="true">${hasJump ? '🌊 Air (lompat ⚡)' : ''}</span>
         </div>
 
-        <!-- HUD Duel 2 Tim (terintegrasi sebaris) -->
+        <!-- HUD Duel 2 Tim (ringkas agar tidak menghalangi pertanyaan misi) -->
         <div id="robot-duel-hud" class="${!isCoop ? 'flex' : 'hidden'} items-center gap-1.5 shrink-0">
-          <div class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 border border-rose-300 whitespace-nowrap">
+          <div class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 border border-rose-300 whitespace-nowrap" title="Skor Tim Merah">
             <span class="text-xs font-black text-rose-800">🔴</span>
-            <span id="robot-duel-score-red" class="arcade-display text-sm sm:text-base font-black tabular-nums text-rose-950">${gameState.duelScores.red}</span>
-            <span id="robot-duel-wins-red" class="hidden xl:inline text-xs font-bold text-rose-800">(${gameState.duelWins.red} menang)</span>
+            <span id="robot-duel-score-red" class="arcade-display text-sm font-black tabular-nums text-rose-950">${gameState.duelScores.red}</span>
+            <span id="robot-duel-wins-red" class="hidden xl:inline text-xs font-bold text-rose-800">(${gameState.duelWins.red}m)</span>
           </div>
 
-          <div class="hidden xl:inline text-xs font-black text-amber-950 bg-amber-100 border border-amber-300 rounded-lg py-0.5 px-2 whitespace-nowrap">
-            🏆 +${DUEL_WIN_POINTS} • Efisien ≤${level.optimalBlocks}: +${DUEL_EFFICIENCY_BONUS}
+          <div class="hidden xl:inline text-xs font-black text-amber-950 bg-amber-100 border border-amber-300 rounded-lg py-0.5 px-2 whitespace-nowrap" title="Poin menang & bonus efisiensi blok">
+            🏆 +${DUEL_WIN_POINTS} • ≤${level.optimalBlocks}: +${DUEL_EFFICIENCY_BONUS}
           </div>
 
-          <div class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-100 border border-sky-300 whitespace-nowrap">
-            <span id="robot-duel-wins-blue" class="hidden xl:inline text-xs font-bold text-sky-800">(${gameState.duelWins.blue} menang)</span>
-            <span id="robot-duel-score-blue" class="arcade-display text-sm sm:text-base font-black tabular-nums text-sky-950">${gameState.duelScores.blue}</span>
+          <div class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-100 border border-sky-300 whitespace-nowrap" title="Skor Tim Biru">
+            <span id="robot-duel-wins-blue" class="hidden xl:inline text-xs font-bold text-sky-800">(${gameState.duelWins.blue}m)</span>
+            <span id="robot-duel-score-blue" class="arcade-display text-sm font-black tabular-nums text-sky-950">${gameState.duelScores.blue}</span>
             <span class="text-xs font-black text-sky-800">🔵</span>
           </div>
         </div>
@@ -1406,7 +1405,7 @@ export function renderRobotMaze() {
             <!-- Live Status / Crash Feedback Banner -->
             <div
               id="robot-status-coop"
-              class="w-full px-3 py-1.5 rounded-xl border-2 text-xs sm:text-sm font-extrabold text-center transition-all shrink-0 shadow-sm truncate ${STATUS_TONE_CLASSES[coopLane.statusTone] || STATUS_TONE_CLASSES.neutral}"
+              class="w-full px-3 py-1.5 rounded-xl border-2 text-xs sm:text-sm font-extrabold leading-snug text-center transition-all shrink-0 shadow-sm whitespace-normal ${STATUS_TONE_CLASSES[coopLane.statusTone] || STATUS_TONE_CLASSES.neutral}"
               title="${escapeHtml(coopLane.statusText)}"
             >
               ${escapeHtml(coopLane.statusText)}
@@ -2041,7 +2040,7 @@ function loadLevelIntoAllLanes(level, options = {}) {
 
   const duelHudCenter = document.querySelector('#robot-duel-hud > div:nth-child(2)');
   if (duelHudCenter) {
-    duelHudCenter.textContent = `🏆 +${DUEL_WIN_POINTS} • Efisien ≤${level.optimalBlocks}: +${DUEL_EFFICIENCY_BONUS}`;
+    duelHudCenter.textContent = `🏆 +${DUEL_WIN_POINTS} • ≤${level.optimalBlocks}: +${DUEL_EFFICIENCY_BONUS}`;
   }
 
   const allowed = getAllowedCommandsForLevel(level);
@@ -2219,8 +2218,8 @@ function updateLaneStatusUI(laneKey) {
   if (!lane || !el) return;
   const toneCls = STATUS_TONE_CLASSES[lane.statusTone] || STATUS_TONE_CLASSES.neutral;
   const baseCls = laneKey === 'coop'
-    ? 'w-full px-3 py-1.5 rounded-xl border-2 text-xs sm:text-sm font-extrabold text-center transition-all shrink-0 shadow-sm truncate'
-    : 'w-full px-2 py-1 rounded-xl border text-xs font-bold leading-snug text-center shrink-0 truncate';
+    ? 'w-full px-3 py-1.5 rounded-xl border-2 text-xs sm:text-sm font-extrabold leading-snug text-center transition-all shrink-0 shadow-sm whitespace-normal'
+    : 'w-full px-2.5 py-1.5 rounded-xl border text-xs font-bold leading-snug text-center shrink-0 whitespace-normal';
   el.className = `${baseCls} ${toneCls}`;
   el.title = lane.statusText || '';
   el.textContent = lane.statusText;
@@ -2256,8 +2255,8 @@ function updateDuelScoreHUD() {
 
   if (redScore) redScore.textContent = String(gameState.duelScores.red);
   if (blueScore) blueScore.textContent = String(gameState.duelScores.blue);
-  if (redWins) redWins.textContent = `(${gameState.duelWins.red} menang)`;
-  if (blueWins) blueWins.textContent = `(${gameState.duelWins.blue} menang)`;
+  if (redWins) redWins.textContent = `(${gameState.duelWins.red}m)`;
+  if (blueWins) blueWins.textContent = `(${gameState.duelWins.blue}m)`;
 }
 
 // ============================================================================

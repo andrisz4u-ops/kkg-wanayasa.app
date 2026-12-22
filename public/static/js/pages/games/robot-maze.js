@@ -1114,16 +1114,16 @@ function renderDuelTeamPanel(level, laneKey) {
         </div>
       </div>
 
-      <!-- Badan Responsif Anti-Clip: Split 2 kolom mulai lg (1024px+), labirin persegi murni -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0 items-stretch">
-        <!-- Kolom Labirin & Status -->
-        <div class="lg:col-span-6 flex flex-col items-center justify-center gap-1.5 min-h-0 min-w-0">
-          <div class="flex-1 w-full min-h-0 flex items-center justify-center">
+      <!-- Badan Responsif Anti-Clip: Labirin besar (7/12) vs Antrean & Kontrol proporsional (5/12) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 flex-1 min-h-0 items-stretch">
+        <!-- Kolom Labirin (Tempat Soal — besar, persegi murni, otomatis penuh ruang) & Status -->
+        <div class="lg:col-span-7 flex flex-col items-center justify-center gap-2 min-h-0 min-w-0">
+          <div class="flex-1 w-full min-h-0 flex items-center justify-center p-0.5" style="container-type: size; min-height: 11rem;">
             <div
               id="robot-grid-${laneKey}"
               data-lane="${laneKey}"
-              class="w-full aspect-square mx-auto p-1 rounded-2xl border-2 shadow-inner"
-              style="${biome.boardStyle} max-width: min(100%, 40vh, 19rem);"
+              class="aspect-square mx-auto p-1.5 rounded-2xl border-2 shadow-inner"
+              style="${biome.boardStyle} width: min(100%, 56vh); width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); max-width: 100%; max-height: 100%;"
             >
               ${buildMazeGridMarkup(level, laneKey)}
             </div>
@@ -1138,10 +1138,17 @@ function renderDuelTeamPanel(level, laneKey) {
           </div>
         </div>
 
-        <!-- Kolom Antrean + Palet Blok + Kontrol Jalankan (Lower-70% Reach Zone) -->
-        <div class="lg:col-span-6 flex flex-col justify-between gap-1.5 min-h-0 min-w-0">
-          <div class="bg-white/95 border-2 border-slate-200 rounded-xl p-1.5 flex-1 min-h-0 overflow-y-auto shadow-inner" style="min-height: 2.5rem;">
-            <div id="robot-queue-${laneKey}" data-lane="${laneKey}" class="flex flex-wrap gap-1 items-center">
+        <!-- Kolom Antrean + Palet Blok + Kontrol Jalankan (Proporsional & Lower-70% Reach Zone) -->
+        <div class="lg:col-span-5 flex flex-col justify-end gap-2 min-h-0 min-w-0">
+          <div
+            class="bg-white/95 border-2 border-slate-200 rounded-xl p-2 flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden shadow-inner"
+            style="min-height: 4rem; max-height: clamp(7.5rem, 36vh, 19rem);"
+          >
+            <div class="text-xs font-black text-slate-600 uppercase tracking-wider shrink-0 flex items-center justify-between">
+              <span>📜 Susunan Blok</span>
+              <span class="text-slate-400 font-bold normal-case">Sentuh untuk hapus</span>
+            </div>
+            <div id="robot-queue-${laneKey}" data-lane="${laneKey}" class="flex-1 min-h-0 overflow-y-auto flex flex-wrap content-start gap-1 items-center">
               ${buildQueueStripMarkup(laneKey)}
             </div>
           </div>
@@ -1150,14 +1157,14 @@ function renderDuelTeamPanel(level, laneKey) {
             ${buildCommandPaletteMarkup(level, laneKey)}
           </div>
 
-          <div class="grid grid-cols-12 gap-1 shrink-0 pb-1">
+          <div class="grid grid-cols-12 gap-1.5 shrink-0 pb-1">
             <button
               type="button"
               id="btn-robot-run-${laneKey}"
               data-lane="${laneKey}"
               data-keyboard-handled="true"
-              style="min-height: 34px; padding: 0.3rem 0.35rem;"
-              class="col-span-6 arcade-btn arcade-btn-sm min-h-0 ${runBtnVariant} text-xs whitespace-nowrap select-none touch-none"
+              style="min-height: clamp(34px, 4.6vh, 46px); padding: 0.35rem 0.4rem;"
+              class="col-span-6 arcade-btn arcade-btn-sm min-h-0 ${runBtnVariant} text-xs sm:text-sm whitespace-nowrap select-none touch-none"
             >
               ▶ Jalankan
             </button>
@@ -1166,7 +1173,7 @@ function renderDuelTeamPanel(level, laneKey) {
               id="btn-robot-undo-${laneKey}"
               data-lane="${laneKey}"
               data-keyboard-handled="true"
-              style="min-height: 34px; padding: 0.3rem 0.25rem;"
+              style="min-height: clamp(34px, 4.6vh, 46px); padding: 0.35rem 0.25rem;"
               class="col-span-3 arcade-btn arcade-btn-sm min-h-0 arcade-btn-white text-xs whitespace-nowrap select-none touch-none"
               title="Hapus 1 blok terakhir"
             >
@@ -1177,7 +1184,7 @@ function renderDuelTeamPanel(level, laneKey) {
               id="btn-robot-clear-${laneKey}"
               data-lane="${laneKey}"
               data-keyboard-handled="true"
-              style="min-height: 34px; padding: 0.3rem 0.25rem;"
+              style="min-height: clamp(34px, 4.6vh, 46px); padding: 0.35rem 0.25rem;"
               class="col-span-3 arcade-btn arcade-btn-sm min-h-0 arcade-btn-orange text-xs whitespace-nowrap select-none touch-none"
               title="Hapus semua blok"
               aria-label="Hapus semua blok"
@@ -1389,14 +1396,14 @@ export function renderRobotMaze() {
           id="robot-coop-stage"
           class="${isCoop ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-12 gap-2 p-2 sm:p-2.5 w-full h-full min-h-0"
         >
-          <!-- Kiri: Papan Labirin Bioma (persegi murni anti-terpotong di 518px–662px) -->
-          <div class="lg:col-span-6 arcade-card flex flex-col items-center justify-between gap-1.5 p-2 sm:p-2.5 min-h-0 overflow-hidden bg-white/85">
-            <div class="flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden">
+          <!-- Kiri: Papan Labirin Bioma (7/12 lebar — besar & persegi murni otomatis penuh ruang) -->
+          <div class="lg:col-span-7 arcade-card flex flex-col items-center justify-between gap-2 p-2.5 sm:p-3 min-h-0 overflow-hidden bg-white/85">
+            <div class="flex-1 w-full min-h-0 flex items-center justify-center overflow-hidden p-0.5" style="container-type: size; min-height: 12rem;">
               <div
                 id="robot-grid-coop"
                 data-lane="coop"
-                class="w-full aspect-square mx-auto p-1.5 sm:p-2 rounded-2xl border-4 shadow-xl"
-                style="${biome.boardStyle} max-width: min(100%, 46vh, 27rem);"
+                class="aspect-square mx-auto p-1.5 sm:p-2 rounded-2xl border-4 shadow-xl"
+                style="${biome.boardStyle} width: min(100%, 62vh); width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); max-width: 100%; max-height: 100%;"
               >
                 ${buildMazeGridMarkup(level, 'coop')}
               </div>
@@ -1412,10 +1419,10 @@ export function renderRobotMaze() {
             </div>
           </div>
 
-          <!-- Kanan: Susunan Algoritma Loop-Hug + Blok Perintah 3D (Lower-70% Reach) -->
-          <div class="lg:col-span-6 arcade-card flex flex-col justify-between gap-2 p-2 sm:p-2.5 min-h-0 overflow-y-auto bg-white/90" style="touch-action: manipulation;">
+          <!-- Kanan: Susunan Algoritma Loop-Hug + Blok Perintah 3D (5/12 proporsional, Lower-70% Reach) -->
+          <div class="lg:col-span-5 arcade-card flex flex-col justify-end gap-2.5 p-2.5 sm:p-3 min-h-0 overflow-y-auto bg-white/90" style="touch-action: manipulation;">
             <!-- Susunan Algoritma (Program Queue Strip) -->
-            <div class="flex flex-col flex-1 min-h-0 bg-slate-50 rounded-2xl border-2 border-slate-200 p-2 gap-1.5 overflow-hidden" style="min-height: 4.25rem;">
+            <div class="flex flex-col flex-1 min-h-0 bg-slate-50 rounded-2xl border-2 border-slate-200 p-2.5 gap-1.5 overflow-hidden" style="min-height: 5rem; max-height: clamp(8.5rem, 38vh, 20rem);">
               <div class="flex items-center justify-between gap-2 shrink-0">
                 <span class="text-xs font-black text-violet-800 uppercase tracking-wider flex items-center gap-1">
                   📜 Susunan Algoritma Murid
@@ -1994,9 +2001,8 @@ function syncBiomeVisuals(level) {
   ['coop', 'red', 'blue'].forEach((laneKey) => {
     const gridEl = document.getElementById(`robot-grid-${laneKey}`);
     if (gridEl) {
-      const sizeStyle = laneKey === 'coop'
-        ? 'max-width: min(100%, 46vh, 27rem);'
-        : 'max-width: min(100%, 40vh, 19rem);';
+      const fallbackWidth = laneKey === 'coop' ? 'min(100%, 62vh)' : 'min(100%, 56vh)';
+      const sizeStyle = `width: ${fallbackWidth}; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); max-width: 100%; max-height: 100%;`;
       gridEl.setAttribute('style', `${biome.boardStyle} ${sizeStyle}`);
     }
   });
